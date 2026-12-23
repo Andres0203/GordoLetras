@@ -3,8 +3,8 @@
 - Entrega: B01–B02, rama `feature/b01-b02-ltc-hdmi`, [PR #1](https://github.com/Andres0203/GordoLetras/pull/1)
   (sin merge ni release).
 - Sintético: pruebas de `GordoCore` en `Tests/`; resultado vigente en el CI del PR.
-- macOS (`83e27fd`): Intel (`macos-15-intel`) compila y pasa las pruebas; Apple Silicon en cola;
-  DMG aún no generado. Vigente: checks del PR.
+- macOS: en `fab57f3` compilan y pasan las pruebas Apple Silicon e Intel. DMG todavía no generado:
+  GitHub no asignó máquina arm64. Vigente: checks del PR.
 - Físico: **nada ejecutado todavía** (`docs/VALIDATION.md`, P1–P8).
 
 ## Límites conocidos
@@ -23,3 +23,6 @@ Ejecutar la validación física con el DMG de diagnóstico y corregir según res
 - El primer push falló (403, sin acceso de Claude a GitHub); resuelto por el propietario.
 - Primer CI en macOS: falló porque la firma del IOProc en C no declaraba punteros no nulos como
   `AudioDeviceIOProc`. Corregido en `83e27fd`; Intel pasa.
+- Pruebas en macOS superadas en ambas arquitecturas (`fab57f3`).
+- El trabajo del DMG se canceló por falta de máquinas arm64 en GitHub. Pasa a `macos-15-intel`
+  (sigue generando binario universal); el arranque del paquete se comprueba solo en Intel.

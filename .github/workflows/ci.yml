@@ -26,11 +26,13 @@ jobs:
 
   dmg:
     name: Universal diagnostic DMG
-    needs: test
-    runs-on: macos-15
+    # Cross-builds both architectures. Runs on Intel and tests itself so that a
+    # shortage of hosted arm64 runners cannot block the artifact.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - run: swift test
       - name: Build DMG
         env:
           BUILD_NUMBER: ${{ github.run_number }}
