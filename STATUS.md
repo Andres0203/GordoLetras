@@ -28,13 +28,24 @@ Uso, formato y archivos: `docs/LIBRARY.md`.
 - Hecho: crear, renombrar, borrar y activar canciones; pegado `HH:MM:SS:FF texto`; guardado atómico con
   respaldo y recuperación; exportar/importar; canción de prueba sintética (sustituye a las frases fijas).
 - Sintético: 50 pruebas en Linux (Swift 6.0.3).
-- macOS: pendiente del CI del PR.
+- macOS (`eff2662`): Intel compila y pasa las pruebas; DMG universal generado y arranque comprobado en
+  Intel. Apple Silicon en cola por falta de máquinas. Vigente: checks del PR #2.
 - Físico y manual de la interfaz (L1–L6): **no ejecutado**.
 
 ### Decisiones tomadas al implementar (revisables)
 - Los TC de las frases son los del LTC (absolutos); el TC de inicio delimita la canción.
 - Guardar la canción activa no cambia la salida hasta volver a activarla.
 - No se puede borrar la canción activa.
+
+## Datos para B04 (HiWire)
+El propietario compartió una base de HiWire (no está en el repositorio). Observado en ese archivo:
+- `.hwp` es SQLite (Core Data): tablas `ZSONG`, `ZARTIST`, `ZSETLIST`, `ZSETLISTSONG`.
+- `ZTEXT` y `ZTIMELINE` son `bplist` de `NSKeyedArchiver`. La línea de tiempo es una cadena
+  `línea,tipo,segundos;…`; la línea cuenta desde 0 (incluidas las vacías) y los segundos son TC absoluto,
+  en ese archivo múltiplos de 1/30. El significado de `tipo` (0, 5, 9) está sin determinar.
+- La mayoría de canciones no tienen tiempos por línea, solo una entrada inicial o ninguna.
+- Se convirtió una canción a `.gordoletras` fuera del repositorio; validada con `SongArchive` y LTC
+  sintético. Sin probar en Mac ni con Ableton.
 
 ## Siguiente acción
 Revisión del PR de B03 por el propietario y prueba L1–L6 en un Mac.
