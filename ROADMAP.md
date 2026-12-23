@@ -9,9 +9,200 @@
 | B05 | Song Timeline y Lyrics Editor | Pendiente |
 | B06 | Identificación automática y Lyrics Control | Pendiente |
 | B07 | Cues, imágenes, Blank, Triggers y Standby | Pendiente |
-| B08 | Workspace y Display Editor | Pendiente |
+| B08 | Workspace y Display Editor | Pendiente. Identidad conceptual aprobada; [maquetas pendientes](#b08--identidad-gráfica-y-maquetas-de-diseño) |
 | B09 | Estabilidad y recuperación | Pendiente |
 | B10 | DMG y validación en concierto | Pendiente |
 
 Audio interno, forma de onda, relojes configurables, control remoto iPad y diseño visual definitivo
 quedan fuera de B01–B02.
+
+## B08 — Identidad gráfica y maquetas de diseño
+
+La identidad conceptual está aprobada. Las maquetas de alta fidelidad y su refinamiento definitivo están
+pendientes. Los detalles gráficos menores no deben bloquear el desarrollo funcional de B03–B07.
+
+### 1. Identidad gráfica aprobada
+
+Nombre provisional: GordoLetras. Posible nombre futuro: Versa.
+
+Combinar tres lenguajes visuales:
+
+- Native Studio — Logic Pro: integración visual con macOS, elegancia y consistencia.
+- Precision DAW — Ableton Live: precisión temporal, edición gráfica, organización y aprovechamiento del
+  espacio.
+- Show Control — QLab: claridad operativa, controles directos y fiabilidad durante conciertos.
+
+No copiar literalmente ninguna de estas aplicaciones.
+
+Características aprobadas:
+
+- Apariencia clara y oscura.
+- Paleta de colores personalizable.
+- Tres workspaces: Edit, Live y Focus.
+- Paneles redimensionables, plegables y ocultables.
+- Inspector central.
+- Lyrics Control en el panel derecho.
+- Song Timeline horizontal estilo DAW.
+- Lyrics Editor debajo del timeline, exclusivamente en los workspaces de edición.
+
+### 2. Dirección visual para las maquetas
+
+Utilizar como punto de partida:
+
+- SF Pro para interfaz y SF Mono para valores temporales.
+- Iconografía SF Symbols.
+- Transparencias moderadas.
+- Superficies sólidas en el timeline.
+- Bordes discretos y separación visual precisa.
+- Alta densidad informativa sin saturación.
+- Animaciones funcionales y discretas.
+- Contraste elevado para escenarios oscuros.
+- Controles compactos y estados operativos inequívocos.
+
+Estas características son recomendaciones de diseño que deberán concretarse durante la evaluación de las
+maquetas.
+
+### 3. Paleta semántica inicial
+
+| Elemento | Color orientativo |
+|---|---|
+| Letras | `#438EC6` |
+| Indicaciones | `#9872C7` |
+| Imágenes | `#C19B5C` |
+| Marcadores | `#E9C46A` |
+| Playhead | `#F5D66F` |
+
+Todos los colores serán personalizables. Esta paleta no constituye una identidad cromática definitiva.
+
+### 4. Maquetas para Google Stitch
+
+Generar cuatro pantallas de alta fidelidad, cada una en apariencia clara y oscura.
+
+#### Maqueta 01 — Edit
+
+- Barra superior de transporte y SMPTE.
+- Biblioteca y setlist a la izquierda.
+- Inspector y previsualización HDMI en el centro.
+- Lyrics Control a la derecha.
+- Song Timeline horizontal.
+- Pistas de letras, indicaciones, imágenes y marcadores.
+- Bloques de frases arrastrables.
+- Bloques Blank.
+- Playhead, zoom, selección y ajuste temporal.
+- Lyrics Editor debajo del timeline.
+- Panel de disparadores.
+
+#### Maqueta 02 — Live
+
+- Setlist a la izquierda.
+- Inspector central de diagnóstico y previsualización HDMI.
+- Lyrics Control a la derecha.
+- Frase activa y frases próximas.
+- Controles anterior y siguiente.
+- Operación automática y manual.
+- Resincronización explícita.
+- Panel de disparadores globales y por setlist.
+- Standby con imagen personalizada.
+- Full Black.
+- Estado de conexión HDMI.
+- Estados Waiting, Locked, Freewheel, Hold y Manual.
+
+No incluir controles que permitan modificar accidentalmente textos, tiempos o configuraciones durante el
+concierto.
+
+#### Maqueta 03 — Focus
+
+- Máxima superficie disponible para Song Timeline.
+- Lyrics Editor debajo del timeline.
+- Inspector contextual.
+- Paneles secundarios plegables.
+- Edición precisa de bloques y posiciones temporales.
+- Selección múltiple.
+- Zoom y navegación temporal.
+- Edición por frames.
+- Inserción de bloques Blank.
+
+Focus es una variante del workspace de edición, no de Live.
+
+#### Maqueta 04 — Display Editor
+
+Editor visual de la salida HDMI con previsualización independiente. Incluir:
+
+- Tipografía.
+- Tamaño de letras.
+- Alineación.
+- Márgenes.
+- Espaciado.
+- Número de líneas visibles.
+- Color de frase activa.
+- Color y opacidad de frases secundarias.
+- Fondo.
+- Desplazamiento fluido o por líneas.
+- Configuración global y excepciones por canción.
+- Indicaciones inferiores ocultables.
+- Imagen Standby.
+- Transiciones por corte o fundido.
+- Blank Lyrics Only y Full Black.
+
+Las letras tienen prioridad absoluta. Los elementos ocultos deben liberar espacio. No mostrar el nombre de
+la canción en la salida del cantante.
+
+### 5. Componentes reutilizables
+
+Diseñar un sistema visual coherente para:
+
+- Botones y controles de transporte.
+- Indicadores de sincronización.
+- Selectores de dispositivo.
+- Campos SMPTE.
+- Paneles redimensionables.
+- Inspector contextual.
+- Listas de canciones.
+- Bloques del timeline.
+- Disparadores.
+- Menús contextuales.
+- Previsualización HDMI.
+- Controles de edición temporal.
+
+### 6. Estados adicionales
+
+Representar visualmente:
+
+- Ausencia de señal LTC.
+- Pérdida temporal de sincronización.
+- Freewheel y Hold.
+- Operación manual.
+- HDMI desconectado.
+- Standby.
+- Full Black.
+- Biblioteca vacía.
+- Canción sin timeline.
+
+### 7. Restricciones del MVP
+
+Conservar la revisión 02.1 aprobada.
+
+No incorporar en las maquetas del MVP:
+
+- Audio interno.
+- Forma de onda.
+- Relojes configurables.
+- Control remoto iPad.
+- Show Timeline.
+- Múltiples salidas HDMI.
+
+Estas funcionalidades permanecen aplazadas. El diseño Remote iPad se retomará cuando corresponda.
+
+### 8. Procedimiento de diseño
+
+1. Validar el núcleo técnico B01–B02.
+2. Abrir una nueva sesión de Google Stitch.
+3. Utilizar esta sección como brief de diseño.
+4. Generar las cuatro maquetas en claro y oscuro.
+5. Evaluar composición, legibilidad, ergonomía y seguridad operativa.
+6. Refinar los componentes reutilizables.
+7. Presentar las maquetas al propietario para aprobación visual definitiva.
+8. Implementar la identidad gráfica en B08, conservando la arquitectura nativa macOS.
+
+No utilizar código web generado por Stitch como sustituto de SwiftUI y AppKit. Las maquetas constituyen
+referencias visuales para la implementación nativa.

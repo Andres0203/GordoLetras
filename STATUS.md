@@ -74,3 +74,5 @@ Quedan aparcados:
 - El propietario instala el DMG, informa que funciona y pide avanzar. Siguiente bloque: B03.
 - B03 implementado. Al hacerlo se detectó que cambiar de canción con el mismo número de frase no habría
   redibujado la salida; corregido (`contentRevision`) y cubierto por pruebas.
+- El propietario aporta el brief de identidad gráfica y maquetas; incorporado en `ROADMAP.md` (B08). Sin
+  cambios de interfaz. Las maquetas en Google Stitch van después de validar B01–B02.
