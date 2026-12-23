@@ -3,10 +3,17 @@
 - Entrega: B01–B02, rama `feature/b01-b02-ltc-hdmi`, [PR #1](https://github.com/Andres0203/GordoLetras/pull/1)
   (sin merge ni release).
 - Sintético: pruebas de `GordoCore` en `Tests/`; resultado vigente en el CI del PR.
-- macOS: DMG generado desde `d03a03c`, **no usarlo** (fallo de salida, ver bitácora). Vigente: checks del PR.
+- macOS (`49000a3`): Intel compila y pasa 30 pruebas; DMG universal generado y arranque comprobado en
+  Intel con la secuencia de frases esperada. Pruebas en Apple Silicon de ese commit en cola por falta de
+  máquinas en GitHub (superadas en `d03a03c`). Vigente: checks del PR.
+- DMG a usar: artefacto `GordoLetras-diagnostic-dmg` de la
+  [ejecución 51247761943](https://github.com/Andres0203/GordoLetras/actions/runs/51247761943). No usar
+  el de `d03a03c`.
 - Físico: **nada ejecutado todavía** (`docs/VALIDATION.md`, P1–P8).
 
 ## Límites conocidos
+- Las horas erróneas de `CVDisplayLink` se han visto en la pantalla virtual del CI, al abrir la salida.
+  Falta saber si ocurre en hardware real: revisar entradas `display` en el diagnóstico exportado.
 - Sin probar con SoundGrid ni hardware de audio o HDMI real.
 - DMG firmado ad hoc, sin notarizar.
 - Frame rate seleccionado manualmente; 29,97 y drop-frame no soportados (29,97 NDF es casi
@@ -28,3 +35,5 @@ Ejecutar la validación física con el DMG de diagnóstico y corregir según res
 - La prueba de arranque reveló un fallo grave: `CVDisplayLink` entregó horas de presentación absurdas
   (−72 s a +353 s) y la salida mostró frases equivocadas. Ahora se validan (`PresentationClock`) y la
   prueba de arranque falla si la secuencia de frases no es la esperada.
+- Corrección confirmada en macOS (`49000a3`): 4 actualizaciones de salida, las esperadas; error de
+  software en el cambio de frase 28 ms en máquina virtual (no es medida física).
