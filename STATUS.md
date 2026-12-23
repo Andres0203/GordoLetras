@@ -4,8 +4,8 @@
   (sin merge ni release).
 - Sintético: pruebas de `GordoCore` en `Tests/`; resultado vigente en el CI del PR.
 - macOS (`49000a3`): Intel compila y pasa 30 pruebas; DMG universal generado y arranque comprobado en
-  Intel con la secuencia de frases esperada. Pruebas en Apple Silicon de ese commit en cola por falta de
-  máquinas en GitHub (superadas en `d03a03c`). Vigente: checks del PR.
+  Intel con la secuencia de frases esperada. Pruebas en Apple Silicon **no ejecutadas** desde la corrección:
+  GitHub no asignó máquina arm64 (superadas en `d03a03c`). Vigente: checks del PR.
 - DMG a usar: artefacto `GordoLetras-diagnostic-dmg` de la
   [ejecución 51247761943](https://github.com/Andres0203/GordoLetras/actions/runs/51247761943). No usar
   el de `d03a03c`.
@@ -37,3 +37,5 @@ Ejecutar la validación física con el DMG de diagnóstico y corregir según res
   prueba de arranque falla si la secuencia de frases no es la esperada.
 - Corrección confirmada en macOS (`49000a3`): 4 actualizaciones de salida, las esperadas; error de
   software en el cambio de frase 28 ms en máquina virtual (no es medida física).
+- Apple Silicon: el trabajo de `ec11a8d` y su reintento se cancelaron por capacidad de GitHub. Pendiente
+  relanzar «Tests (macos-15)» cuando haya máquinas, antes de aceptar la entrega.
