@@ -25,6 +25,8 @@ runtime de Swift ni interfaz. Si el ring se llena, descarta el bloque y lo cuent
   dispositivo y del stream y el ajuste manual de entrada.
 - La salida se evalúa en el instante de presentación previsto por `CVDisplayLink` más la
   compensación de salida (retardo del proyector o pantalla).
+- La hora prevista por `CVDisplayLink` solo se acepta entre −50 y +250 ms de la actual; si no, se usa
+  la última antelación válida y se registra en el diagnóstico.
 - El motor no lee ningún reloj: el tiempo se le pasa como parámetro y por eso es comprobable.
 
 ## Estados

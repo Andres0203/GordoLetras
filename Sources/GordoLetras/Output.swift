@@ -146,6 +146,7 @@ final class DisplayLink: @unchecked Sendable {
     private var _offset: Double
     private var _includeTimecode: Bool
     private var stopped = false
+    private var clock = PresentationClock() // display link thread only
 
     var offset: Double {
         get { lock.lock(); defer { lock.unlock() }; return _offset }
@@ -164,8 +165,16 @@ final class DisplayLink: @unchecked Sendable {
         guard let link else { return }
         CVDisplayLinkSetOutputHandler(link) { [weak self] _, _, output, _, _ in
             guard let self else { return kCVReturnSuccess }
-            let target = HostClock.seconds(output.pointee.hostTime)
-            let lead = target - HostClock.now()
+            let now = HostClock.now()
+            let valid = output.pointee.flags & UInt64(CVTimeStampFlags.hostTimeValid.rawValue) != 0
+            let rejectedBefore = self.clock.rejected
+            let target = self.clock.target(
+                reported: valid ? HostClock.seconds(output.pointee.hostTime) : nil, now: now)
+            let lead = target - now
+            let rejected = self.clock.rejected
+            if rejected != rejectedBefore, rejected <= 10 || rejected % 600 == 0 {
+                show.note("display", "implausible presentation time replaced (total \(rejected))", at: now)
+            }
             // The offset is the latency of the display chain: render that far ahead.
             let state = show.render(at: target + self.offset)
             let key = "\(state.fullBlack)|\(state.phraseIndex ?? -1)|\(self.includeTimecode ? state.timecode : "")"

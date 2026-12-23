@@ -3,8 +3,7 @@
 - Entrega: B01–B02, rama `feature/b01-b02-ltc-hdmi`, [PR #1](https://github.com/Andres0203/GordoLetras/pull/1)
   (sin merge ni release).
 - Sintético: pruebas de `GordoCore` en `Tests/`; resultado vigente en el CI del PR.
-- macOS: en `fab57f3` compilan y pasan las pruebas Apple Silicon e Intel. DMG todavía no generado:
-  GitHub no asignó máquina arm64. Vigente: checks del PR.
+- macOS: DMG generado desde `d03a03c`, **no usarlo** (fallo de salida, ver bitácora). Vigente: checks del PR.
 - Físico: **nada ejecutado todavía** (`docs/VALIDATION.md`, P1–P8).
 
 ## Límites conocidos
@@ -26,3 +25,6 @@ Ejecutar la validación física con el DMG de diagnóstico y corregir según res
 - Pruebas en macOS superadas en ambas arquitecturas (`fab57f3`).
 - El trabajo del DMG se canceló por falta de máquinas arm64 en GitHub. Pasa a `macos-15-intel`
   (sigue generando binario universal); el arranque del paquete se comprueba solo en Intel.
+- La prueba de arranque reveló un fallo grave: `CVDisplayLink` entregó horas de presentación absurdas
+  (−72 s a +353 s) y la salida mostró frases equivocadas. Ahora se validan (`PresentationClock`) y la
+  prueba de arranque falla si la secuencia de frases no es la esperada.
