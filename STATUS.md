@@ -78,3 +78,4 @@ Quedan aparcados:
   cambios de interfaz. Las maquetas en Google Stitch van después de validar B01–B02.
 - Ajustes del propietario al diseño (formato de texto, reloj externo, cambio de frase con teclas y clic):
   `ROADMAP.md` B08 §9 y prompts de Stitch. Sin cambios en la app.
+- El propietario define que el reloj externo cuenta el show completo.

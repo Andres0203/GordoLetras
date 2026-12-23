@@ -136,7 +136,7 @@ Apariencia: oscura, pensada para un escenario sin luz.
 PANTALLA: «Display Editor», editor visual de lo que verá el cantante.
 - Centro: vista previa independiente 16:9 de la salida HDMI, sobre fondo negro. Las letras tienen prioridad absoluta y NUNCA aparece el nombre de la canción.
 - Panel de ajustes a la derecha, agrupado: tipografía, tamaño, alineación, márgenes, espaciado y número de líneas visibles; color de la frase activa; color y opacidad de las secundarias; fondo; desplazamiento «Fluido» o «Por líneas»; transición «Corte» o «Fundido»; indicaciones inferiores visibles u ocultas (al ocultarlas, las letras ocupan ese espacio); imagen de Standby.
-- Grupo «Reloj»: visible u oculto, color, sentido «Progresivo» o «Regresivo», posición y tamaño. La vista previa lo muestra en una esquina sin restar prioridad a las letras.
+- Grupo «Reloj del show» (tiempo del show completo, no de la canción): iniciar, detener, duración para la cuenta regresiva, visible u oculto, color, sentido «Progresivo» o «Regresivo», posición y tamaño. La vista previa lo muestra en una esquina sin restar prioridad a las letras.
 - Selector «Configuración global» / «Excepción para esta canción», marcando qué valores cambian en la excepción.
 - Botones de prueba: «Blank Lyrics Only» (quita solo las letras) y «Full Black».
 ```

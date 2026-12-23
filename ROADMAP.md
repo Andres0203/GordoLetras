@@ -216,7 +216,9 @@ Prevalecen sobre los puntos anteriores.
    tamaño, todo mayúsculas y color. Bloque propuesto: B05; exige ampliar el formato de canción de B03,
    que hoy guarda texto plano.
 2. **Reloj en la pantalla externa:** configurable en color y en sentido, progresivo o regresivo. Deja de
-   estar aplazado. Bloque propuesto: B08 (Display Editor). Sin definir: qué cuenta (canción, show o un
-   tiempo fijado), posición y tamaño.
+   estar aplazado. Bloque propuesto: B08 (Display Editor). Cuenta el **show completo**, no cada canción: progresivo es el
+   tiempo transcurrido y regresivo el que falta de una duración fijada. Propuesta por confirmar: reloj propio
+   que el operador inicia y detiene, porque el LTC salta de una canción a otra y no sirve para medir el show.
+   Sin definir: posición y tamaño.
 3. **Cambio de frase:** sin botones «Anterior» y «Siguiente». Se usan las teclas de flecha y el clic sobre
    la frase. Hoy la app usa ⌘← y ⌘→ y tiene botones; se cambia al implementar la interfaz.
