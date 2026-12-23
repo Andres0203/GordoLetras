@@ -15,6 +15,11 @@ Teleprompter profesional para macOS sincronizado por SMPTE LTC. Prioridad: fiabi
 - No declarar superadas pruebas no ejecutadas; separar sintético, compilación y físico.
 - Sin merge ni release sin autorización explícita.
 
+## Registro del trabajo
+Mientras se trabaja, mantener al día los `.md`: `STATUS.md` (situación y bitácora), `ROADMAP.md`
+(estado por bloque) y `docs/` cuando cambie el comportamiento. Actualizar junto al cambio que lo motiva
+(petición del propietario).
+
 ## Comandos
 - `swift build`, `swift test` (el núcleo también compila y se prueba en Linux).
 - `scripts/build-dmg.sh` (macOS): app universal y DMG en `dist/`.

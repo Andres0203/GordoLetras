@@ -1,8 +1,10 @@
 # Estado
 
-- Entrega: B01–B02, rama `feature/b01-b02-ltc-hdmi` (un PR; sin merge ni release).
+- Entrega: B01–B02, rama `feature/b01-b02-ltc-hdmi`, [PR #1](https://github.com/Andres0203/GordoLetras/pull/1)
+  (sin merge ni release).
 - Sintético: pruebas de `GordoCore` en `Tests/`; resultado vigente en el CI del PR.
-- macOS: compilación, pruebas y DMG mediante `.github/workflows/ci.yml`.
+- macOS (`83e27fd`): Intel (`macos-15-intel`) compila y pasa las pruebas; Apple Silicon en cola;
+  DMG aún no generado. Vigente: checks del PR.
 - Físico: **nada ejecutado todavía** (`docs/VALIDATION.md`, P1–P8).
 
 ## Límites conocidos
@@ -14,3 +16,10 @@
 
 ## Siguiente acción
 Ejecutar la validación física con el DMG de diagnóstico y corregir según resultados; después B03.
+
+## Bitácora
+### 2026-12-23
+- Implementados B01–B02; 29 pruebas sintéticas superadas en Linux (Swift 6.0.3).
+- El primer push falló (403, sin acceso de Claude a GitHub); resuelto por el propietario.
+- Primer CI en macOS: falló porque la firma del IOProc en C no declaraba punteros no nulos como
+  `AudioDeviceIOProc`. Corregido en `83e27fd`; Intel pasa.
