@@ -22,7 +22,21 @@
 - Las frases son sintéticas y fijas (900 frases, una cada 4 s desde el TC de origen).
 
 ## Siguiente acción
-Ejecutar la validación física con el DMG de diagnóstico y corregir según resultados; después B03.
+B03 en la rama `feature/b03-library`, creada sobre la de B01–B02, en otra conversación.
+
+Quedan aparcados, sin bloquear B03:
+- Resultado oficial de las pruebas físicas P1–P8.
+- Pruebas en Apple Silicon posteriores a la corrección, si el CI del PR #1 no las muestra en verde.
+- Decisión sobre el merge del PR #1 (no autorizado todavía).
+
+## B03 — alcance propuesto (pendiente de confirmar por el propietario)
+- Objetivo: canciones guardadas en el Mac en lugar de las frases sintéticas.
+- Incluye: crear, renombrar, borrar y activar canciones; título, TC de inicio, frame rate y frases con
+  tiempos; entrada pegando texto (`HH:MM:SS:FF texto`); guardado atómico con respaldo; exportar e
+  importar en formato propio; pruebas.
+- Excluye: importador HiWire (B04), Song Timeline y editor definitivo (B05), identificación (B06).
+- Aceptación: persiste al reiniciar; un archivo dañado no impide abrir y se recupera el respaldo;
+  cambiar de canción exige acción explícita; sin letras reales en el repositorio.
 
 ## Bitácora
 ### 2026-12-23
