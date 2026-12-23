@@ -6,7 +6,7 @@
 | B02 | HDMI y sincronización física | Implementado; validación física pendiente |
 | B03 | Biblioteca y persistencia | Implementado; prueba en Mac pendiente |
 | B04 | Importador HiWire | Pendiente |
-| B05 | Song Timeline y Lyrics Editor | Pendiente |
+| B05 | Song Timeline y Lyrics Editor | Pendiente. Incluye formato de texto (B08 §9) |
 | B06 | Identificación automática y Lyrics Control | Pendiente |
 | B07 | Cues, imágenes, Blank, Triggers y Standby | Pendiente |
 | B08 | Workspace y Display Editor | Pendiente. Identidad conceptual aprobada; [maquetas pendientes](#b08--identidad-gráfica-y-maquetas-de-diseño) |
@@ -188,12 +188,11 @@ No incorporar en las maquetas del MVP:
 
 - Audio interno.
 - Forma de onda.
-- Relojes configurables.
 - Control remoto iPad.
 - Show Timeline.
 - Múltiples salidas HDMI.
 
-Estas funcionalidades permanecen aplazadas. El diseño Remote iPad se retomará cuando corresponda.
+Estas funcionalidades permanecen aplazadas. El reloj configurable deja de estarlo (ver §9). El diseño Remote iPad se retomará cuando corresponda.
 
 ### 8. Procedimiento de diseño
 
@@ -208,3 +207,16 @@ Estas funcionalidades permanecen aplazadas. El diseño Remote iPad se retomará 
 
 No utilizar código web generado por Stitch como sustituto de SwiftUI y AppKit. Las maquetas constituyen
 referencias visuales para la implementación nativa.
+
+### 9. Ajustes del propietario (2026-12-23)
+
+Prevalecen sobre los puntos anteriores.
+
+1. **Editor de texto:** el Lyrics Editor ofrece el formato básico de un editor de texto: negrita, cursiva,
+   tamaño, todo mayúsculas y color. Bloque propuesto: B05; exige ampliar el formato de canción de B03,
+   que hoy guarda texto plano.
+2. **Reloj en la pantalla externa:** configurable en color y en sentido, progresivo o regresivo. Deja de
+   estar aplazado. Bloque propuesto: B08 (Display Editor). Sin definir: qué cuenta (canción, show o un
+   tiempo fijado), posición y tamaño.
+3. **Cambio de frase:** sin botones «Anterior» y «Siguiente». Se usan las teclas de flecha y el clic sobre
+   la frase. Hoy la app usa ⌘← y ⌘→ y tiene botones; se cambia al implementar la interfaz.

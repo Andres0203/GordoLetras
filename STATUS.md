@@ -76,3 +76,5 @@ Quedan aparcados:
   redibujado la salida; corregido (`contentRevision`) y cubierto por pruebas.
 - El propietario aporta el brief de identidad gráfica y maquetas; incorporado en `ROADMAP.md` (B08). Sin
   cambios de interfaz. Las maquetas en Google Stitch van después de validar B01–B02.
+- Ajustes del propietario al diseño (formato de texto, reloj externo, cambio de frase con teclas y clic):
+  `ROADMAP.md` B08 §9 y prompts de Stitch. Sin cambios en la app.
