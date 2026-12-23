@@ -1,0 +1,311 @@
+import AppKit
+import AVFoundation
+import GordoAudio
+import GordoCore
+import UniformTypeIdentifiers
+
+struct ScreenInfo: Identifiable, Equatable {
+    var id: String
+    var name: String
+    var external: Bool
+    var mirrored: Bool
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    let show = ShowController()
+    private let output: OutputController
+    private var captureSupervisor = CaptureSupervisor()
+    private var outputSupervisor = OutputSupervisor()
+    private var capture: Capture?
+    private var halIDs: [String: HALDevice] = [:]
+    private var systemListener: HALListener?
+    private var deviceListeners: [HALListener] = []
+    private var refreshTimer: Timer?
+    private let defaults = UserDefaults.standard
+
+    @Published var devices: [InputDeviceInfo] = []
+    @Published var screens: [ScreenInfo] = []
+    @Published var snapshot: ShowSnapshot
+    @Published var capturing = false
+    @Published var outputStatus = OutputSupervisor.Status.closed
+    @Published var overruns: UInt64 = 0
+    @Published var overloads = 0
+    @Published var message = ""
+
+    @Published var deviceUID: String { didSet { defaults.set(deviceUID, forKey: "device"); selectionChanged() } }
+    @Published var channel: Int { didSet { defaults.set(channel, forKey: "channel"); selectionChanged() } }
+    @Published var screenID: String { didSet { defaults.set(screenID, forKey: "screen") } }
+    @Published var rate: FrameRate {
+        didSet {
+            defaults.set(rate.rawValue, forKey: "rate")
+            show.configure(rate: rate, at: HostClock.now())
+            applyOrigin()
+            // Restart so the decoder is rebuilt for the new rate.
+            restartCapture()
+        }
+    }
+    @Published var freewheelMs: Double {
+        didSet { defaults.set(freewheelMs, forKey: "freewheel"); show.setFreewheel(seconds: freewheelMs / 1000, at: HostClock.now()) }
+    }
+    @Published var inputTrimMs: Double { didSet { defaults.set(inputTrimMs, forKey: "inputTrim"); applyLatency() } }
+    @Published var outputOffsetMs: Double {
+        didSet { defaults.set(outputOffsetMs, forKey: "outputOffset"); output.offset = outputOffsetMs / 1000 }
+    }
+    @Published var originText: String { didSet { defaults.set(originText, forKey: "origin"); applyOrigin() } }
+    @Published var showOutputTimecode = false { didSet { output.showTimecode = showOutputTimecode } }
+    @Published var source = TimeSource.ltc { didSet { show.setSource(source, at: HostClock.now()) } }
+
+    init() {
+        output = OutputController(show: show)
+        snapshot = show.snapshot(at: HostClock.now())
+        deviceUID = defaults.string(forKey: "device") ?? ""
+        channel = defaults.integer(forKey: "channel")
+        screenID = defaults.string(forKey: "screen") ?? ""
+        rate = FrameRate(rawValue: defaults.integer(forKey: "rate")) ?? .fps25
+        freewheelMs = defaults.object(forKey: "freewheel") as? Double ?? 200
+        inputTrimMs = defaults.double(forKey: "inputTrim")
+        outputOffsetMs = defaults.double(forKey: "outputOffset")
+        originText = defaults.string(forKey: "origin") ?? "00:00:00:00"
+    }
+
+    func launch() {
+        show.configure(rate: rate, at: HostClock.now())
+        show.setFreewheel(seconds: freewheelMs / 1000, at: HostClock.now())
+        applyOrigin()
+        applyLatency()
+        output.offset = outputOffsetMs / 1000
+        output.onEscape = { [weak self] in self?.closeOutput() }
+
+        systemListener = .devices { [weak self] in self?.refreshDevices() }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.screensChanged() }
+        }
+        refreshDevices()
+        refreshScreens()
+
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        refreshTimer = timer
+    }
+
+    private func refresh() {
+        let now = HostClock.now()
+        show.tick(at: now)
+        snapshot = show.snapshot(at: now)
+        overruns = capture?.overruns ?? 0
+    }
+
+    // MARK: Audio
+
+    var selectedDevice: InputDeviceInfo? { devices.first { $0.uid == deviceUID } }
+
+    func startCapture() {
+        AVCaptureDevice.requestAccess(for: .audio) { granted in
+            Task { @MainActor in
+                guard granted else {
+                    self.message = "Sin permiso de entrada de audio: Ajustes del Sistema › Privacidad › Micrófono."
+                    return
+                }
+                self.message = ""
+                self.captureSupervisor.setWanted(true)
+                self.selectionChanged()
+            }
+        }
+    }
+
+    func stopCapture() {
+        captureSupervisor.setWanted(false)
+        reconcile()
+    }
+
+    private func restartCapture() {
+        guard captureSupervisor.isWanted else { return }
+        captureSupervisor.setWanted(false)
+        reconcile()
+        captureSupervisor.setWanted(true)
+        reconcile()
+    }
+
+    private func selectionChanged() {
+        captureSupervisor.select(uid: deviceUID, channel: channel)
+        applyLatency()
+        reconcile()
+    }
+
+    func refreshDevices() {
+        let found = HAL.inputDevices()
+        halIDs = Dictionary(found.map { ($0.uid, $0) }, uniquingKeysWith: { first, _ in first })
+        devices = found.map {
+            InputDeviceInfo(uid: $0.uid, name: $0.name, inputChannels: $0.inputChannels,
+                            sampleRate: $0.sampleRate, bufferFrames: $0.bufferFrames,
+                            latencyFrames: $0.latencyFrames)
+        }
+        captureSupervisor.select(uid: deviceUID, channel: channel)
+        applyLatency()
+        reconcile()
+    }
+
+    private func reconcile() {
+        for action in captureSupervisor.reconcile(devices: devices) {
+            switch action {
+            case .none:
+                break
+            case .stop(let reason):
+                deviceListeners = []
+                capture?.stop()
+                capture = nil
+                show.inputStopped(reason: reason, at: HostClock.now())
+                message = "Captura detenida: \(reason)"
+            case .start(let info, let channel):
+                start(info, channel: channel)
+            }
+        }
+        capturing = capture != nil
+    }
+
+    private func start(_ info: InputDeviceInfo, channel: Int) {
+        guard let device = halIDs[info.uid] else {
+            captureSupervisor.startFailed()
+            return
+        }
+        show.inputStarted(sampleRate: info.sampleRate, bufferFrames: info.bufferFrames, at: HostClock.now())
+        let show = self.show
+        do {
+            capture = try Capture(
+                device: device.id, channel: channel,
+                onBlock: { samples, index, time in show.process(samples, sampleIndex: index, time: time) },
+                onIdle: { show.tick(at: HostClock.now()) })
+            deviceListeners = HALListener.changes(
+                of: device.id,
+                changed: { [weak self] in Task { @MainActor in self?.refreshDevices() } },
+                overload: { [weak self] in
+                    Task { @MainActor in
+                        self?.overloads += 1
+                        show.note("overload", "Core Audio processor overload", at: HostClock.now())
+                    }
+                })
+            message = ""
+        } catch {
+            captureSupervisor.startFailed()
+            show.inputStopped(reason: "\(error)", at: HostClock.now())
+            message = "No se pudo iniciar la captura: \(error)"
+        }
+    }
+
+    private func applyLatency() {
+        let latency = selectedDevice.map { $0.sampleRate > 0 ? Double($0.latencyFrames) / $0.sampleRate : 0 } ?? 0
+        show.setLatency(deviceInput: latency, inputTrim: inputTrimMs / 1000)
+    }
+
+    private func applyOrigin() {
+        if let timecode = Timecode(originText, rate: rate) { show.setOrigin(timecode) }
+    }
+
+    var originIsValid: Bool { Timecode(originText, rate: rate) != nil }
+
+    // MARK: Output
+
+    func refreshScreens() {
+        screens = NSScreen.screens.compactMap { screen in
+            guard let id = screen.stableID, let display = screen.displayID else { return nil }
+            return ScreenInfo(id: id, name: screen.localizedName,
+                              external: CGDisplayIsBuiltin(display) == 0,
+                              mirrored: CGDisplayIsInMirrorSet(display) != 0)
+        }
+        // Preselect an external, non primary display when nothing was chosen yet.
+        if screenID.isEmpty {
+            screenID = NSScreen.screens.dropFirst().compactMap(\.stableID).first ?? ""
+        }
+    }
+
+    func openOutput() {
+        guard !screenID.isEmpty else { return }
+        apply(outputSupervisor.open(id: screenID, available: screens.map(\.id)))
+    }
+
+    func closeOutput() { apply(outputSupervisor.close()) }
+
+    private func screensChanged() {
+        refreshScreens()
+        apply(outputSupervisor.screensChanged(available: screens.map(\.id)))
+    }
+
+    private func apply(_ action: OutputSupervisor.Action) {
+        switch action {
+        case .none:
+            break
+        case .hide:
+            output.hide()
+        case .show(let id):
+            if let screen = NSScreen.screens.first(where: { $0.stableID == id }) {
+                output.present(on: screen)
+            }
+        }
+        if outputStatus != outputSupervisor.status {
+            outputStatus = outputSupervisor.status
+            show.note("output", outputStatus.rawValue, at: HostClock.now())
+        }
+    }
+
+    // MARK: Operator
+
+    func previous() { show.previousPhrase(at: HostClock.now()) }
+    func next() { show.nextPhrase(at: HostClock.now()) }
+    func toggleBlack() { show.setFullBlack(!snapshot.render.fullBlack, at: HostClock.now()) }
+    func resync() {
+        message = show.resync(at: HostClock.now()) ? "" : "Resincronización rechazada: sin LTC activo."
+    }
+    func toggleSimulation() {
+        let now = HostClock.now()
+        snapshot.simulationRunning ? show.simulationPause(at: now) : show.simulationStart(at: now)
+    }
+    func seekSimulation(to seconds: Double) { show.simulationSeek(to: seconds, at: HostClock.now()) }
+
+    func exportDiagnostics() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "gordoletras-diagnostico.csv"
+        panel.allowedContentTypes = [.commaSeparatedText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let device = selectedDevice
+        let screen = screens.first { $0.id == screenID }
+        let csv = show.exportCSV(metadata: [
+            ("app", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"),
+            ("build", Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "dev"),
+            ("macos", ProcessInfo.processInfo.operatingSystemVersionString),
+            ("device", device?.name ?? "n/a"),
+            ("channel", "\(channel + 1)"),
+            ("sample_rate", device.map { "\(Int($0.sampleRate))" } ?? "n/a"),
+            ("buffer_frames", device.map { "\($0.bufferFrames)" } ?? "n/a"),
+            ("screen", screen?.name ?? "n/a"),
+            ("output_offset_ms", "\(outputOffsetMs)"),
+            ("ring_overruns", "\(overruns)"),
+            ("device_overloads", "\(overloads)")
+        ])
+        do {
+            try csv.write(to: url, atomically: true, encoding: .utf8)
+            message = "Diagnóstico exportado."
+        } catch {
+            message = "No se pudo exportar: \(error.localizedDescription)"
+        }
+    }
+}
+
+extension NSScreen {
+    var displayID: CGDirectDisplayID? {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    }
+
+    /// Survives reconnection, unlike the display ID.
+    var stableID: String? {
+        guard let displayID else { return nil }
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(displayID)?.takeRetainedValue() else {
+            return "display-\(displayID)"
+        }
+        return CFUUIDCreateString(nil, uuid) as String
+    }
+}

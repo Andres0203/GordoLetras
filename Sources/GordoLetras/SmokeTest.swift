@@ -1,0 +1,52 @@
+import AppKit
+import GordoAudio
+import GordoCore
+
+/// `--smoke-test`: launches the real bundle in CI, without user interaction.
+/// Loads libltc, queries the HAL and drives the output window from the simulation.
+enum SmokeTest {
+    @MainActor
+    static func run() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        guard LTCAudioDecoder(sampleRate: 48_000, rate: .fps25) != nil else {
+            print("FAIL: libltc decoder")
+            exit(1)
+        }
+        print("input devices: \(HAL.inputDevices().map(\.name))")
+        print("screens: \(NSScreen.screens.map(\.localizedName))")
+
+        let show = ShowController()
+        show.setSource(.simulation, at: HostClock.now())
+        show.simulationSeek(to: 1.5, at: HostClock.now())
+        show.simulationStart(at: HostClock.now())
+        let output = OutputController(show: show)
+        guard let screen = NSScreen.main else {
+            print("no screen: output window not exercised")
+            exit(0)
+        }
+        let began = HostClock.now()
+        var phrases: [Int] = []
+        output.onUpdate = { state, target, lead in
+            phrases.append(state.phraseIndex ?? -1)
+            print(String(format: "update t=%.4f lead_ms=%.2f tc=%@ phrase=%d", target - began, lead * 1000,
+                         state.timecode, state.phraseIndex ?? -1))
+        }
+        output.present(on: screen)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 6))
+        print("output updates applied: \(output.appliedUpdates)")
+        print("software onset p95 ms: \(show.snapshot(at: HostClock.now()).p95ErrorMilliseconds.map { "\($0)" } ?? "n/a")")
+        for entry in show.logEntries where ["onset", "late", "display"].contains(entry.kind) {
+            print("log \(entry.kind) \(entry.timecode) \(entry.errorMilliseconds ?? 0) \(entry.detail)")
+        }
+        output.hide()
+        // From 1.5 s for 6 s the show crosses blank, phrase 0, blank and phrase 1 once each.
+        let expected = [-1, 0, -1, 1]
+        if !phrases.isEmpty && phrases != expected {
+            print("FAIL: output phrase sequence \(phrases), expected \(expected)")
+            exit(1)
+        }
+        print("smoke test finished")
+        exit(0)
+    }
+}

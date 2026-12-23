@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sw_vers && uname -m && swift --version
+      - run: swift build
+      - run: swift test
+
+  dmg:
+    name: Universal diagnostic DMG
+    # Cross-builds both architectures. Runs on Intel and tests itself so that a
+    # shortage of hosted arm64 runners cannot block the artifact.
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+      - name: Build DMG
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: GIT_COMMIT="${GIT_COMMIT:0:7}" scripts/build-dmg.sh
+      - name: Launch the packaged app (smoke test)
+        run: |
+          dist/GordoLetras.app/Contents/MacOS/GordoLetras --smoke-test &
+          pid=$!
+          ( sleep 60; kill "$pid" 2>/dev/null ) &
+          wait "$pid"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GordoLetras-diagnostic-dmg
+          path: dist/*.dmg
+          if-no-files-found: error
