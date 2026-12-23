@@ -46,6 +46,13 @@ public struct RenderState: Equatable, Sendable {
     public var mode: FollowMode
     public var syncState: SyncState
     public var source: TimeSource
+    /// Changes when the song does, even if the phrase number stays the same.
+    public var contentRevision = 0
+
+    /// The output is redrawn only when this changes.
+    public func outputKey(includingTimecode: Bool) -> String {
+        "\(contentRevision)|\(fullBlack)|\(phraseIndex ?? -1)|\(includingTimecode ? timecode : "")"
+    }
 }
 
 public struct ShowSnapshot: Equatable, Sendable {
@@ -72,7 +79,8 @@ public final class ShowController: @unchecked Sendable {
     private var manualIndex: Int?
     private var fullBlack = false
     private var origin = 0.0
-    private let timeline: PhraseTimeline
+    private var timeline: PhraseTimeline
+    private var contentRevision = 0
 
     private var level = SignalLevel()
     private var expectedSampleIndex: Int64?
@@ -92,7 +100,7 @@ public final class ShowController: @unchecked Sendable {
         self.log = DiagnosticsLog(capacity: logCapacity)
     }
 
-    public var phrases: [Phrase] { timeline.phrases }
+    public var phrases: [Phrase] { locked { timeline.phrases } }
 
     private func locked<T>(_ body: () -> T) -> T {
         lock.lock()
@@ -103,12 +111,34 @@ public final class ShowController: @unchecked Sendable {
     // MARK: Configuration
 
     public func configure(rate: FrameRate, at time: Double) {
+        locked { configureLocked(rate: rate, at: time) }
+    }
+
+    private func configureLocked(rate: FrameRate, at time: Double) {
+        var configuration = engine.configuration
+        configuration.rate = rate
+        engine.reset(configuration: configuration, at: time)
+        resetInputLocked()
+        note(time, "config", "frame rate \(rate.rawValue) NDF")
+    }
+
+    /// Loads a song (or none) in one step and returns to automatic following.
+    /// Full Black is left as it is. A different frame rate resets the
+    /// synchronisation, and the caller must then restart the capture.
+    /// The title is not logged: diagnostics get shared.
+    public func activate(_ song: Song?, at time: Double) {
         locked {
-            var configuration = engine.configuration
-            configuration.rate = rate
-            engine.reset(configuration: configuration, at: time)
-            resetInputLocked()
-            note(time, "config", "frame rate \(rate.rawValue) NDF")
+            if let song, song.rate != engine.configuration.rate { configureLocked(rate: song.rate, at: time) }
+            timeline = song?.timeline() ?? PhraseTimeline(phrases: [])
+            origin = song?.startSeconds ?? 0
+            clock.pause(at: time)
+            clock.seek(to: origin, at: time)
+            contentRevision += 1
+            mode = .automatic
+            manualIndex = nil
+            lastPresented = nil
+            note(time, "operator", song == nil ? "song deactivated"
+                 : "song activated, \(timeline.phrases.count) phrases")
         }
     }
 
@@ -301,7 +331,8 @@ public final class ShowController: @unchecked Sendable {
                 .map { Timecode(seconds: $0, rate: engine.configuration.rate).description } ?? "--:--:--:--",
             mode: mode,
             syncState: engine.state,
-            source: source)
+            source: source,
+            contentRevision: contentRevision)
     }
 
     public func render(at time: Double) -> RenderState {

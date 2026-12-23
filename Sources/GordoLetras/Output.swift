@@ -177,7 +177,7 @@ final class DisplayLink: @unchecked Sendable {
             }
             // The offset is the latency of the display chain: render that far ahead.
             let state = show.render(at: target + self.offset)
-            let key = "\(state.fullBlack)|\(state.phraseIndex ?? -1)|\(self.includeTimecode ? state.timecode : "")"
+            let key = state.outputKey(includingTimecode: self.includeTimecode)
             self.lock.lock()
             let changed = key != self.lastKey
             self.lastKey = key

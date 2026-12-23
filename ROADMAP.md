@@ -4,7 +4,7 @@
 |---|---|---|
 | B01 | Motor LTC y Core Audio | Implementado; validación física pendiente |
 | B02 | HDMI y sincronización física | Implementado; validación física pendiente |
-| B03 | Biblioteca y persistencia | Pendiente |
+| B03 | Biblioteca y persistencia | Implementado; prueba en Mac pendiente |
 | B04 | Importador HiWire | Pendiente |
 | B05 | Song Timeline y Lyrics Editor | Pendiente |
 | B06 | Identificación automática y Lyrics Control | Pendiente |

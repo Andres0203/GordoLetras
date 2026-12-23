@@ -19,24 +19,30 @@
 - DMG firmado ad hoc, sin notarizar.
 - Frame rate seleccionado manualmente; 29,97 y drop-frame no soportados (29,97 NDF es casi
   indistinguible de 30 en la adquisición: revisar «FPS medidos»).
-- Las frases son sintéticas y fijas (900 frases, una cada 4 s desde el TC de origen).
+- La escritura de la biblioteca ocurre en el hilo principal; no medido su efecto con la salida activa.
+
+## B03 — biblioteca y persistencia
+Rama `feature/b03-library`, PR contra `feature/b01-b02-ltc-hdmi`. Alcance aprobado por el propietario.
+Uso, formato y archivos: `docs/LIBRARY.md`.
+
+- Hecho: crear, renombrar, borrar y activar canciones; pegado `HH:MM:SS:FF texto`; guardado atómico con
+  respaldo y recuperación; exportar/importar; canción de prueba sintética (sustituye a las frases fijas).
+- Sintético: 50 pruebas en Linux (Swift 6.0.3).
+- macOS: pendiente del CI del PR.
+- Físico y manual de la interfaz (L1–L6): **no ejecutado**.
+
+### Decisiones tomadas al implementar (revisables)
+- Los TC de las frases son los del LTC (absolutos); el TC de inicio delimita la canción.
+- Guardar la canción activa no cambia la salida hasta volver a activarla.
+- No se puede borrar la canción activa.
 
 ## Siguiente acción
-B03 en la rama `feature/b03-library`, creada sobre la de B01–B02, en otra conversación.
+Revisión del PR de B03 por el propietario y prueba L1–L6 en un Mac.
 
-Quedan aparcados, sin bloquear B03:
+Quedan aparcados:
 - Resultado oficial de las pruebas físicas P1–P8.
 - Pruebas en Apple Silicon posteriores a la corrección, si el CI del PR #1 no las muestra en verde.
 - Decisión sobre el merge del PR #1 (no autorizado todavía).
-
-## B03 — alcance propuesto (pendiente de confirmar por el propietario)
-- Objetivo: canciones guardadas en el Mac en lugar de las frases sintéticas.
-- Incluye: crear, renombrar, borrar y activar canciones; título, TC de inicio, frame rate y frases con
-  tiempos; entrada pegando texto (`HH:MM:SS:FF texto`); guardado atómico con respaldo; exportar e
-  importar en formato propio; pruebas.
-- Excluye: importador HiWire (B04), Song Timeline y editor definitivo (B05), identificación (B06).
-- Aceptación: persiste al reiniciar; un archivo dañado no impide abrir y se recupera el respaldo;
-  cambiar de canción exige acción explícita; sin letras reales en el repositorio.
 
 ## Bitácora
 ### 2026-12-23
@@ -55,3 +61,5 @@ Quedan aparcados, sin bloquear B03:
 - Apple Silicon: el trabajo de `ec11a8d` y su reintento se cancelaron por capacidad de GitHub. Pendiente
   relanzar «Tests (macos-15)» cuando haya máquinas, antes de aceptar la entrega.
 - El propietario instala el DMG, informa que funciona y pide avanzar. Siguiente bloque: B03.
+- B03 implementado. Al hacerlo se detectó que cambiar de canción con el mismo número de frase no habría
+  redibujado la salida; corregido (`contentRevision`) y cubierto por pruebas.

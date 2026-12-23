@@ -1,0 +1,182 @@
+import AppKit
+import GordoCore
+import UniformTypeIdentifiers
+
+/// What the editor shows, as text, until it is saved.
+struct SongDraft: Equatable {
+    var title = ""
+    var start = ""
+    var rate = FrameRate.fps25
+    var body = ""
+
+    init() {}
+
+    init(_ song: Song) {
+        title = song.title
+        start = song.start.description
+        rate = song.rate
+        body = SongText.format(song.lines)
+    }
+}
+
+/// Library and active song. The show keeps the version that was activated:
+/// saving never changes what is on stage until the operator activates again.
+@MainActor
+final class LibraryModel: ObservableObject {
+    @Published private(set) var songs: [Song] = []
+    @Published private(set) var warnings: [String] = []
+    @Published private(set) var active: Song?
+    @Published private(set) var selection: UUID?
+    @Published var draft = SongDraft()
+    @Published private(set) var savedDraft = SongDraft()
+    @Published var errors: [String] = []
+    @Published var message = ""
+
+    var onActivate: (Song?) -> Void = { _ in }
+
+    private var library: SongLibrary
+    private let defaults: UserDefaults
+    private static let activeKey = "activeSong"
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        library = SongLibrary(directory: support.appendingPathComponent("GordoLetras/Songs", isDirectory: true))
+        songs = library.songs
+        warnings = library.warnings
+    }
+
+    var isDirty: Bool { draft != savedDraft }
+    /// The active song was saved with changes that are not on stage yet.
+    var activeIsStale: Bool {
+        guard let active, let stored = library.song(active.id) else { return false }
+        return stored != active
+    }
+
+    /// The song activated in the previous session.
+    func restoreActive() {
+        guard let text = defaults.string(forKey: Self.activeKey), let id = UUID(uuidString: text) else { return }
+        guard let song = library.song(id) else {
+            warnings.append("La canción que estaba activa no se ha podido cargar.")
+            return
+        }
+        setActive(song)
+        select(id)
+    }
+
+    /// Discards the draft: the view asks first when it is dirty.
+    func select(_ id: UUID?) {
+        selection = id
+        savedDraft = id.flatMap { library.song($0) }.map(SongDraft.init) ?? SongDraft()
+        draft = savedDraft
+        errors = []
+        message = ""
+    }
+
+    func create(_ song: Song) {
+        do {
+            try library.save(song)
+            songs = library.songs
+            select(song.id)
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    func save() {
+        guard let id = selection, library.song(id) != nil else { return }
+        guard let start = SongText.timecode(draft.start.trimmingCharacters(in: .whitespaces), rate: draft.rate)
+        else {
+            errors = ["TC de inicio no válido: se espera HH:MM:SS:FF."]
+            return
+        }
+        let header = Song(id: id, title: draft.title.trimmingCharacters(in: .whitespacesAndNewlines),
+                          rate: draft.rate, start: start)
+        do {
+            let song = try SongText.parse(draft.body, into: header)
+            try library.save(song)
+            songs = library.songs
+            select(id)
+            message = activeIsStale && active?.id == id
+                ? "Guardada. La salida sigue con la versión anterior hasta que la vuelvas a activar."
+                : "Guardada."
+        } catch let failure as SongText.Failure {
+            errors = failure.problems.map { "Línea \($0.line): \($0.reason)" }
+        } catch {
+            errors = [error.localizedDescription]
+        }
+    }
+
+    func activate() {
+        guard !isDirty, let id = selection, let song = library.song(id) else { return }
+        setActive(song)
+        message = "Activada."
+    }
+
+    func deactivate() {
+        setActive(nil)
+        message = ""
+    }
+
+    private func setActive(_ song: Song?) {
+        active = song
+        defaults.set(song?.id.uuidString, forKey: Self.activeKey)
+        onActivate(song)
+    }
+
+    func deleteSelected() {
+        guard let id = selection, id != active?.id else { return }
+        do {
+            try library.delete(id)
+            songs = library.songs
+            select(nil)
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    // MARK: Files. Panels are not modal so the show keeps running behind them.
+
+    func export(all: Bool) {
+        let ids = all ? songs.map(\.id) : [selection].compactMap { $0 }
+        guard !ids.isEmpty else { return }
+        let panel = NSSavePanel()
+        let name = all ? "biblioteca" : library.song(ids[0])?.title ?? "cancion"
+        panel.nameFieldStringValue = name.replacingOccurrences(of: "/", with: "-")
+        panel.allowedContentTypes = Self.contentTypes
+        panel.begin { response in
+            MainActor.assumeIsolated {
+                guard response == .OK, let url = panel.url else { return }
+                do {
+                    try self.library.export(ids).write(to: url, options: .atomic)
+                    self.message = "Exportada: \(url.lastPathComponent)"
+                } catch {
+                    self.message = "No se pudo exportar: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    func importFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = Self.contentTypes
+        panel.begin { response in
+            MainActor.assumeIsolated {
+                guard response == .OK, let url = panel.url else { return }
+                do {
+                    let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                    guard size <= SongLibrary.maximumImportBytes else { throw SongLibrary.Failure.tooLarge }
+                    let added = try self.library.importSongs(from: Data(contentsOf: url))
+                    self.songs = self.library.songs
+                    self.message = "Importadas: \(added.count). La canción activa no cambia."
+                } catch {
+                    self.message = "No se ha importado nada: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    private static var contentTypes: [UTType] {
+        [UTType(filenameExtension: SongArchive.fileExtension, conformingTo: .json) ?? .json]
+    }
+}

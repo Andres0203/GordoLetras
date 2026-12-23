@@ -34,6 +34,16 @@ enum SmokeTest {
         }
         output.present(on: screen)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 6))
+        // Changing song must redraw even when the phrase number stays the same.
+        let updates = output.appliedUpdates
+        let replacement = Song(title: "Prueba", lines: [
+            SongLine(time: Timecode(), text: "UNO"), SongLine(time: Timecode(frames: 1), text: "DOS")])
+        show.activate(replacement, at: HostClock.now())
+        show.simulationSeek(to: 1, at: HostClock.now())
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        let redrawn = output.appliedUpdates > updates && phrases.last == 1
+        // The display link may also catch the instant between activating and seeking.
+        let opening = Array(phrases.prefix(4))
         print("output updates applied: \(output.appliedUpdates)")
         print("software onset p95 ms: \(show.snapshot(at: HostClock.now()).p95ErrorMilliseconds.map { "\($0)" } ?? "n/a")")
         for entry in show.logEntries where ["onset", "late", "display"].contains(entry.kind) {
@@ -42,8 +52,8 @@ enum SmokeTest {
         output.hide()
         // From 1.5 s for 6 s the show crosses blank, phrase 0, blank and phrase 1 once each.
         let expected = [-1, 0, -1, 1]
-        if !phrases.isEmpty && phrases != expected {
-            print("FAIL: output phrase sequence \(phrases), expected \(expected)")
+        if !phrases.isEmpty && (opening != expected || !redrawn) {
+            print("FAIL: output phrase sequence \(phrases), expected \(expected) and a redraw of phrase 1")
             exit(1)
         }
         print("smoke test finished")

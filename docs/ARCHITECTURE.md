@@ -1,4 +1,4 @@
-# Arquitectura (B01–B02)
+# Arquitectura (B01–B03)
 
 ```
 Core Audio HAL ── IOProc en C ──► ring SPSC ──► cola de decodificación ──► ShowController
@@ -12,9 +12,9 @@ Core Audio HAL ── IOProc en C ──► ring SPSC ──► cola de decodifi
 |---|---|---|
 | `CRTAudio` | Ring sin bloqueos e IOProc | C; IOProc solo macOS |
 | `ThirdParty/libltc` | libltc 1.3.2 como biblioteca dinámica | portable |
-| `GordoCore` | Decodificación, máquina de estados, frases, simulación, operador, diagnóstico, supervisores | portable |
+| `GordoCore` | Decodificación, máquina de estados, canciones y biblioteca, frases, simulación, operador, diagnóstico, supervisores | portable |
 | `GordoAudio` | Enumeración, propiedades, listeners y captura HAL | macOS |
-| `GordoLetras` | Ventana de operador (SwiftUI) y salida HDMI (AppKit + Core Animation) | macOS |
+| `GordoLetras` | Ventanas de operador y biblioteca (SwiftUI) y salida HDMI (AppKit + Core Animation) | macOS |
 
 ## Tiempo real
 El callback solo copia el canal elegido y la marca de tiempo al ring: sin memoria dinámica, bloqueos,
@@ -45,6 +45,13 @@ runtime de Swift ni interfaz. Si el ring se llena, descarta el bloque y lo cuent
 Anterior/siguiente pasan a Manual y tienen prioridad sobre el LTC. Solo «Resincronizar» vuelve a Auto,
 y se rechaza en Waiting u Hold. Full Black es independiente del modo. La simulación usa un reloj
 interno, sin audio.
+
+## Canciones
+`Song` (TC absolutos) se convierte al activarla en una `PhraseTimeline` relativa a su TC de inicio.
+`ShowController.activate` cambia canción, origen y frame rate en un solo paso y sube
+`contentRevision`, para que la salida se redibuje aunque el número de frase no cambie. El show guarda la
+versión activada; la biblioteca puede cambiar sin tocar la salida. La escritura en disco ocurre en el
+hilo principal, nunca en el de audio. Formato y archivos: [LIBRARY.md](LIBRARY.md).
 
 ## Desconexiones
 - Audio: se detiene la captura, el estado pasa a Hold y se conserva la selección; nunca se sustituye

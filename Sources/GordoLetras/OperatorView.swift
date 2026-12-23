@@ -5,10 +5,12 @@ import SwiftUI
 struct OperatorView: View {
     @ObservedObject var model: AppModel
     @State private var seek = 0.0
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             Form {
+                songSection
                 inputSection
                 timingSection
                 outputSection
@@ -30,6 +32,20 @@ struct OperatorView: View {
         }
         .padding(12)
         .frame(minWidth: 920, minHeight: 640)
+    }
+
+    private var songSection: some View {
+        Section("Canción") {
+            if let song = model.library.active {
+                LabeledContent("Activa", value: song.title)
+                LabeledContent("Inicio", value: "\(song.start.description) · \(song.rate.rawValue) fps")
+            } else {
+                Text("Sin canción activa: la salida queda en negro.").foregroundColor(.orange)
+            }
+            Button("Biblioteca… (⌘L)") { openWindow(id: "library") }
+                .keyboardShortcut("l", modifiers: .command)
+            ForEach(model.library.warnings, id: \.self) { Text($0).foregroundColor(.orange) }
+        }
     }
 
     private var inputSection: some View {
@@ -72,14 +88,13 @@ struct OperatorView: View {
             Picker("Frame rate", selection: $model.rate) {
                 ForEach(FrameRate.allCases) { Text("\($0.rawValue) fps NDF").tag($0) }
             }
+            .disabled(model.library.active != nil) // the active song decides
             Stepper("Freewheel: \(Int(model.freewheelMs)) ms", value: $model.freewheelMs,
                     in: 0...2000, step: 50)
             Stepper("Ajuste de entrada: \(Int(model.inputTrimMs)) ms", value: $model.inputTrimMs,
                     in: -200...200, step: 1)
             Stepper("Compensación de salida: \(Int(model.outputOffsetMs)) ms", value: $model.outputOffsetMs,
                     in: -200...200, step: 1)
-            TextField("TC de origen", text: $model.originText)
-                .foregroundColor(model.originIsValid ? .primary : .red)
             if model.source == .simulation {
                 HStack {
                     Button(model.snapshot.simulationRunning ? "Pausar" : "Simular") { model.toggleSimulation() }

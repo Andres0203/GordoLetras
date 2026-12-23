@@ -13,7 +13,9 @@ struct ScreenInfo: Identifiable, Equatable {
 
 @MainActor
 final class AppModel: ObservableObject {
-    let show = ShowController()
+    /// Starts empty: phrases come from the active song.
+    let show = ShowController(timeline: PhraseTimeline(phrases: []))
+    let library: LibraryModel
     private let output: OutputController
     private var captureSupervisor = CaptureSupervisor()
     private var outputSupervisor = OutputSupervisor()
@@ -39,8 +41,8 @@ final class AppModel: ObservableObject {
     @Published var rate: FrameRate {
         didSet {
             defaults.set(rate.rawValue, forKey: "rate")
-            show.configure(rate: rate, at: HostClock.now())
-            applyOrigin()
+            // Activating a song has already reconfigured the engine.
+            if library.active?.rate != rate { show.configure(rate: rate, at: HostClock.now()) }
             // Restart so the decoder is rebuilt for the new rate.
             restartCapture()
         }
@@ -52,12 +54,12 @@ final class AppModel: ObservableObject {
     @Published var outputOffsetMs: Double {
         didSet { defaults.set(outputOffsetMs, forKey: "outputOffset"); output.offset = outputOffsetMs / 1000 }
     }
-    @Published var originText: String { didSet { defaults.set(originText, forKey: "origin"); applyOrigin() } }
     @Published var showOutputTimecode = false { didSet { output.showTimecode = showOutputTimecode } }
     @Published var source = TimeSource.ltc { didSet { show.setSource(source, at: HostClock.now()) } }
 
     init() {
         output = OutputController(show: show)
+        library = LibraryModel(defaults: UserDefaults.standard)
         snapshot = show.snapshot(at: HostClock.now())
         deviceUID = defaults.string(forKey: "device") ?? ""
         channel = defaults.integer(forKey: "channel")
@@ -66,13 +68,13 @@ final class AppModel: ObservableObject {
         freewheelMs = defaults.object(forKey: "freewheel") as? Double ?? 200
         inputTrimMs = defaults.double(forKey: "inputTrim")
         outputOffsetMs = defaults.double(forKey: "outputOffset")
-        originText = defaults.string(forKey: "origin") ?? "00:00:00:00"
     }
 
     func launch() {
         show.configure(rate: rate, at: HostClock.now())
         show.setFreewheel(seconds: freewheelMs / 1000, at: HostClock.now())
-        applyOrigin()
+        library.onActivate = { [weak self] song in self?.activate(song) }
+        library.restoreActive()
         applyLatency()
         output.offset = outputOffsetMs / 1000
         output.onEscape = { [weak self] in self?.closeOutput() }
@@ -202,11 +204,13 @@ final class AppModel: ObservableObject {
         show.setLatency(deviceInput: latency, inputTrim: inputTrimMs / 1000)
     }
 
-    private func applyOrigin() {
-        if let timecode = Timecode(originText, rate: rate) { show.setOrigin(timecode) }
-    }
+    // MARK: Song
 
-    var originIsValid: Bool { Timecode(originText, rate: rate) != nil }
+    private func activate(_ song: Song?) {
+        show.activate(song, at: HostClock.now())
+        // Changing the rate restarts the capture.
+        if let song, song.rate != rate { rate = song.rate }
+    }
 
     // MARK: Output
 
@@ -283,6 +287,7 @@ final class AppModel: ObservableObject {
             ("buffer_frames", device.map { "\($0.bufferFrames)" } ?? "n/a"),
             ("screen", screen?.name ?? "n/a"),
             ("output_offset_ms", "\(outputOffsetMs)"),
+            ("song_loaded", library.active == nil ? "no" : "yes"),
             ("ring_overruns", "\(overruns)"),
             ("device_overloads", "\(overloads)")
         ])
