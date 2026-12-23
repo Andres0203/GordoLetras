@@ -9,7 +9,8 @@
 - DMG a usar: artefacto `GordoLetras-diagnostic-dmg` de la
   [ejecución 51247761943](https://github.com/Andres0203/GordoLetras/actions/runs/51247761943). No usar
   el de `d03a03c`.
-- Físico: **nada ejecutado todavía** (`docs/VALIDATION.md`, P1–P8).
+- Físico: el propietario informa que el DMG «funciona»; sin detalle todavía, así que P1–P8
+  (`docs/VALIDATION.md`) siguen **sin registrarse como superadas**.
 
 ## Límites conocidos
 - Las horas erróneas de `CVDisplayLink` se han visto en la pantalla virtual del CI, al abrir la salida.
@@ -39,3 +40,4 @@ Ejecutar la validación física con el DMG de diagnóstico y corregir según res
   software en el cambio de frase 28 ms en máquina virtual (no es medida física).
 - Apple Silicon: el trabajo de `ec11a8d` y su reintento se cancelaron por capacidad de GitHub. Pendiente
   relanzar «Tests (macos-15)» cuando haya máquinas, antes de aceptar la entrega.
+- El propietario instala el DMG, informa que funciona y pide avanzar. Siguiente bloque: B03.
