@@ -36,10 +36,13 @@ typedef struct {
     uint32_t channel; /* zero-based across all input streams */
 } gl_capture;
 
+/* Nullability must match AudioDeviceIOProc for Swift to accept the pointer. */
+#pragma clang assume_nonnull begin
 OSStatus gl_capture_ioproc(AudioObjectID device, const AudioTimeStamp *now,
                            const AudioBufferList *input, const AudioTimeStamp *input_time,
                            AudioBufferList *output, const AudioTimeStamp *output_time,
-                           void *client);
+                           void * _Nullable client);
+#pragma clang assume_nonnull end
 #endif
 
 #endif
