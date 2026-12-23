@@ -1,0 +1,189 @@
+import GordoCore
+import SwiftUI
+
+/// Technical interface only; the visual design belongs to a later block.
+struct OperatorView: View {
+    @ObservedObject var model: AppModel
+    @State private var seek = 0.0
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            Form {
+                inputSection
+                timingSection
+                outputSection
+            }
+            .formStyle(.grouped)
+            .frame(width: 420)
+
+            VStack(alignment: .leading, spacing: 12) {
+                status
+                preview
+                controls
+                diagnostics
+                if !model.message.isEmpty {
+                    Text(model.message).foregroundColor(.orange)
+                }
+                Spacer()
+            }
+            .frame(minWidth: 460)
+        }
+        .padding(12)
+        .frame(minWidth: 920, minHeight: 640)
+    }
+
+    private var inputSection: some View {
+        Section("Entrada LTC") {
+            Picker("Dispositivo", selection: $model.deviceUID) {
+                Text("—").tag("")
+                ForEach(model.devices) { Text($0.name).tag($0.uid) }
+                if !model.deviceUID.isEmpty && model.selectedDevice == nil {
+                    Text("(desconectado)").tag(model.deviceUID)
+                }
+            }
+            Picker("Canal", selection: $model.channel) {
+                let count = max(model.selectedDevice?.inputChannels ?? 1, model.channel + 1)
+                ForEach(0..<count, id: \.self) { Text("\($0 + 1)").tag($0) }
+            }
+            if let device = model.selectedDevice {
+                LabeledContent("Muestreo / buffer",
+                               value: "\(Int(device.sampleRate)) Hz / \(device.bufferFrames)")
+                LabeledContent("Latencia declarada", value: "\(device.latencyFrames) muestras")
+            }
+            HStack {
+                Button(model.capturing ? "Detener captura" : "Iniciar captura") {
+                    model.capturing ? model.stopCapture() : model.startCapture()
+                }
+                .disabled(model.deviceUID.isEmpty)
+                Text(model.capturing ? "Capturando" : "Parada").foregroundColor(.secondary)
+            }
+            LabeledContent("Nivel pico / RMS",
+                           value: String(format: "%.1f / %.1f dBFS", model.snapshot.level.peakDBFS,
+                                         model.snapshot.level.rmsDBFS))
+            ProgressView(value: min(max((model.snapshot.level.peakDBFS + 60) / 60, 0), 1))
+        }
+    }
+
+    private var timingSection: some View {
+        Section("Tiempo") {
+            Picker("Fuente", selection: $model.source) {
+                ForEach(TimeSource.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            Picker("Frame rate", selection: $model.rate) {
+                ForEach(FrameRate.allCases) { Text("\($0.rawValue) fps NDF").tag($0) }
+            }
+            Stepper("Freewheel: \(Int(model.freewheelMs)) ms", value: $model.freewheelMs,
+                    in: 0...2000, step: 50)
+            Stepper("Ajuste de entrada: \(Int(model.inputTrimMs)) ms", value: $model.inputTrimMs,
+                    in: -200...200, step: 1)
+            Stepper("Compensación de salida: \(Int(model.outputOffsetMs)) ms", value: $model.outputOffsetMs,
+                    in: -200...200, step: 1)
+            TextField("TC de origen", text: $model.originText)
+                .foregroundColor(model.originIsValid ? .primary : .red)
+            if model.source == .simulation {
+                HStack {
+                    Button(model.snapshot.simulationRunning ? "Pausar" : "Simular") { model.toggleSimulation() }
+                    Slider(value: $seek, in: 0...3600) { editing in
+                        if !editing { model.seekSimulation(to: seek) }
+                    }
+                    Text("\(Int(seek)) s").monospacedDigit()
+                }
+            }
+        }
+    }
+
+    private var outputSection: some View {
+        Section("Salida HDMI") {
+            Picker("Pantalla", selection: $model.screenID) {
+                Text("—").tag("")
+                ForEach(model.screens) { screen in
+                    Text(screen.name + (screen.external ? " (externa)" : " (integrada)")
+                         + (screen.mirrored ? " — EN ESPEJO" : "")).tag(screen.id)
+                }
+                if !model.screenID.isEmpty && !model.screens.contains(where: { $0.id == model.screenID }) {
+                    Text("(desconectada)").tag(model.screenID)
+                }
+            }
+            HStack {
+                Button("Abrir salida") { model.openOutput() }.disabled(model.screenID.isEmpty)
+                Button("Cerrar salida") { model.closeOutput() }.disabled(model.outputStatus == .closed)
+                Text(model.outputStatus.rawValue)
+                    .foregroundColor(model.outputStatus == .disconnected ? .red : .secondary)
+            }
+            Toggle("Mostrar timecode en la salida (pruebas)", isOn: $model.showOutputTimecode)
+        }
+    }
+
+    private var status: some View {
+        let render = model.snapshot.render
+        return HStack(spacing: 16) {
+            Text(render.syncState.rawValue)
+                .font(.title2.bold())
+                .foregroundColor(color(render.syncState))
+            Text(render.timecode).font(.system(.title, design: .monospaced))
+            Text(render.mode.rawValue)
+                .font(.title2)
+                .foregroundColor(render.mode == .manual ? .orange : .secondary)
+        }
+    }
+
+    private var preview: some View {
+        let render = model.snapshot.render
+        return ZStack {
+            Color.black
+            Text(render.fullBlack ? "" : render.text)
+                .font(.title2.bold())
+                .multilineTextAlignment(.center)
+                .foregroundColor(.white)
+            if render.fullBlack {
+                Text("FULL BLACK").font(.caption).foregroundColor(.red)
+            }
+        }
+        .aspectRatio(16 / 9, contentMode: .fit)
+    }
+
+    private var controls: some View {
+        HStack {
+            Button("◀ Frase anterior (⌘←)") { model.previous() }
+                .keyboardShortcut(.leftArrow, modifiers: .command)
+            Button("Frase siguiente (⌘→) ▶") { model.next() }
+                .keyboardShortcut(.rightArrow, modifiers: .command)
+            Button("Resincronizar (⌘R)") { model.resync() }
+                .keyboardShortcut("r", modifiers: .command)
+            Button(model.snapshot.render.fullBlack ? "Quitar Full Black (⌘B)" : "Full Black (⌘B)") {
+                model.toggleBlack()
+            }
+            .keyboardShortcut("b", modifiers: .command)
+        }
+    }
+
+    private var diagnostics: some View {
+        let s = model.snapshot
+        let c = s.counters
+        return GroupBox("Diagnóstico") {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Frames aceptados \(c.accepted) · rechazados \(c.rejected) · perdidos \(c.missed)")
+                Text("Saltos \(c.jumps) · pérdidas de señal \(c.dropouts) · recortes \(s.level.clippedSamples)")
+                Text(String(format: "FPS medidos %@ · residuo %.2f ms · adquisición %@",
+                            s.measuredFPS.map { String(format: "%.3f", $0) } ?? "—",
+                            s.residualMilliseconds,
+                            s.lastAcquisitionMilliseconds.map { String(format: "%.0f ms", $0) } ?? "—"))
+                Text("Overruns \(model.overruns) · sobrecargas Core Audio \(model.overloads)")
+                Text("Error de software en cambios de frase p95: "
+                     + (s.p95ErrorMilliseconds.map { String(format: "%.1f ms", $0) } ?? "—"))
+                Button("Exportar diagnóstico…") { model.exportDiagnostics() }
+            }
+            .monospacedDigit()
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func color(_ state: SyncState) -> Color {
+        switch state {
+        case .waiting: return .secondary
+        case .locked: return .green
+        case .freewheel: return .yellow
+        case .hold: return .red
+        }
+    }
+}

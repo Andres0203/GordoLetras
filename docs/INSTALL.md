@@ -1,0 +1,12 @@
+# Instalación del DMG de diagnóstico
+
+Compilación de prueba, firmada ad hoc y **sin notarizar**. No usar todavía en un concierto real.
+
+1. Arrastra `GordoLetras.app` a `Applications`.
+2. Primer arranque: macOS lo bloqueará. En macOS 13–14, clic derecho › Abrir. En macOS 15 o posterior,
+   intenta abrirlo y después pulsa «Abrir igualmente» en Ajustes del Sistema › Privacidad y seguridad.
+3. Acepta el permiso de micrófono (es la entrada de audio por la que llega el LTC).
+4. Selecciona dispositivo, canal y frame rate; «Iniciar captura»; elige la pantalla y «Abrir salida».
+5. `Esc` con la ventana de salida enfocada, o «Cerrar salida», la cierran.
+
+La pantalla HDMI debe estar en modo extendido, no en espejo.
