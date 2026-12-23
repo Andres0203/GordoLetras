@@ -76,6 +76,8 @@ Todos los colores serán personalizables. Esta paleta no constituye una identida
 
 ### 4. Maquetas para Google Stitch
 
+Prompts listos para usar: [docs/design/STITCH_PROMPTS.md](docs/design/STITCH_PROMPTS.md).
+
 Generar cuatro pantallas de alta fidelidad, cada una en apariencia clara y oscura.
 
 #### Maqueta 01 — Edit
