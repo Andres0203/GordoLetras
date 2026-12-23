@@ -13,6 +13,8 @@ final class OutputController {
     private let view = OutputView()
     private var link: DisplayLink?
     private(set) var appliedUpdates = 0
+    /// Diagnostic hook: state and how far ahead of "now" the display link placed it.
+    var onUpdate: ((RenderState, _ target: Double, _ lead: Double) -> Void)?
 
     var onEscape: () -> Void = {}
     var offset = 0.0 { didSet { link?.offset = offset } }
@@ -37,8 +39,11 @@ final class OutputController {
         link?.stop()
         guard let display = screen.displayID else { return }
         link = DisplayLink(display: display, show: show, offset: offset,
-                           includeTimecode: showTimecode) { [weak self] state, target in
-            MainActor.assumeIsolated { self?.apply(state, target: target) }
+                           includeTimecode: showTimecode) { [weak self] state, target, lead in
+            MainActor.assumeIsolated {
+                self?.apply(state, target: target)
+                self?.onUpdate?(state, target, lead)
+            }
         }
     }
 
@@ -152,7 +157,7 @@ final class DisplayLink: @unchecked Sendable {
     }
 
     init(display: CGDirectDisplayID, show: ShowController, offset: Double, includeTimecode: Bool,
-         onChange: @escaping (RenderState, Double) -> Void) {
+         onChange: @escaping (RenderState, _ target: Double, _ lead: Double) -> Void) {
         _offset = offset
         _includeTimecode = includeTimecode
         CVDisplayLinkCreateWithCGDisplay(display, &link)
@@ -160,6 +165,7 @@ final class DisplayLink: @unchecked Sendable {
         CVDisplayLinkSetOutputHandler(link) { [weak self] _, _, output, _, _ in
             guard let self else { return kCVReturnSuccess }
             let target = HostClock.seconds(output.pointee.hostTime)
+            let lead = target - HostClock.now()
             // The offset is the latency of the display chain: render that far ahead.
             let state = show.render(at: target + self.offset)
             let key = "\(state.fullBlack)|\(state.phraseIndex ?? -1)|\(self.includeTimecode ? state.timecode : "")"
@@ -169,7 +175,7 @@ final class DisplayLink: @unchecked Sendable {
             self.lock.unlock()
             if changed {
                 DispatchQueue.main.async {
-                    if !self.stopped { onChange(state, target) }
+                    if !self.stopped { onChange(state, target, lead) }
                 }
             }
             return kCVReturnSuccess

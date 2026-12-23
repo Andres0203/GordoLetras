@@ -25,10 +25,18 @@ enum SmokeTest {
             print("no screen: output window not exercised")
             exit(0)
         }
+        let began = HostClock.now()
+        output.onUpdate = { state, target, lead in
+            print(String(format: "update t=%.4f lead_ms=%.2f tc=%@ phrase=%d", target - began, lead * 1000,
+                         state.timecode, state.phraseIndex ?? -1))
+        }
         output.present(on: screen)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 6))
         print("output updates applied: \(output.appliedUpdates)")
         print("software onset p95 ms: \(show.snapshot(at: HostClock.now()).p95ErrorMilliseconds.map { "\($0)" } ?? "n/a")")
+        for entry in show.logEntries where entry.kind == "onset" || entry.kind == "late" {
+            print("log \(entry.kind) \(entry.timecode) \(entry.errorMilliseconds ?? 0) \(entry.detail)")
+        }
         output.hide()
         print("smoke test finished")
         exit(0)
