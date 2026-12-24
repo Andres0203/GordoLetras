@@ -176,7 +176,9 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    private static var contentTypes: [UTType] {
-        [UTType(filenameExtension: SongArchive.fileExtension, conformingTo: .json) ?? .json]
+    /// The extension is not a registered type, so macOS tags such files with a plain
+    /// dynamic type. Asking for one that conforms to JSON would grey them out.
+    static var contentTypes: [UTType] {
+        [UTType(filenameExtension: SongArchive.fileExtension), .json].compactMap { $0 }
     }
 }

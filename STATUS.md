@@ -80,3 +80,6 @@ Quedan aparcados:
   `ROADMAP.md` B08 §9 y prompts de Stitch. Sin cambios en la app.
 - El propietario define que el reloj externo cuenta el show completo.
 - Reloj del show: Remain con tiempo escrito a mano y Elapsed libre; sin cálculo desde las canciones.
+- Primera prueba del propietario en Mac: la importación de `.gordoletras` no funciona. Causa probable: el
+  panel pedía un tipo «conforme a JSON» que los archivos no tienen. Corregido y cubierto en la prueba de
+  arranque; pendiente de confirmar en su Mac.

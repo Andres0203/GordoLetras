@@ -1,10 +1,29 @@
 import AppKit
 import GordoAudio
 import GordoCore
+import UniformTypeIdentifiers
 
 /// `--smoke-test`: launches the real bundle in CI, without user interaction.
 /// Loads libltc, queries the HAL and drives the output window from the simulation.
 enum SmokeTest {
+    /// The open panel only enables files whose type conforms to an allowed one.
+    @MainActor
+    private static func checkImportableFileType() {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("smoke-\(UUID().uuidString).\(SongArchive.fileExtension)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        guard (try? Data("{}".utf8).write(to: file)) != nil,
+              let type = try? file.resourceValues(forKeys: [.contentTypeKey]).contentType else {
+            print("FAIL: cannot determine the type of a song file")
+            exit(1)
+        }
+        print("song file type: \(type.identifier)")
+        guard LibraryModel.contentTypes.contains(where: { type.conforms(to: $0) }) else {
+            print("FAIL: the import panel would not accept a .\(SongArchive.fileExtension) file")
+            exit(1)
+        }
+    }
+
     @MainActor
     static func run() {
         let app = NSApplication.shared
@@ -15,6 +34,8 @@ enum SmokeTest {
         }
         print("input devices: \(HAL.inputDevices().map(\.name))")
         print("screens: \(NSScreen.screens.map(\.localizedName))")
+
+        checkImportableFileType()
 
         let show = ShowController()
         show.setSource(.simulation, at: HostClock.now())
