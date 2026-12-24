@@ -83,3 +83,6 @@ Quedan aparcados:
 - Primera prueba del propietario en Mac: la importación de `.gordoletras` no funciona. Causa probable: el
   panel pedía un tipo «conforme a JSON» que los archivos no tienen. Corregido y cubierto en la prueba de
   arranque; pendiente de confirmar en su Mac.
+- `93488f1`: CI en verde en Apple Silicon e Intel; DMG generado y prueba de arranque superada, incluida la
+  del tipo de archivo. El propietario instala el DMG anterior y abre la app; la importación corregida está
+  sin probar en su Mac.
