@@ -57,14 +57,16 @@ public struct DiagnosticsLog: Sendable {
         return nil
     }
 
-    public func csv(summary: [(String, String)]) -> String {
+    public func csv(summary: [(String, String)], clock: ((Double) -> String)? = nil) -> String {
         var out = summary.map { "# \($0.0): \($0.1)" }.joined(separator: "\n")
-        out += "\ntime_s,kind,state,timecode,error_ms,detail\n"
+        out += "\ntime_s,kind,state,timecode,error_ms,detail" + (clock == nil ? "" : ",clock") + "\n"
         for e in entries {
             let error = e.errorMilliseconds.map { String(format: "%.3f", $0) } ?? ""
             let detail = e.detail.replacingOccurrences(of: "\"", with: "\"\"")
             out += String(format: "%.6f", e.time)
-            out += ",\(e.kind),\(e.state),\(e.timecode),\(error),\"\(detail)\"\n"
+            out += ",\(e.kind),\(e.state),\(e.timecode),\(error),\"\(detail)\""
+            if let clock { out += ",\(clock(e.time))" }
+            out += "\n"
         }
         return out
     }

@@ -46,6 +46,13 @@ public struct RenderState: Equatable, Sendable {
     public var mode: FollowMode
     public var syncState: SyncState
     public var source: TimeSource
+    /// Changes when the song does, even if the phrase number stays the same.
+    public var contentRevision = 0
+
+    /// The output is redrawn only when this changes.
+    public func outputKey(includingTimecode: Bool) -> String {
+        "\(contentRevision)|\(fullBlack)|\(phraseIndex ?? -1)|\(includingTimecode ? timecode : "")"
+    }
 }
 
 public struct ShowSnapshot: Equatable, Sendable {
@@ -72,7 +79,8 @@ public final class ShowController: @unchecked Sendable {
     private var manualIndex: Int?
     private var fullBlack = false
     private var origin = 0.0
-    private let timeline: PhraseTimeline
+    private var timeline: PhraseTimeline
+    private var contentRevision = 0
 
     private var level = SignalLevel()
     private var expectedSampleIndex: Int64?
@@ -81,6 +89,15 @@ public final class ShowController: @unchecked Sendable {
     private var signalStartedAt: Double?
     private var lastAcquisition: Double?
     private var lastPresented: Int?
+
+    // Audio health, for the exported log.
+    private var nextBlockTime: Double?
+    private var lastSignalAt: Double?
+    private var signalMissing = false
+    private var lastStatusAt: Double?
+    private var lastGapNoteAt = -Double.infinity
+    private var gaps = 0
+    private var worstGap = 0.0
 
     /// Manual latency trims, in seconds. Positive input trim means the signal
     /// arrives later than the driver reports.
@@ -92,7 +109,7 @@ public final class ShowController: @unchecked Sendable {
         self.log = DiagnosticsLog(capacity: logCapacity)
     }
 
-    public var phrases: [Phrase] { timeline.phrases }
+    public var phrases: [Phrase] { locked { timeline.phrases } }
 
     private func locked<T>(_ body: () -> T) -> T {
         lock.lock()
@@ -103,12 +120,34 @@ public final class ShowController: @unchecked Sendable {
     // MARK: Configuration
 
     public func configure(rate: FrameRate, at time: Double) {
+        locked { configureLocked(rate: rate, at: time) }
+    }
+
+    private func configureLocked(rate: FrameRate, at time: Double) {
+        var configuration = engine.configuration
+        configuration.rate = rate
+        engine.reset(configuration: configuration, at: time)
+        resetInputLocked()
+        note(time, "config", "frame rate \(rate.rawValue) NDF")
+    }
+
+    /// Loads a song (or none) in one step and returns to automatic following.
+    /// Full Black is left as it is. A different frame rate resets the
+    /// synchronisation, and the caller must then restart the capture.
+    /// The title is not logged: diagnostics get shared.
+    public func activate(_ song: Song?, at time: Double) {
         locked {
-            var configuration = engine.configuration
-            configuration.rate = rate
-            engine.reset(configuration: configuration, at: time)
-            resetInputLocked()
-            note(time, "config", "frame rate \(rate.rawValue) NDF")
+            if let song, song.rate != engine.configuration.rate { configureLocked(rate: song.rate, at: time) }
+            timeline = song?.timeline() ?? PhraseTimeline(phrases: [])
+            origin = song?.startSeconds ?? 0
+            clock.pause(at: time)
+            clock.seek(to: origin, at: time)
+            contentRevision += 1
+            mode = .automatic
+            manualIndex = nil
+            lastPresented = nil
+            note(time, "operator", song == nil ? "song deactivated"
+                 : "song activated, \(timeline.phrases.count) phrases")
         }
     }
 
@@ -158,6 +197,10 @@ public final class ShowController: @unchecked Sendable {
         previousFrameEnd = nil
         frameInterval = nil
         signalStartedAt = nil
+        nextBlockTime = nil
+        lastSignalAt = nil
+        signalMissing = false
+        lastStatusAt = nil
     }
 
     /// `time` is the host time, in seconds, of the first sample of the block.
@@ -171,10 +214,14 @@ public final class ShowController: @unchecked Sendable {
             guard let decoder else { return }
             if let expected = expectedSampleIndex, expected != sampleIndex {
                 note(time, "overrun", "\(sampleIndex - expected) samples lost")
+            } else if let next = nextBlockTime {
+                noteGapLocked(time - next, block: Double(samples.count) / decoder.sampleRate, at: time)
             }
+            nextBlockTime = time + Double(samples.count) / decoder.sampleRate
             expectedSampleIndex = sampleIndex + Int64(samples.count)
             // Acquisition is timed from the first block carrying signal while unlocked.
             let hasSignal = samples.contains { abs($0) > 0.003 } // about -50 dBFS
+            noteSignalLocked(hasSignal, at: time)
             if !hasSignal {
                 signalStartedAt = nil
             } else if signalStartedAt == nil, engine.state == .waiting || engine.state == .hold {
@@ -195,7 +242,45 @@ public final class ShowController: @unchecked Sendable {
                 recordTransitions()
             }
             level = decoder.level
+            noteStatusLocked(at: time)
         }
+    }
+
+    /// The driver delivered audio later or earlier than the previous block implied.
+    private func noteGapLocked(_ gap: Double, block: Double, at time: Double) {
+        guard abs(gap) > max(0.005, block * 0.5) else { return }
+        gaps += 1
+        worstGap = max(worstGap, abs(gap))
+        // A broken network can do this on every block: one line per second is enough.
+        guard time - lastGapNoteAt >= 1 else { return }
+        lastGapNoteAt = time
+        note(time, "gap", String(format: "audio timing off by %.1f ms (total %d)", gap * 1000, gaps))
+    }
+
+    private func noteSignalLocked(_ present: Bool, at time: Double) {
+        if present {
+            if signalMissing, let last = lastSignalAt {
+                note(time, "signal", String(format: "audio back after %.1f s", time - last))
+            }
+            lastSignalAt = time
+            signalMissing = false
+        } else if !signalMissing, let last = lastSignalAt, time - last > 0.5 {
+            signalMissing = true
+            note(time, "signal", "input silent")
+        }
+    }
+
+    private func noteStatusLocked(at time: Double) {
+        guard let last = lastStatusAt else {
+            lastStatusAt = time
+            return
+        }
+        guard time - last >= 10 else { return }
+        lastStatusAt = time
+        let c = engine.counters
+        note(time, "status", String(format: "peak %.1f dBFS, rms %.1f, fps %.3f, accepted %d, rejected %d, "
+            + "missed %d, jumps %d, dropouts %d, gaps %d", level.peakDBFS, level.rmsDBFS,
+            frameInterval.map { 1 / $0 } ?? 0, c.accepted, c.rejected, c.missed, c.jumps, c.dropouts, gaps))
     }
 
     public func tick(at time: Double) {
@@ -301,7 +386,8 @@ public final class ShowController: @unchecked Sendable {
                 .map { Timecode(seconds: $0, rate: engine.configuration.rate).description } ?? "--:--:--:--",
             mode: mode,
             syncState: engine.state,
-            source: source)
+            source: source,
+            contentRevision: contentRevision)
     }
 
     public func render(at time: Double) -> RenderState {
@@ -352,7 +438,8 @@ public final class ShowController: @unchecked Sendable {
 
     public var logEntries: [DiagnosticsLog.Entry] { locked { log.entries } }
 
-    public func exportCSV(metadata: [(String, String)]) -> String {
+    /// `clock` turns a host time of the log into a wall clock time.
+    public func exportCSV(metadata: [(String, String)], clock: ((Double) -> String)? = nil) -> String {
         locked {
             let c = engine.counters
             let p95 = log.percentileError(0.95).map { String(format: "%.1f", $0) } ?? "n/a"
@@ -367,8 +454,10 @@ public final class ShowController: @unchecked Sendable {
                 ("software_onset_error_max_ms", String(format: "%.1f", log.maximumErrorMilliseconds)),
                 ("onset_samples", "\(log.errorSamples)"),
                 ("log_entries_discarded", "\(log.discarded)"),
+                ("audio_timing_gaps", "\(gaps)"),
+                ("audio_timing_worst_gap_ms", String(format: "%.1f", worstGap * 1000)),
                 ("note", "onset error is software scheduling only, not measured on the display")
-            ])
+            ], clock: clock)
         }
     }
 }

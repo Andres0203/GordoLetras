@@ -19,24 +19,44 @@
 - DMG firmado ad hoc, sin notarizar.
 - Frame rate seleccionado manualmente; 29,97 y drop-frame no soportados (29,97 NDF es casi
   indistinguible de 30 en la adquisición: revisar «FPS medidos»).
-- Las frases son sintéticas y fijas (900 frases, una cada 4 s desde el TC de origen).
+- La escritura de la biblioteca ocurre en el hilo principal; no medido su efecto con la salida activa.
+
+## B03 — biblioteca y persistencia
+Rama `feature/b03-library`, PR contra `feature/b01-b02-ltc-hdmi`. Alcance aprobado por el propietario.
+Uso, formato y archivos: `docs/LIBRARY.md`.
+
+- Hecho: crear, renombrar, borrar y activar canciones; pegado `HH:MM:SS:FF texto`; guardado atómico con
+  respaldo y recuperación; exportar/importar; canción de prueba sintética (sustituye a las frases fijas).
+- Sintético: 50 pruebas en Linux (Swift 6.0.3).
+- macOS (`eff2662`): Intel compila y pasa las pruebas; DMG universal generado y arranque comprobado en
+  Intel. Apple Silicon en cola por falta de máquinas. Vigente: checks del PR #2.
+- Físico y manual de la interfaz (L1–L6): **no ejecutado**.
+
+### Decisiones tomadas al implementar (revisables)
+- Los TC de las frases son los del LTC (absolutos); el TC de inicio delimita la canción.
+- Guardar la canción activa no cambia la salida hasta volver a activarla.
+- No se puede borrar la canción activa.
+
+## Datos para B04 (HiWire)
+El propietario compartió una base de HiWire (no está en el repositorio). Observado en ese archivo:
+- `.hwp` es SQLite (Core Data): tablas `ZSONG`, `ZARTIST`, `ZSETLIST`, `ZSETLISTSONG`.
+- `ZTEXT` y `ZTIMELINE` son `bplist` de `NSKeyedArchiver`. La línea de tiempo es una cadena
+  `línea,tipo,segundos;…`; la línea cuenta desde 0 (incluidas las vacías) y los segundos son TC absoluto,
+  en ese archivo múltiplos de 1/30. El significado de `tipo` (0, 5, 9) está sin determinar.
+- La mayoría de canciones no tienen tiempos por línea, solo una entrada inicial o ninguna.
+- Segunda base (2026-12-26): 75 canciones, 44 con tiempos por línea, convertidas fuera del repositorio e
+  importadas sin avisos con `SongLibrary` en Linux. Vistos además `tipo` = 1, algún tiempo fuera de la
+  rejilla de 1/30 (redondeado) y `ZMARKERS` con índices de línea (sin usar). La biblioteca no tiene setlists.
+- Se convirtió una canción a `.gordoletras` fuera del repositorio; validada con `SongArchive` y LTC
+  sintético. Sin probar en Mac ni con Ableton.
 
 ## Siguiente acción
-B03 en la rama `feature/b03-library`, creada sobre la de B01–B02, en otra conversación.
+Revisión del PR de B03 por el propietario y prueba L1–L6 en un Mac.
 
-Quedan aparcados, sin bloquear B03:
+Quedan aparcados:
 - Resultado oficial de las pruebas físicas P1–P8.
 - Pruebas en Apple Silicon posteriores a la corrección, si el CI del PR #1 no las muestra en verde.
 - Decisión sobre el merge del PR #1 (no autorizado todavía).
-
-## B03 — alcance propuesto (pendiente de confirmar por el propietario)
-- Objetivo: canciones guardadas en el Mac en lugar de las frases sintéticas.
-- Incluye: crear, renombrar, borrar y activar canciones; título, TC de inicio, frame rate y frases con
-  tiempos; entrada pegando texto (`HH:MM:SS:FF texto`); guardado atómico con respaldo; exportar e
-  importar en formato propio; pruebas.
-- Excluye: importador HiWire (B04), Song Timeline y editor definitivo (B05), identificación (B06).
-- Aceptación: persiste al reiniciar; un archivo dañado no impide abrir y se recupera el respaldo;
-  cambiar de canción exige acción explícita; sin letras reales en el repositorio.
 
 ## Bitácora
 ### 2026-12-23
@@ -55,3 +75,22 @@ Quedan aparcados, sin bloquear B03:
 - Apple Silicon: el trabajo de `ec11a8d` y su reintento se cancelaron por capacidad de GitHub. Pendiente
   relanzar «Tests (macos-15)» cuando haya máquinas, antes de aceptar la entrega.
 - El propietario instala el DMG, informa que funciona y pide avanzar. Siguiente bloque: B03.
+- B03 implementado. Al hacerlo se detectó que cambiar de canción con el mismo número de frase no habría
+  redibujado la salida; corregido (`contentRevision`) y cubierto por pruebas.
+- El propietario aporta el brief de identidad gráfica y maquetas; incorporado en `ROADMAP.md` (B08). Sin
+  cambios de interfaz. Las maquetas en Google Stitch van después de validar B01–B02.
+- Ajustes del propietario al diseño (formato de texto, reloj externo, cambio de frase con teclas y clic):
+  `ROADMAP.md` B08 §9 y prompts de Stitch. Sin cambios en la app.
+- El propietario define que el reloj externo cuenta el show completo.
+- Reloj del show: Remain con tiempo escrito a mano y Elapsed libre; sin cálculo desde las canciones.
+- Primera prueba del propietario en Mac: la importación de `.gordoletras` no funciona. Causa probable: el
+  panel pedía un tipo «conforme a JSON» que los archivos no tienen. Corregido y cubierto en la prueba de
+  arranque; pendiente de confirmar en su Mac.
+- `93488f1`: CI en verde en Apple Silicon e Intel; DMG generado y prueba de arranque superada, incluida la
+  del tipo de archivo. El propietario instala el DMG anterior y abre la app; la importación corregida está
+  sin probar en su Mac.
+- El propietario informa que el archivo sigue en gris al importar (sin confirmar con qué versión). Se quita
+  el filtro de tipos del panel de importación; pendiente de confirmar en su Mac.
+- El propietario pide importar de más de una vez: el panel admite varios archivos. Pendiente en su Mac.
+- El propietario pide un log exportable para conflictos de SoundGrid: ampliado el diagnóstico (`docs/LOG.md`).
+  Sin probar en un Mac ni con SoundGrid.

@@ -13,7 +13,9 @@ struct ScreenInfo: Identifiable, Equatable {
 
 @MainActor
 final class AppModel: ObservableObject {
-    let show = ShowController()
+    /// Starts empty: phrases come from the active song.
+    let show = ShowController(timeline: PhraseTimeline(phrases: []))
+    let library: LibraryModel
     private let output: OutputController
     private var captureSupervisor = CaptureSupervisor()
     private var outputSupervisor = OutputSupervisor()
@@ -22,6 +24,8 @@ final class AppModel: ObservableObject {
     private var systemListener: HALListener?
     private var deviceListeners: [HALListener] = []
     private var refreshTimer: Timer?
+    private var interfaces: [NetworkInterface] = []
+    private var lastNetworkCheck = -Double.infinity
     private let defaults = UserDefaults.standard
 
     @Published var devices: [InputDeviceInfo] = []
@@ -39,8 +43,8 @@ final class AppModel: ObservableObject {
     @Published var rate: FrameRate {
         didSet {
             defaults.set(rate.rawValue, forKey: "rate")
-            show.configure(rate: rate, at: HostClock.now())
-            applyOrigin()
+            // Activating a song has already reconfigured the engine.
+            if library.active?.rate != rate { show.configure(rate: rate, at: HostClock.now()) }
             // Restart so the decoder is rebuilt for the new rate.
             restartCapture()
         }
@@ -52,12 +56,12 @@ final class AppModel: ObservableObject {
     @Published var outputOffsetMs: Double {
         didSet { defaults.set(outputOffsetMs, forKey: "outputOffset"); output.offset = outputOffsetMs / 1000 }
     }
-    @Published var originText: String { didSet { defaults.set(originText, forKey: "origin"); applyOrigin() } }
     @Published var showOutputTimecode = false { didSet { output.showTimecode = showOutputTimecode } }
     @Published var source = TimeSource.ltc { didSet { show.setSource(source, at: HostClock.now()) } }
 
     init() {
         output = OutputController(show: show)
+        library = LibraryModel(defaults: UserDefaults.standard)
         snapshot = show.snapshot(at: HostClock.now())
         deviceUID = defaults.string(forKey: "device") ?? ""
         channel = defaults.integer(forKey: "channel")
@@ -66,13 +70,13 @@ final class AppModel: ObservableObject {
         freewheelMs = defaults.object(forKey: "freewheel") as? Double ?? 200
         inputTrimMs = defaults.double(forKey: "inputTrim")
         outputOffsetMs = defaults.double(forKey: "outputOffset")
-        originText = defaults.string(forKey: "origin") ?? "00:00:00:00"
     }
 
     func launch() {
         show.configure(rate: rate, at: HostClock.now())
         show.setFreewheel(seconds: freewheelMs / 1000, at: HostClock.now())
-        applyOrigin()
+        library.onActivate = { [weak self] song in self?.activate(song) }
+        library.restoreActive()
         applyLatency()
         output.offset = outputOffsetMs / 1000
         output.onEscape = { [weak self] in self?.closeOutput() }
@@ -98,6 +102,19 @@ final class AppModel: ObservableObject {
         show.tick(at: now)
         snapshot = show.snapshot(at: now)
         overruns = capture?.overruns ?? 0
+        if now - lastNetworkCheck >= 2 { checkNetwork(at: now) }
+    }
+
+    private func checkNetwork(at now: Double) {
+        lastNetworkCheck = now
+        let found = NetworkStatus.interfaces().map {
+            NetworkInterface(name: $0.name, isActive: $0.isActive, megabits: $0.megabits,
+                             inputErrors: $0.inputErrors, outputErrors: $0.outputErrors, inputDrops: $0.inputDrops)
+        }
+        for change in NetworkInterface.changes(from: interfaces, to: found) {
+            show.note("network", change, at: now)
+        }
+        interfaces = found
     }
 
     // MARK: Audio
@@ -140,10 +157,14 @@ final class AppModel: ObservableObject {
     func refreshDevices() {
         let found = HAL.inputDevices()
         halIDs = Dictionary(found.map { ($0.uid, $0) }, uniquingKeysWith: { first, _ in first })
+        let previous = devices
         devices = found.map {
             InputDeviceInfo(uid: $0.uid, name: $0.name, inputChannels: $0.inputChannels,
                             sampleRate: $0.sampleRate, bufferFrames: $0.bufferFrames,
                             latencyFrames: $0.latencyFrames)
+        }
+        for change in InputDeviceInfo.changes(from: previous, to: devices) {
+            show.note("device", change, at: HostClock.now())
         }
         captureSupervisor.select(uid: deviceUID, channel: channel)
         applyLatency()
@@ -202,11 +223,13 @@ final class AppModel: ObservableObject {
         show.setLatency(deviceInput: latency, inputTrim: inputTrimMs / 1000)
     }
 
-    private func applyOrigin() {
-        if let timecode = Timecode(originText, rate: rate) { show.setOrigin(timecode) }
-    }
+    // MARK: Song
 
-    var originIsValid: Bool { Timecode(originText, rate: rate) != nil }
+    private func activate(_ song: Song?) {
+        show.activate(song, at: HostClock.now())
+        // Changing the rate restarts the capture.
+        if let song, song.rate != rate { rate = song.rate }
+    }
 
     // MARK: Output
 
@@ -267,13 +290,46 @@ final class AppModel: ObservableObject {
     func seekSimulation(to seconds: Double) { show.simulationSeek(to: seconds, at: HostClock.now()) }
 
     func exportDiagnostics() {
+        // Not modal: the show keeps running behind the panel.
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "gordoletras-diagnostico.csv"
+        panel.nameFieldStringValue = "gordoletras-log-\(Self.stamp("yyyyMMdd-HHmm", Date())).csv"
         panel.allowedContentTypes = [.commaSeparatedText]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        panel.begin { response in
+            MainActor.assumeIsolated {
+                guard response == .OK, let url = panel.url else { return }
+                do {
+                    try self.logText().write(to: url, atomically: true, encoding: .utf8)
+                    self.message = "Log exportado."
+                } catch {
+                    self.message = "No se pudo exportar: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    /// The log lives in memory: keep a copy of the last session when quitting.
+    func saveSessionLog() {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let folder = support.appendingPathComponent("GordoLetras/Logs", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("sesion-\(Self.stamp("yyyyMMdd-HHmmss", Date())).csv")
+        try? logText().write(to: file, atomically: true, encoding: .utf8)
+    }
+
+    private static func stamp(_ format: String, _ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = format
+        return formatter.string(from: date)
+    }
+
+    private func logText() -> String {
         let device = selectedDevice
         let screen = screens.first { $0.id == screenID }
-        let csv = show.exportCSV(metadata: [
+        let host = HostClock.now(), date = Date()
+        // Built in steps: a single literal is too much for the Swift type checker.
+        var metadata: [(String, String)] = [
+            ("exported_at", Self.stamp("yyyy-MM-dd HH:mm:ss Z", date)),
             ("app", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"),
             ("build", Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "dev"),
             ("macos", ProcessInfo.processInfo.operatingSystemVersionString),
@@ -283,14 +339,14 @@ final class AppModel: ObservableObject {
             ("buffer_frames", device.map { "\($0.bufferFrames)" } ?? "n/a"),
             ("screen", screen?.name ?? "n/a"),
             ("output_offset_ms", "\(outputOffsetMs)"),
+            ("song_loaded", library.active == nil ? "no" : "yes"),
             ("ring_overruns", "\(overruns)"),
             ("device_overloads", "\(overloads)")
-        ])
-        do {
-            try csv.write(to: url, atomically: true, encoding: .utf8)
-            message = "Diagnóstico exportado."
-        } catch {
-            message = "No se pudo exportar: \(error.localizedDescription)"
+        ]
+        for input in devices { metadata.append(("audio_input", input.summary)) }
+        for interface in interfaces { metadata.append(("network_interface", interface.summary)) }
+        return show.exportCSV(metadata: metadata) { time in
+            Self.stamp("HH:mm:ss.SSS", date.addingTimeInterval(time - host))
         }
     }
 }
