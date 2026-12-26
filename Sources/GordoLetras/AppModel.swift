@@ -327,7 +327,8 @@ final class AppModel: ObservableObject {
         let device = selectedDevice
         let screen = screens.first { $0.id == screenID }
         let host = HostClock.now(), date = Date()
-        return show.exportCSV(metadata: [
+        // Built in steps: a single literal is too much for the Swift type checker.
+        var metadata: [(String, String)] = [
             ("exported_at", Self.stamp("yyyy-MM-dd HH:mm:ss Z", date)),
             ("app", Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"),
             ("build", Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "dev"),
@@ -341,9 +342,12 @@ final class AppModel: ObservableObject {
             ("song_loaded", library.active == nil ? "no" : "yes"),
             ("ring_overruns", "\(overruns)"),
             ("device_overloads", "\(overloads)")
-        ] + devices.map { ("audio_input", $0.summary) }
-          + interfaces.map { ("network_interface", $0.summary) },
-        clock: { Self.stamp("HH:mm:ss.SSS", date.addingTimeInterval($0 - host)) })
+        ]
+        for input in devices { metadata.append(("audio_input", input.summary)) }
+        for interface in interfaces { metadata.append(("network_interface", interface.summary)) }
+        return show.exportCSV(metadata: metadata) { time in
+            Self.stamp("HH:mm:ss.SSS", date.addingTimeInterval(time - host))
+        }
     }
 }
 
