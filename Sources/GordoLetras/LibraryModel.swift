@@ -160,21 +160,31 @@ final class LibraryModel: ObservableObject {
     func importFile() {
         let panel = NSOpenPanel()
         // No type filter: it greyed out valid files. The content is validated instead.
-        panel.allowsMultipleSelection = false
+        panel.allowsMultipleSelection = true
         panel.begin { response in
             MainActor.assumeIsolated {
-                guard response == .OK, let url = panel.url else { return }
-                do {
-                    let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                    guard size <= SongLibrary.maximumImportBytes else { throw SongLibrary.Failure.tooLarge }
-                    let added = try self.library.importSongs(from: Data(contentsOf: url))
-                    self.songs = self.library.songs
-                    self.message = "Importadas: \(added.count). La canción activa no cambia."
-                } catch {
-                    self.message = "No se ha importado nada: \(error.localizedDescription)"
-                }
+                guard response == .OK else { return }
+                self.importFiles(panel.urls)
             }
         }
+    }
+
+    /// Each file is imported whole or not at all; a bad one does not stop the rest.
+    private func importFiles(_ urls: [URL]) {
+        var added = 0
+        var failures: [String] = []
+        for url in urls {
+            do {
+                let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                guard size <= SongLibrary.maximumImportBytes else { throw SongLibrary.Failure.tooLarge }
+                added += try library.importSongs(from: Data(contentsOf: url)).count
+            } catch {
+                failures.append("\(url.lastPathComponent) no se ha importado: \(error.localizedDescription)")
+            }
+        }
+        songs = library.songs
+        errors = failures
+        message = "Importadas: \(added). La canción activa no cambia."
     }
 
     private static var contentTypes: [UTType] {

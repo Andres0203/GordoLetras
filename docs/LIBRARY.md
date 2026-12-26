@@ -45,7 +45,7 @@ de una versión de formato más nueva tampoco se toca.
 
 ## Exportar e importar
 Extensión `.gordoletras` (JSON, `format: "gordoletras.songs"`, `version: 1`), con una canción o toda la
-biblioteca. La importación es todo o nada, nunca sobrescribe (una canción repetida entra como copia) y
+biblioteca. Se pueden elegir varios archivos a la vez. Cada archivo se importa entero o nada, nunca sobrescribe (una canción repetida entra como copia) y
 admite hasta 10 MB.
 
 Los archivos exportados contienen las letras: no los subas al repositorio.
