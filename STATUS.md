@@ -44,6 +44,9 @@ El propietario compartió una base de HiWire (no está en el repositorio). Obser
   `línea,tipo,segundos;…`; la línea cuenta desde 0 (incluidas las vacías) y los segundos son TC absoluto,
   en ese archivo múltiplos de 1/30. El significado de `tipo` (0, 5, 9) está sin determinar.
 - La mayoría de canciones no tienen tiempos por línea, solo una entrada inicial o ninguna.
+- Segunda base (2026-12-26): 75 canciones, 44 con tiempos por línea, convertidas fuera del repositorio e
+  importadas sin avisos con `SongLibrary` en Linux. Vistos además `tipo` = 1, algún tiempo fuera de la
+  rejilla de 1/30 (redondeado) y `ZMARKERS` con índices de línea (sin usar). La biblioteca no tiene setlists.
 - Se convirtió una canción a `.gordoletras` fuera del repositorio; validada con `SongArchive` y LTC
   sintético. Sin probar en Mac ni con Ableton.
 
