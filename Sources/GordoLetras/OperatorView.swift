@@ -186,7 +186,8 @@ struct OperatorView: View {
                 Text("Overruns \(model.overruns) · sobrecargas Core Audio \(model.overloads)")
                 Text("Error de software en cambios de frase p95: "
                      + (s.p95ErrorMilliseconds.map { String(format: "%.1f ms", $0) } ?? "—"))
-                Button("Exportar diagnóstico…") { model.exportDiagnostics() }
+                Button("Exportar log… (⌘E)") { model.exportDiagnostics() }
+                    .keyboardShortcut("e", modifiers: .command)
             }
             .monospacedDigit()
             .frame(maxWidth: .infinity, alignment: .leading)

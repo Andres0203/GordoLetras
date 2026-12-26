@@ -40,6 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.launch()
     }
 
+    func applicationWillTerminate(_ notification: Notification) { model.saveSessionLog() }
+
     /// Closing the operator window must never take the stage output down.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 

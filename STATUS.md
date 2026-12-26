@@ -92,3 +92,5 @@ Quedan aparcados:
 - El propietario informa que el archivo sigue en gris al importar (sin confirmar con qué versión). Se quita
   el filtro de tipos del panel de importación; pendiente de confirmar en su Mac.
 - El propietario pide importar de más de una vez: el panel admite varios archivos. Pendiente en su Mac.
+- El propietario pide un log exportable para conflictos de SoundGrid: ampliado el diagnóstico (`docs/LOG.md`).
+  Sin probar en un Mac ni con SoundGrid.
