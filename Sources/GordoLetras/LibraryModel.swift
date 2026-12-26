@@ -159,7 +159,8 @@ final class LibraryModel: ObservableObject {
 
     func importFile() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = Self.contentTypes
+        // No type filter: it greyed out valid files. The content is validated instead.
+        panel.allowsMultipleSelection = false
         panel.begin { response in
             MainActor.assumeIsolated {
                 guard response == .OK, let url = panel.url else { return }
@@ -176,9 +177,7 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    /// The extension is not a registered type, so macOS tags such files with a plain
-    /// dynamic type. Asking for one that conforms to JSON would grey them out.
-    static var contentTypes: [UTType] {
+    private static var contentTypes: [UTType] {
         [UTType(filenameExtension: SongArchive.fileExtension), .json].compactMap { $0 }
     }
 }

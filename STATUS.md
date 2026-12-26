@@ -89,3 +89,5 @@ Quedan aparcados:
 - `93488f1`: CI en verde en Apple Silicon e Intel; DMG generado y prueba de arranque superada, incluida la
   del tipo de archivo. El propietario instala el DMG anterior y abre la app; la importación corregida está
   sin probar en su Mac.
+- El propietario informa que el archivo sigue en gris al importar (sin confirmar con qué versión). Se quita
+  el filtro de tipos del panel de importación; pendiente de confirmar en su Mac.
