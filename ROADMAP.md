@@ -9,7 +9,7 @@
 | B05 | Song Timeline y Lyrics Editor | PR #3 abierto. Validación física pendiente |
 | B06 | Identificación automática y Lyrics Control | Implementado en `feature/b06-song-identification`. Validación física pendiente |
 | B07 | Cues, imágenes, Blank, Triggers y Standby | Implementado. Validación física pendiente al cerrar B08 |
-| B08 | Workspace y Display Editor | Pendiente. Identidad conceptual aprobada; [maquetas pendientes](#b08--identidad-gráfica-y-maquetas-de-diseño) |
+| B08 | Workspace y Display Editor | En curso. Espacios Edit, Live y Focus y ajustes globales iniciales. Identidad conceptual aprobada; [maquetas pendientes](#b08--identidad-gráfica-y-maquetas-de-diseño) |
 | B09 | Estabilidad y recuperación | Pendiente |
 | B10 | DMG y validación en concierto | Pendiente |
 

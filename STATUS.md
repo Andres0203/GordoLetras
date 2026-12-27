@@ -1,6 +1,6 @@
 # Estado
 
-B07 en curso en `feature/b07-stage-controls`. Por indicación del operador, las pruebas físicas de B06, B07 y B08 se harán juntas al terminar B08.
+B07 en `feature/b07-stage-controls` (PR #5). B08 en curso en `feature/b08-workspaces`. Por indicación del operador, las pruebas físicas de B06, B07 y B08 se harán juntas al terminar B08.
 
 B06 en `feature/b06-song-identification`, desde `feature/b05-song-timeline` ([PR #3](https://github.com/Andres0203/GordoLetras/pull/3)). En fase 03 de ADF-Standard.
 
@@ -28,7 +28,7 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 ## Siguiente acción
 1. El propietario prueba en el Air el DMG vigente: importar `.hwp`, lista de frases y una prueba del largo
    de un concierto con la pantalla externa.
-2. Continúa B07. Reservar la sesión de pruebas físicas de B06–B08 para el cierre de B08.
+2. Continúa B08. Reservar la sesión de pruebas físicas de B06–B08 para el cierre de B08.
 
 ## Pendiente de decisión
 - Merge de los PR.
@@ -180,3 +180,10 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   en simulación y HDMI. Con texto visible, la imagen baja de intensidad para facilitar la lectura.
 - Los setlists se guardan localmente y presentan disparadores de canción en el orden definido por
   el operador. Se pueden accionar durante Live. La edición de los setlists queda protegida durante Live.
+
+### B08 — Espacios de trabajo y pantalla
+- La ventana principal ofrece Live, Edit y Focus. Edit muestra la biblioteca y el editor.
+  Focus permite ocultar la biblioteca para ampliar el timeline. Live conserva los controles de operación.
+- El editor de pantalla tiene preview independiente, escala de texto, margen lateral, fondo y visibilidad
+  de indicaciones. Guarda ajustes globales locales y bloquea cambios mientras la salida o la captura están activas.
+- Pendientes el resto de ajustes del Display Editor, el reloj del show y el refinamiento visual.

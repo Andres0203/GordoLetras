@@ -18,6 +18,7 @@ final class OutputController {
     var onUpdate: ((RenderState, _ target: Double, _ lead: Double) -> Void)?
 
     var standbyImage: CGImage? { didSet { view.standbyImage = standbyImage } }
+    var appearance = DisplayAppearance() { didSet { view.appearance = appearance } }
     var onEscape: () -> Void = {}
     var offset = 0.0 { didSet { link?.offset = offset } }
     var showTimecode = false {
@@ -88,6 +89,7 @@ final class OutputWindow: NSWindow {
 }
 
 final class OutputView: NSView {
+    var appearance = DisplayAppearance() { didSet { needsLayout = true } }
     private let standby = CALayer()
     private let cueImage = CALayer()
     private var imageData: Data?
@@ -140,7 +142,7 @@ final class OutputView: NSView {
         let size = bounds.size
         standby.frame = bounds
         cueImage.frame = bounds
-        phrase.frame = StageText.box(in: size)
+        phrase.frame = StageText.box(in: size, appearance: appearance)
         updatePhrase()
         cue.fontSize = size.height / 32
         cue.isWrapped = false
@@ -154,7 +156,7 @@ final class OutputView: NSView {
 
     private func updatePhrase() {
         phrase.string = StageText.attributed(text, style: style,
-                                             size: StageText.fittedSize(text, style: style, stage: bounds.size))
+                                             size: StageText.fittedSize(text, style: style, stage: bounds.size, appearance: appearance))
     }
 
     func apply(_ state: RenderState) {
@@ -162,15 +164,16 @@ final class OutputView: NSView {
         CATransaction.setDisableActions(true)
         allowsTimecode = state.allowsTimecode
         standby.isHidden = !state.showsStandby
+        layer?.backgroundColor = (state.fullBlack || state.showsStandby ? NSColor.black : appearance.backgroundColor).cgColor
         phrase.isHidden = !state.showsLyrics
         if state.cueImage != imageData {
             imageData = state.cueImage
             cueImage.contents = CueImage.decode(imageData)
         }
         cueImage.isHidden = !state.showsCue || state.cueImage == nil
-        let hasText = (state.showsLyrics && !state.text.isEmpty) || !state.cueText.isEmpty
+        let hasText = (state.showsLyrics && !state.text.isEmpty) || (appearance.showsDirections && !state.cueText.isEmpty)
         cueImage.opacity = hasText ? Float(CueImage.opacityBehindText) : 1
-        cue.isHidden = !state.showsCue || state.cueText.isEmpty
+        cue.isHidden = !state.showsCue || !appearance.showsDirections || state.cueText.isEmpty
         cue.string = state.cueText
         timecode.isHidden = !showTimecode || !allowsTimecode
         if state.text != text || state.style != style {

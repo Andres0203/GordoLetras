@@ -43,6 +43,14 @@ final class AppModel: ObservableObject {
     @Published var overloads = 0
     @Published var message = ""
     @Published private(set) var standbyImage: CGImage?
+    @Published private(set) var displayAppearance = DisplayAppearance()
+
+    func saveDisplayAppearance(_ appearance: DisplayAppearance) {
+        guard !library.live, let data = try? JSONEncoder().encode(appearance) else { return }
+        defaults.set(data, forKey: "displayAppearance")
+        displayAppearance = appearance
+        output.appearance = appearance
+    }
 
     @Published var deviceUID: String { didSet { defaults.set(deviceUID, forKey: "device"); selectionChanged() } }
     @Published var channel: Int { didSet { defaults.set(channel, forKey: "channel"); selectionChanged() } }
@@ -93,6 +101,11 @@ final class AppModel: ObservableObject {
         library.restoreSelection()
         applyLatency()
         output.offset = outputOffsetMs / 1000
+        if let data = defaults.data(forKey: "displayAppearance"),
+           let appearance = try? JSONDecoder().decode(DisplayAppearance.self, from: data) {
+            displayAppearance = appearance
+            output.appearance = appearance
+        }
         if let source = CGImageSourceCreateWithURL(Self.standbyURL as CFURL, nil) {
             standbyImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
             output.standbyImage = standbyImage

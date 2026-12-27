@@ -17,8 +17,8 @@ struct GordoLetrasApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        Window("GordoLetras — Diagnóstico técnico", id: "operator") {
-            OperatorView(model: delegate.model, library: delegate.model.library)
+        Window("GordoLetras", id: "operator") {
+            WorkspaceView(model: delegate.model, library: delegate.model.library)
         }
         // A separate window: typing here can never trigger the show shortcuts.
         Window("GordoLetras — Biblioteca", id: "library") {

@@ -73,3 +73,11 @@ Para B07, comprobar también una transición entre dos indicaciones con imágene
 la persistencia al exportar e importar una canción y la prioridad de texto durante la salida.
 Comprobar también que el orden del setlist persiste al reiniciar, que un disparador selecciona
 la canción en Manual y que ⌘R devuelve el control al LTC.
+
+### B08 — Primera comprobación (pendiente)
+- Cambiar entre Edit, Live y Focus con un borrador abierto. Verificar que se conserva y que los atajos
+  de operación actúan en Live.
+- Cambiar escala, márgenes, fondo y visibilidad de indicaciones en el Editor de pantalla.
+  Comparar el preview de Live con HDMI y verificar la persistencia tras reiniciar.
+- Comprobar que Full Black se mantiene negro con un fondo personalizado y que el editor de pantalla
+  queda bloqueado durante la captura o la salida.

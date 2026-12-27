@@ -211,7 +211,8 @@ struct OperatorView: View {
         return ZStack {
             StagePreview(text: render.showsLyrics ? render.text : "", style: render.style,
                          cueImage: render.showsCue ? render.cueImage : nil,
-                         cueText: render.showsCue ? render.cueText : "")
+                         cueText: render.showsCue && model.displayAppearance.showsDirections ? render.cueText : "",
+                         appearance: render.fullBlack || render.showsStandby ? DisplayAppearance() : model.displayAppearance)
                 .equatable()
             if render.showsStandby {
                 if let image = model.standbyImage {
@@ -226,7 +227,7 @@ struct OperatorView: View {
         }
         .aspectRatio(16 / 9, contentMode: .fit)
         .overlay(alignment: .bottom) {
-            if render.showsCue && !render.cueText.isEmpty {
+            if render.showsCue && model.displayAppearance.showsDirections && !render.cueText.isEmpty {
                 Text(render.cueText).foregroundColor(.yellow).lineLimit(1).padding(.bottom, 8)
             }
         }

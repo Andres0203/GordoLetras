@@ -4,6 +4,8 @@ import SwiftUI
 
 struct LibraryView: View {
     @ObservedObject var model: LibraryModel
+    var focusMode = false
+    @State private var focusSidebarVisible = false
     /// Selection waiting for the operator to accept losing the draft.
     @State private var pending: Pending?
     @State private var confirmingDelete = false
@@ -14,37 +16,21 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading) {
-                List(selection: Binding(get: { model.selection }, set: { request(.select($0)) })) {
-                    ForEach(model.songs) { song in
-                        HStack {
-                            Text(song.title)
-                            Spacer()
-                            if song.id == model.active?.id {
-                                Text("ACTIVA").font(.caption.bold()).foregroundColor(.green)
-                            }
-                        }
-                        .tag(song.id)
-                    }
+        VStack(alignment: .leading, spacing: 8) {
+            if focusMode {
+                Button(focusSidebarVisible ? "Ocultar biblioteca" : "Mostrar biblioteca") {
+                    focusSidebarVisible.toggle()
                 }
-                HStack {
-                    Button("Nueva") { request(.create(Song(title: "Canción nueva"))) }.disabled(model.live)
-                    Button("Importar…") { model.importFile() }.disabled(model.live)
-                    Button("Exportar todo…") { model.export(all: true) }.disabled(model.songs.isEmpty)
-                }
-                Menu("Canción de prueba sintética") {
-                    ForEach(FrameRate.allCases) { rate in
-                        Button("\(rate.rawValue) fps") { request(.create(.synthetic(rate: rate))) }
-                    }
-                }.disabled(model.live)
             }
-            .frame(width: 320)
-
-            editor.frame(minWidth: 670, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            HSplitView {
+                if !focusMode || focusSidebarVisible {
+                    sidebar
+                }
+                editor.frame(minWidth: 670, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
         }
         .padding(12)
-        .frame(minWidth: 1030, minHeight: 610)
+        .frame(minWidth: focusMode && !focusSidebarVisible ? 710 : 1030, minHeight: 610)
         .overlay(alignment: .top) {
             if model.live { Text("LIVE · Edición bloqueada durante captura o salida").padding(6).background(.regularMaterial) }
         }
@@ -73,6 +59,34 @@ struct LibraryView: View {
             }
             Button("Seguir editando", role: .cancel) { pending = nil }
         }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading) {
+            List(selection: Binding(get: { model.selection }, set: { request(.select($0)) })) {
+                ForEach(model.songs) { song in
+                    HStack {
+                        Text(song.title)
+                        Spacer()
+                        if song.id == model.active?.id {
+                            Text("ACTIVA").font(.caption.bold()).foregroundColor(.green)
+                        }
+                    }
+                    .tag(song.id)
+                }
+            }
+            HStack {
+                Button("Nueva") { request(.create(Song(title: "Canción nueva"))) }.disabled(model.live)
+                Button("Importar…") { model.importFile() }.disabled(model.live)
+                Button("Exportar todo…") { model.export(all: true) }.disabled(model.songs.isEmpty)
+            }
+            Menu("Canción de prueba sintética") {
+                ForEach(FrameRate.allCases) { rate in
+                    Button("\(rate.rawValue) fps") { request(.create(.synthetic(rate: rate))) }
+                }
+            }.disabled(model.live)
+        }
+        .frame(minWidth: 300, idealWidth: 320, maxWidth: 440)
     }
 
     private var hiWireTitle: String {
