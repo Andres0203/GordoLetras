@@ -4,7 +4,7 @@ import Foundation
 public enum SongArchive {
     public static let fileExtension = "gordoletras"
     static let format = "gordoletras.songs"
-    static let version = 1
+    static let version = 2
 
     public enum Failure: Error, Equatable, LocalizedError {
         case unrecognized
@@ -42,13 +42,14 @@ public enum SongArchive {
     private struct Line: Codable {
         var tc: String
         var text: String
+        var style: LineStyle?
     }
 
     public static func encode(_ songs: [Song]) throws -> Data {
         let records = songs.map { song in
             Record(id: song.id, title: song.title, frameRate: song.rate.rawValue,
                    start: song.start.description,
-                   lines: song.lines.map { Line(tc: $0.time.description, text: $0.text) })
+                   lines: song.lines.map { Line(tc: $0.time.description, text: $0.text, style: $0.style) })
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -61,7 +62,7 @@ public enum SongArchive {
         guard let header = try? decoder.decode(Header.self, from: data), header.format == format
         else { throw Failure.unrecognized }
         guard header.version <= version else { throw Failure.newerVersion(header.version) }
-        guard let document = try? decoder.decode(Document.self, from: data) else { throw Failure.unrecognized }
+        guard header.version >= 1, let document = try? decoder.decode(Document.self, from: data) else { throw Failure.unrecognized }
         return try document.songs.map { record in
             guard let rate = FrameRate(rawValue: record.frameRate),
                   let start = SongText.timecode(record.start, rate: rate)
@@ -69,7 +70,10 @@ public enum SongArchive {
             let lines = try record.lines.map { line -> SongLine in
                 guard let time = SongText.timecode(line.tc, rate: rate)
                 else { throw Failure.invalidSong("«\(record.title)»: TC «\(line.tc)»") }
-                return SongLine(time: time, text: line.text)
+                var result = SongLine(time: time, text: line.text)
+                result.style = line.style ?? LineStyle()
+                guard (8...200).contains(result.style.size), (0...0xffffff).contains(result.style.rgb) else { throw Failure.invalidSong("Estilo no válido") }
+                return result
             }
             let song = Song(id: record.id, title: record.title, rate: rate, start: start, lines: lines)
             if let problem = song.problems().first {

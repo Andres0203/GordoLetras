@@ -7,7 +7,7 @@ struct SongDraft: Equatable {
     var title = ""
     var start = ""
     var rate = FrameRate.fps25
-    var body = ""
+    var lines: [SongLine] = []
 
     init() {}
 
@@ -15,7 +15,18 @@ struct SongDraft: Equatable {
         title = song.title
         start = song.start.description
         rate = song.rate
-        body = SongText.format(song.lines)
+        lines = song.lines
+    }
+}
+
+extension SongDraft {
+    func editKey(from old: SongDraft) -> String? {
+        if rate != old.rate { return nil }
+        if lines == old.lines {
+            if start == old.start { return "title" }
+            return title == old.title ? "start" : nil
+        }
+        return title == old.title && start == old.start ? lines.editKey(from: old.lines) : nil
     }
 }
 
@@ -27,7 +38,35 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var warnings: [String] = []
     @Published private(set) var active: Song?
     @Published private(set) var selection: UUID?
-    @Published var draft = SongDraft()
+    @Published var live = false
+    @Published var revision = UUID()
+    @Published private var history = EditHistory<SongDraft>()
+    var canUndo: Bool { !history.previous.isEmpty }
+    var canRedo: Bool { !history.next.isEmpty }
+    private var restoring = false
+    @Published var draft = SongDraft() {
+        didSet {
+            guard !restoring, oldValue != draft else { return }
+            history.record(oldValue, key: draft.editKey(from: oldValue),
+                           at: ProcessInfo.processInfo.systemUptime)
+            errors = []
+            message = ""
+        }
+    }
+
+    func restore(redo: Bool) {
+        guard !live, let value = redo ? history.redo(from: draft) : history.undo(from: draft) else { return }
+        replaceDraft(value)
+        errors = []
+        message = ""
+    }
+
+    /// Changes the draft without creating an undo step.
+    private func replaceDraft(_ value: SongDraft) {
+        restoring = true
+        draft = value
+        restoring = false
+    }
     @Published private(set) var savedDraft = SongDraft()
     @Published var errors: [String] = []
     @Published var message = ""
@@ -78,11 +117,14 @@ final class LibraryModel: ObservableObject {
         selection = id
         savedDraft = id.flatMap { library.song($0) }.map(SongDraft.init) ?? SongDraft()
         draft = savedDraft
+        history = EditHistory()
+        revision = UUID()
         errors = []
         message = ""
     }
 
     func create(_ song: Song) {
+        guard !live else { return }
         do {
             try library.save(song)
             songs = library.songs
@@ -93,24 +135,29 @@ final class LibraryModel: ObservableObject {
     }
 
     func save() {
+        guard !live else { return }
         guard let id = selection, library.song(id) != nil else { return }
         guard let start = SongText.timecode(draft.start.trimmingCharacters(in: .whitespaces), rate: draft.rate)
         else {
             errors = ["TC de inicio no válido: se espera HH:MM:SS:FF."]
             return
         }
-        let header = Song(id: id, title: draft.title.trimmingCharacters(in: .whitespacesAndNewlines),
-                          rate: draft.rate, start: start)
+        let song = Song(id: id, title: draft.title, rate: draft.rate, start: start, lines: draft.lines).normalized()
         do {
-            let song = try SongText.parse(draft.body, into: header)
+            errors = song.problemDescriptions()
+            guard errors.isEmpty else { return }
             try library.save(song)
             songs = library.songs
-            select(id)
+            // Show exactly what was stored.
+            var stored = draft
+            stored.title = song.title
+            stored.lines = song.lines
+            replaceDraft(stored)
+            savedDraft = stored
+            history.breakGroup()
             message = activeIsStale && active?.id == id
                 ? "Guardada. La salida sigue con la versión anterior hasta que la vuelvas a activar."
                 : "Guardada."
-        } catch let failure as SongText.Failure {
-            errors = failure.problems.map { "Línea \($0.line): \($0.reason)" }
         } catch {
             errors = [error.localizedDescription]
         }
@@ -134,6 +181,7 @@ final class LibraryModel: ObservableObject {
     }
 
     func deleteSelected() {
+        guard !live else { return }
         guard let id = selection, id != active?.id else { return }
         do {
             try library.delete(id)
@@ -180,6 +228,7 @@ final class LibraryModel: ObservableObject {
 
     /// Each file is imported whole or not at all; a bad one does not stop the rest.
     private func importFiles(_ urls: [URL]) {
+        guard !live else { return }
         var added = 0
         var failures: [String] = []
         for url in urls {
@@ -204,6 +253,7 @@ final class LibraryModel: ObservableObject {
 
     /// Saving keeps the previous version of each replaced song as its backup.
     func applyHiWire(updatingExisting: Bool) {
+        guard !live else { return }
         guard let pending = pendingHiWire else { return }
         pendingHiWire = nil
         var added = 0, updated = 0

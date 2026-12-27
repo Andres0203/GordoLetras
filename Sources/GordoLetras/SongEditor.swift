@@ -1,0 +1,336 @@
+import SwiftUI
+import GordoCore
+
+extension LineStyle {
+    var color: Color {
+        Color(red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255,
+              blue: Double(rgb & 255) / 255)
+    }
+}
+
+struct SongEditor: View {
+    @ObservedObject var model: LibraryModel
+    @GestureState private var drag: (index: Int, dx: CGFloat)?
+    @State private var selected = Set<Int>()
+    @State private var cursor = 0
+    @State private var followFrame = 0
+    @State private var zoom = 2.0
+    @State private var cut = 1
+    @State private var anchor: TimeInterval?
+    @State private var target = ""
+    @State private var paste = ""
+    @State private var importing = false
+    @FocusState private var editing: Int?
+
+    private var song: Song {
+        let draft = model.draft
+        return Song(id: model.selection ?? UUID(), title: draft.title, rate: draft.rate,
+                    start: SongText.timecode(draft.start, rate: draft.rate) ?? Timecode(), lines: draft.lines)
+    }
+    private var fps: Int { model.draft.rate.rawValue }
+    private var end: Int { min(43200 * fps - 1, (song.lines.indices.last.map(song.frame) ?? 0) + fps * 10) }
+    private var active: Int? {
+        let value = song
+        var lower = 0
+        var upper = value.lines.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if value.frame(middle) <= cursor { lower = middle + 1 }
+            else { upper = middle }
+        }
+        return lower > 0 ? lower - 1 : nil
+    }
+    private var first: Int? { selected.filter(model.draft.lines.indices.contains).min() }
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            transport
+            preview
+            timeline
+            actions
+            if let i = first { formatting(i) }
+            lyrics
+        }
+        .controlSize(.small)
+        .onChange(of: editing) { if let i = $0 { pick(i, additive: false) } }
+        .onChange(of: model.live) { if $0 { anchor = nil; editing = nil; importing = false } }
+        .onChange(of: model.draft.rate) { _ in anchor = nil; seek(cursor) }
+        .onChange(of: model.draft.start) { _ in anchor = nil; seek(cursor) }
+        .onDisappear { anchor = nil }
+        .task(id: anchor) {
+            guard let anchor else { return }
+            while !Task.isCancelled, !model.live {
+                do { try await Task.sleep(nanoseconds: 33_333_333) }
+                catch { return }
+                guard !Task.isCancelled, self.anchor == anchor, !model.live else { return }
+                let now = ProcessInfo.processInfo.systemUptime
+                seek(min(end, Int((now - anchor) * Double(fps))))
+                if cursor >= end {
+                    self.anchor = nil
+                    return
+                }
+            }
+        }
+        .sheet(isPresented: $importing) {
+            VStack {
+                Text("Pegar HH:MM:SS:FF y texto · sustituye todas las frases sin formato")
+                TextEditor(text: $paste).frame(width: 500, height: 300)
+                HStack {
+                    Button("Cancelar") { importing = false }
+                    Button("Sustituir") {
+                        do {
+                            let parsed = try SongText.parse(paste, into: song)
+                            commit(parsed, [])
+                            importing = false
+                        } catch let failure as SongText.Failure {
+                            model.errors = failure.problems.map { "Línea \($0.line) · \($0.reason)" }
+                            importing = false
+                        } catch { model.errors = [error.localizedDescription] }
+                    }.disabled(model.live)
+                }
+            }.padding()
+        }
+    }
+
+    private var transport: some View {
+        HStack {
+            Button("Inicio") { anchor = nil; seek(0) }
+            Button(anchor == nil ? "Simular" : "Pausa") {
+                editing = nil
+                if anchor == nil {
+                    if cursor >= end { seek(0) }
+                    anchor = ProcessInfo.processInfo.systemUptime - Double(cursor) / Double(fps)
+                } else { anchor = nil }
+            }
+            Text("\(song.absolute(cursor).description)  +\(cursor) f").monospacedDigit()
+            // A native stepped slider can lay out one tick for every frame.
+            Slider(value: Binding(get: { Double(cursor) }, set: {
+                anchor = nil
+                seek(Int($0.rounded()))
+            }), in: 0...Double(end)) { Text("Cabezal") }
+            Slider(value: $zoom, in: 0.2...10) { Text("Zoom") }.frame(width: 140)
+        }
+    }
+
+    private var preview: some View {
+        let line = active.map { song.lines[$0] }
+        let style = line?.style ?? LineStyle()
+        return StagePreview(text: style.uppercase ? (line?.text ?? "").uppercased() : line?.text ?? "",
+                            style: style)
+            .equatable()
+            .frame(height: 160).frame(maxWidth: .infinity)
+    }
+
+    private var timeline: some View {
+        let lastFrame = end
+        let duration = lastFrame + 1
+        let tickFrames = fps * max(1, Int(ceil(64 / (zoom * Double(fps)))))
+        let tickCount = (duration - 1) / tickFrames + 1
+        return ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                ZStack(alignment: .topLeading) {
+                    LazyHStack(spacing: 0) {
+                        ForEach(0..<tickCount, id: \.self) { tick in
+                            let frame = tick * tickFrames
+                            Text("+\(frame / fps)s").font(.caption.monospaced()).lineLimit(1)
+                                .frame(width: zoom * Double(min(tickFrames, duration - frame)),
+                                       height: 24, alignment: .leading)
+                                .clipped().border(Color.secondary.opacity(0.3)).id(tick)
+                        }
+                    }
+                    .gesture(DragGesture(minimumDistance: 0).onChanged {
+                        anchor = nil
+                        seek(Int(($0.location.x / zoom).rounded()), follow: false)
+                    })
+                    LazyHStack(spacing: 0) {
+                        Color.clear.frame(width: Double(song.lines.isEmpty ? 0 : song.frame(0)) * zoom)
+                        ForEach(song.lines.indices, id: \.self) { i in block(i) }
+                    }.frame(height: 44).offset(y: 26)
+                    Color.red.frame(width: 2, height: 72).offset(x: Double(cursor) * zoom)
+                        .allowsHitTesting(false)
+                }.frame(height: 80)
+            }
+            .onChange(of: followFrame / tickFrames) { reader.scrollTo($0, anchor: .center) }
+        }.frame(height: 86)
+    }
+
+    private func block(_ i: Int) -> some View {
+        let line = song.lines[i]
+        let stop = i + 1 < song.lines.count ? song.frame(i + 1) : end
+        let width = max(1, Double(stop - song.frame(i)) * zoom)
+        let offset = drag.map { movement in
+            movement.index == i || (selected.contains(movement.index) && selected.contains(i)) ? movement.dx : 0
+        } ?? 0
+        return Text(line.isBlank ? "Blank" : line.text)
+            .lineLimit(1).padding(.horizontal, 3)
+            .frame(width: width, height: 42, alignment: .leading).clipped()
+            .background(line.isBlank ? Color.gray : Color.blue)
+            .foregroundColor(.white).border(selected.contains(i) ? Color.yellow : Color.black, width: 2)
+            .contentShape(Rectangle())
+            .offset(x: offset)
+            .zIndex(offset == 0 ? 0 : 1)
+            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .updating($drag) { event, state, _ in state = (i, event.translation.width) }
+                .onEnded { event in
+                editing = nil
+                let dx = event.translation.width
+                if abs(dx) < 3 { pick(i, additive: NSEvent.modifierFlags.contains(.command)) }
+                else {
+                    let group: Set<Int> = selected.contains(i) ? selected : [i]
+                    move(group, Int((dx / zoom).rounded()))
+                }
+            })
+    }
+
+    private var actions: some View {
+        HStack {
+            Button("Deshacer") { history(false) }.disabled(!model.canUndo)
+            Button("Rehacer") { history(true) }.disabled(!model.canRedo)
+            Button("+ Frase") { insert("Frase") }
+            Button("+ Blank") { insert("") }
+            Button("Eliminar") {
+                var value = song
+                for i in selected.sorted(by: >) where value.lines.indices.contains(i) { value.lines.remove(at: i) }
+                commit(value, [])
+            }.disabled(first == nil)
+            Button("Pegar TC…") { paste = SongText.format(song.lines); importing = true }
+                .disabled(song.lines.contains { $0.style != LineStyle() })
+            Spacer()
+            Text("\(selected.count) seleccionadas")
+        }
+    }
+
+    private func formatting(_ i: Int) -> some View {
+        let style = song.lines[i].style
+        return VStack(alignment: .leading) {
+            HStack {
+                Button("−1 f") { move(selected, -1) }
+                Button("+1 f") { move(selected, 1) }
+                TextField("Frame relativo", text: $target).frame(width: 90)
+                Button("Mover a frame") {
+                    guard let n = Int(target), (0..<fps * 43200).contains(n) else { fail(); return }
+                    move(selected, n - song.frame(i))
+                }
+                Stepper("Carácter \(cut)", value: $cut, in: 1...max(1, cutText(i).count - 1))
+                Button("Dividir") {
+                    var value = song
+                    let stop = i + 1 < value.lines.count ? value.frame(i + 1) : end
+                    let middle = (value.frame(i) + stop) / 2
+                    if value.split(i, at: cut, frame: middle) { commit(value, [i + 1]) } else { fail() }
+                }
+                Button("Unir siguiente") {
+                    var value = song
+                    if value.join(i) { commit(value, [i]) }
+                    else { fail("Se necesitan dos frases seguidas con el mismo estilo.") }
+                }
+            }
+            if cutText(i).count > 1 {
+                let text = cutText(i)
+                Text("Corte: " + (String(text.prefix(cut)) + "  ✂︎  " + String(text.dropFirst(cut)))
+                    .replacingOccurrences(of: "\n", with: " / "))
+                    .foregroundColor(.secondary).lineLimit(2)
+            }
+            HStack {
+                Toggle("Negrita", isOn: field(\.bold, style))
+                Toggle("Cursiva", isOn: field(\.italic, style))
+                Toggle("Mayúsculas", isOn: field(\.uppercase, style))
+                Stepper("\(style.size) pt", value: field(\.size, style), in: 8...200)
+                ColorPicker("Color", selection: Binding(get: { style.color }, set: { color in
+                    guard let c = NSColor(color).usingColorSpace(.sRGB) else { return }
+                    let rgb = Int(c.redComponent * 255) * 65536 + Int(c.greenComponent * 255) * 256 + Int(c.blueComponent * 255)
+                    field(\.rgb, style).wrappedValue = rgb
+                }), supportsOpacity: false)
+            }
+        }
+    }
+
+    /// The text "Dividir" will cut, as it will be once trimmed.
+    private func cutText(_ i: Int) -> String {
+        let lines = song.normalized().lines
+        return lines.indices.contains(i) ? lines[i].text : ""
+    }
+
+    private func field<T>(_ key: WritableKeyPath<LineStyle, T>, _ style: LineStyle) -> Binding<T> {
+        Binding(get: { style[keyPath: key] }, set: { newValue in
+            var value = song
+            for i in selected where value.lines.indices.contains(i) {
+                value.lines[i].style[keyPath: key] = newValue
+            }
+            commit(value, selected)
+        })
+    }
+
+    private var lyrics: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                LazyVStack {
+                    ForEach(song.lines.indices, id: \.self) { i in
+                        HStack {
+                            Button(song.lines[i].time.description) {
+                                editing = nil
+                                pick(i, additive: NSEvent.modifierFlags.contains(.command))
+                            }.font(.body.monospaced())
+                            TextField("Blank", text: Binding(get: {
+                                song.lines.indices.contains(i) ? song.lines[i].text : ""
+                            }, set: { text in
+                                guard !model.live, model.draft.lines.indices.contains(i) else { return }
+                                model.draft.lines[i].text = text
+                            }), axis: .vertical).focused($editing, equals: i)
+                        }.padding(3).background(selected.contains(i) ? Color.accentColor.opacity(0.4) : .clear).id(i)
+                    }
+                }
+            }.onChange(of: active) { if let i = $0 { reader.scrollTo(i, anchor: .center) } }
+        }.frame(minHeight: 100)
+    }
+
+    private func pick(_ i: Int, additive: Bool) {
+        guard song.lines.indices.contains(i) else { return }
+        anchor = nil
+        if additive { selected.formSymmetricDifference([i]) } else { selected = [i] }
+        cursor = song.frame(selected.contains(i) ? i : first ?? i)
+        followFrame = cursor
+        target = first.map { String(song.frame($0)) } ?? ""
+        cut = max(1, song.lines[i].text.count / 2)
+    }
+
+    private func seek(_ frame: Int, follow: Bool = true) {
+        let position = min(end, max(0, frame))
+        if cursor != position { cursor = position }
+        if follow, followFrame != position { followFrame = position }
+        let selection = active.map { Set([$0]) } ?? []
+        if selected != selection { selected = selection }
+        let selectedFrame = first.map { String(song.frame($0)) } ?? ""
+        if target != selectedFrame { target = selectedFrame }
+    }
+
+    private func history(_ redo: Bool) {
+        anchor = nil
+        editing = nil
+        model.restore(redo: redo)
+        seek(cursor)
+    }
+
+    private func move(_ group: Set<Int>, _ delta: Int) {
+        var value = song
+        if value.move(group, by: delta) { commit(value, group) } else { fail() }
+    }
+
+    private func insert(_ text: String) {
+        var value = song
+        if let position = value.insert(text, atFrame: cursor) { commit(value, [position]) } else { fail() }
+    }
+
+    private func commit(_ value: Song, _ group: Set<Int>) {
+        guard !model.live else { return }
+        anchor = nil
+        editing = nil
+        model.draft.lines = value.lines
+        if let i = group.min() { pick(i, additive: false); selected = group }
+        else { seek(cursor) }
+    }
+
+    private func fail(_ reason: String = "No hay sitio o el punto de corte no es válido. Los TC deben ser crecientes.") {
+        let problems = song.normalized().problemDescriptions()
+        model.errors = problems.isEmpty ? [reason] : problems
+    }
+}

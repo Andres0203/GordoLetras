@@ -13,6 +13,7 @@ enum SmokeTest {
             print("FAIL: libltc decoder")
             exit(1)
         }
+        checkLargeTextFits()
         print("input devices: \(HAL.inputDevices().map(\.name))")
         print("screens: \(NSScreen.screens.map(\.localizedName))")
 
@@ -64,5 +65,25 @@ enum SmokeTest {
         }
         print("smoke test finished")
         exit(0)
+    }
+
+    /// Oversized phrases must shrink until CoreText can lay out every character.
+    private static func checkLargeTextFits() {
+        var style = LineStyle()
+        style.size = 200
+        let text = "PRIMERA LÍNEA SINTÉTICA MUY LARGA\nsegunda línea\ntercera línea\ncuarta línea"
+        for stage in [CGSize(width: 1920, height: 1080), CGSize(width: 1024, height: 768)] {
+            let size = StageText.fittedSize(text, style: style, stage: stage)
+            let string = StageText.attributed(text, style: style, size: size)
+            let box = CGRect(origin: .zero, size: StageText.box(in: stage).size)
+            let frame = CTFramesetterCreateFrame(CTFramesetterCreateWithAttributedString(string),
+                                                 CFRange(), CGPath(rect: box, transform: nil), nil)
+            let visible = CTFrameGetVisibleStringRange(frame).length
+            print("text fit \(Int(stage.width))x\(Int(stage.height)): size \(Int(size)), \(visible)/\(string.length) characters")
+            if visible != string.length || size < stage.height / 40 {
+                print("FAIL: large text does not fit")
+                exit(1)
+            }
+        }
     }
 }

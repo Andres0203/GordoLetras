@@ -72,10 +72,10 @@ struct OperatorView: View {
                 LabeledContent("Latencia declarada", value: "\(device.latencyFrames) muestras")
             }
             HStack {
-                Button(model.capturing ? "Detener captura" : "Iniciar captura") {
-                    model.capturing ? model.stopCapture() : model.startCapture()
+                Button(model.captureRequested ? "Detener captura" : "Iniciar captura") {
+                    model.captureRequested ? model.stopCapture() : model.startCapture()
                 }
-                .disabled(model.deviceUID.isEmpty)
+                .disabled(model.deviceUID.isEmpty && !model.captureRequested)
                 Text(model.capturing ? "Capturando" : "Parada").foregroundColor(.secondary)
             }
             LabeledContent("Nivel pico / RMS",
@@ -152,11 +152,8 @@ struct OperatorView: View {
     private var preview: some View {
         let render = model.snapshot.render
         return ZStack {
-            Color.black
-            Text(render.fullBlack ? "" : render.text)
-                .font(.title2.bold())
-                .multilineTextAlignment(.center)
-                .foregroundColor(.white)
+            StagePreview(text: render.fullBlack ? "" : render.text, style: render.style)
+                .equatable()
             if render.fullBlack {
                 Text("FULL BLACK").font(.caption).foregroundColor(.red)
             }

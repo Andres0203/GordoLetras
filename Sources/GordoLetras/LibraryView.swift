@@ -1,7 +1,7 @@
 import GordoCore
 import SwiftUI
 
-/// Plain management of saved songs; the definitive editor belongs to B05.
+
 struct LibraryView: View {
     @ObservedObject var model: LibraryModel
     /// Selection waiting for the operator to accept losing the draft.
@@ -29,22 +29,25 @@ struct LibraryView: View {
                     }
                 }
                 HStack {
-                    Button("Nueva") { request(.create(Song(title: "Canción nueva"))) }
-                    Button("Importar…") { model.importFile() }
+                    Button("Nueva") { request(.create(Song(title: "Canción nueva"))) }.disabled(model.live)
+                    Button("Importar…") { model.importFile() }.disabled(model.live)
                     Button("Exportar todo…") { model.export(all: true) }.disabled(model.songs.isEmpty)
                 }
                 Menu("Canción de prueba sintética") {
                     ForEach(FrameRate.allCases) { rate in
                         Button("\(rate.rawValue) fps") { request(.create(.synthetic(rate: rate))) }
                     }
-                }
+                }.disabled(model.live)
             }
             .frame(width: 320)
 
-            editor.frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            editor.frame(minWidth: 670, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(12)
-        .frame(minWidth: 840, minHeight: 520)
+        .frame(minWidth: 1030, minHeight: 610)
+        .overlay(alignment: .top) {
+            if model.live { Text("LIVE · Edición bloqueada durante captura o salida").padding(6).background(.regularMaterial) }
+        }
         .confirmationDialog(hiWireTitle,
                             isPresented: Binding(get: { model.pendingHiWire != nil },
                                                  set: { if !$0 { model.pendingHiWire = nil } })) {
@@ -80,7 +83,7 @@ struct LibraryView: View {
     private var hiWireMessage: String {
         guard let plan = model.pendingHiWire?.plan else { return "" }
         return "Nuevas: \(plan.new.count). Distintas de las guardadas: \(plan.changed.count). "
-            + "Iguales: \(plan.unchanged). Actualizar sustituye lo que hayas editado aquí en esas canciones."
+            + "Iguales: \(plan.unchanged). HiWire se lee como texto plano sin atributos. Actualizar reemplaza texto, tiempos y estilos de las canciones distintas."
     }
 
     private func request(_ action: Pending) {
@@ -103,28 +106,32 @@ struct LibraryView: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                TextField("Título", text: $model.draft.title)
-                HStack {
-                    TextField("TC de inicio", text: $model.draft.start)
-                        .font(.body.monospaced())
-                        .frame(width: 130)
-                    Picker("Frame rate", selection: $model.draft.rate) {
-                        ForEach(FrameRate.allCases) { Text("\($0.rawValue) fps NDF").tag($0) }
+                Group {
+                    TextField("Título", text: $model.draft.title)
+                    HStack {
+                        TextField("TC de inicio", text: $model.draft.start)
+                            .font(.body.monospaced())
+                            .frame(width: 130)
+                        Picker("Frame rate", selection: $model.draft.rate) {
+                            ForEach(FrameRate.allCases) { Text("\($0.rawValue) fps NDF").tag($0) }
+                        }
+                        .frame(width: 220)
                     }
-                    .frame(width: 220)
-                }
-                Text("Una frase por TC: HH:MM:SS:FF texto, con el TC tal como llega por LTC. "
-                     + "Las líneas sin TC continúan la frase; un TC solo deja la pantalla en blanco.")
-                    .font(.caption).foregroundColor(.secondary)
-                TextEditor(text: $model.draft.body)
-                    .font(.body.monospaced())
-                    .border(Color.secondary.opacity(0.4))
+                    if let start = SongText.timecode(model.draft.start, rate: model.draft.rate),
+                       Song(title: "TC", rate: model.draft.rate, start: start, lines: model.draft.lines)
+                        .problems().allSatisfy({ if case .invalidText = $0 { return true }; return false }) {
+                        SongEditor(model: model).id(model.revision)
+                    } else {
+                        Text("Revisa el TC inicial y los fps. Se conservan los TC absolutos.")
+                        Button("Deshacer") { model.restore(redo: false) }
+                    }
+                }.disabled(model.live)
                 notices
                 HStack {
                     Button("Guardar (⌘S)") { model.save() }
                         .keyboardShortcut("s", modifiers: .command)
-                        .disabled(!model.isDirty)
-                    Button("Descartar") { model.select(model.selection) }.disabled(!model.isDirty)
+                        .disabled(model.live || !model.isDirty)
+                    Button("Descartar") { model.select(model.selection) }.disabled(model.live || !model.isDirty)
                     Button(model.selection == model.active?.id ? "Volver a activar" : "Activar") {
                         model.activate()
                     }
@@ -133,7 +140,7 @@ struct LibraryView: View {
                     Spacer()
                     Button("Exportar…") { model.export(all: false) }.disabled(model.isDirty)
                     Button("Borrar…", role: .destructive) { confirmingDelete = true }
-                        .disabled(model.selection == model.active?.id)
+                        .disabled(model.live || model.selection == model.active?.id)
                 }
             }
             .confirmationDialog("¿Borrar «\(model.savedDraft.title)»? No se puede deshacer.",

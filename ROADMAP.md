@@ -6,7 +6,7 @@
 | B02 | HDMI y sincronización física | Implementado; validación física pendiente |
 | B03 | Biblioteca y persistencia | Implementado; prueba en Mac pendiente |
 | B04 | Importador HiWire | Implementado; prueba en Mac pendiente |
-| B05 | Song Timeline y Lyrics Editor | Pendiente. Incluye formato de texto (B08 §9) |
+| B05 | Song Timeline y Lyrics Editor | PR #3 abierto. Validación física pendiente |
 | B06 | Identificación automática y Lyrics Control | Adelantada la lista de frases (clic y flechas); resto pendiente |
 | B07 | Cues, imágenes, Blank, Triggers y Standby | Pendiente |
 | B08 | Workspace y Display Editor | Pendiente. Identidad conceptual aprobada; [maquetas pendientes](#b08--identidad-gráfica-y-maquetas-de-diseño) |

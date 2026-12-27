@@ -1,3 +1,4 @@
+import SwiftUI
 import AppKit
 import CoreVideo
 import GordoAudio
@@ -87,6 +88,8 @@ final class OutputWindow: NSWindow {
 
 final class OutputView: NSView {
     private let phrase = CATextLayer()
+    private var style = LineStyle()
+    private var text = ""
     private let timecode = CATextLayer()
     var scale: CGFloat = 2 { didSet { phrase.contentsScale = scale; timecode.contentsScale = scale; needsLayout = true } }
     var showTimecode = false { didSet { timecode.isHidden = !showTimecode || black } }
@@ -103,7 +106,6 @@ final class OutputView: NSView {
             layer?.addSublayer(text)
         }
         timecode.font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
-        phrase.font = NSFont.boldSystemFont(ofSize: 10)
         timecode.isHidden = true
     }
 
@@ -115,12 +117,16 @@ final class OutputView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let size = bounds.size
-        phrase.fontSize = size.height / 12
-        phrase.frame = CGRect(x: size.width * 0.05, y: size.height * 0.3,
-                              width: size.width * 0.9, height: size.height * 0.4)
+        phrase.frame = StageText.box(in: size)
+        updatePhrase()
         timecode.fontSize = size.height / 24
         timecode.frame = CGRect(x: 0, y: size.height * 0.05, width: size.width, height: size.height / 16)
         CATransaction.commit()
+    }
+
+    private func updatePhrase() {
+        phrase.string = StageText.attributed(text, style: style,
+                                             size: StageText.fittedSize(text, style: style, stage: bounds.size))
     }
 
     func apply(_ state: RenderState) {
@@ -129,7 +135,11 @@ final class OutputView: NSView {
         black = state.fullBlack
         phrase.isHidden = black
         timecode.isHidden = !showTimecode || black
-        phrase.string = state.text
+        if state.text != text || state.style != style {
+            text = state.text
+            style = state.style
+            updatePhrase()
+        }
         timecode.string = state.timecode
         CATransaction.commit()
         CATransaction.flush()

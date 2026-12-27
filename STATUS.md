@@ -1,7 +1,6 @@
 # Estado
 
-Actualizado: 2026-12-27. Todo está en `feature/b03-library` ([PR #2](https://github.com/Andres0203/GordoLetras/pull/2),
-sobre el [PR #1](https://github.com/Andres0203/GordoLetras/pull/1)). Sin merge ni release.
+B05 en `feature/b05-song-timeline` ([PR #3](https://github.com/Andres0203/GordoLetras/pull/3)), desde `feature/b03-library` (PR #2). Sin merge ni release.
 
 ## Qué hace la app hoy
 - Lee LTC (25/30 fps NDF) por Core Audio y muestra las letras en la pantalla elegida (B01–B02).
@@ -13,8 +12,8 @@ sobre el [PR #1](https://github.com/Andres0203/GordoLetras/pull/1)). Sin merge n
 ## Validación
 | Nivel | Estado |
 |---|---|
-| Sintético | 71 pruebas en Linux (Swift 6.0.3) |
-| macOS | Ver checks del PR #2 |
+| Sintético | 79 pruebas en Linux (Swift 6.0.3) |
+| macOS | Ver comprobaciones de CI del PR #3 |
 | Físico, MacBook Air M3 (macOS 26.0.1, SoundGrid) | unos 16 min sin fallos, build `45e59ff`, sin pantalla externa |
 | Físico, MacBook Pro (macOS 27.3, SoundGrid) | episodios de audio dañado ligados a sobrecargas de Core Audio |
 | P1–P8 y L1–L6 (`docs/VALIDATION.md`) | **sin registrar como superadas** |
@@ -24,7 +23,7 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 ## Siguiente acción
 1. El propietario prueba en el Air el DMG vigente: importar `.hwp`, lista de frases y una prueba del largo
    de un concierto con la pantalla externa.
-2. Después, B05 (Song Timeline y Lyrics Editor, con formato de texto).
+2. Validar B05 en equipo real antes de B06.
 
 ## Pendiente de decisión
 - Merge de los PR.
@@ -37,7 +36,7 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 - Durante el aguante con señal dañada, una fuente que falle emitiendo ruido fuerte avanzaría las letras.
 - Frame rate manual o el de la canción activa; 29,97 y drop-frame no soportados.
 - La biblioteca escribe en disco en el hilo principal; sin medir con la salida activa.
-- Sin setlists, imágenes, indicaciones ni formato de texto.
+- Sin setlists, imágenes, indicaciones.
 - DMG firmado ad hoc, sin notarizar.
 
 ## Datos de HiWire (formato deducido)
@@ -129,3 +128,30 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 - El propietario indica que las sobrecargas del Pro coincidieron con estar usándolo para conversar.
 - El propietario pide lista de frases con un clic (sin botones de anterior y siguiente) y documentación para
   que Codex pueda continuar. Hecho; la lista está sin probar en Mac.
+
+### B05 — Song Timeline y Lyrics Editor
+- Edición local por frames, Blank, selección múltiple, formato por frase, historial y simulación.
+  Guardado v2 con lectura v1. Limitaciones de HiWire y guía de uso en docs/LIBRARY.md.
+- Swift 6.0.3 Linux, 74 pruebas superadas. Compilación de SwiftUI y DMG universal en GitHub Actions.
+- Acceso restaurado tras el 403. PR #3 abierto. Pendiente validar físicamente el
+  DMG en Mac con arrastre, selección, edición, guardado, reactivación y bloqueo Live.
+  Siguen pendientes todas las validaciones físicas previas, incluidos P1–P8 y L1–L6.
+- Revisión de B05 y correcciones autorizadas por el propietario: la frase grande se reduce en vez de
+  cortarse (área de texto ampliada hacia abajo), las vistas previas usan la misma composición, los
+  espacios sobrantes ya no bloquean guardar ni editar, deshacer agrupa la escritura continua y «Dividir»
+  muestra el corte. 79 pruebas en Linux. Sin probar en pantalla.
+
+### Rendimiento del editor B05
+- Tras el aviso de clics lentos, la regla ajusta la densidad de marcas al zoom y conserva la escala
+  por frames. Arrastrar el cabezal en la regla deja fijo el desplazamiento. La simulación actualiza
+  el cabezal solo mientras reproduce y busca la frase activa por orden temporal.
+- Una muestra del proceso en macOS 27.3 (build `65a5141`) registró en 548 de 1091 muestras del hilo
+  principal la reconstrucción de marcas de `NSSlider`. El deslizador del cabezal ahora es continuo
+  y redondea su valor al frame más cercano, sin solicitar una marca nativa por frame.
+- El operador confirma que los clics ya no bloquean la app y que la interfaz responde con fluidez.
+  Queda pendiente medir el consumo de CPU tras la corrección y completar las validaciones físicas
+  previstas para B05 y los bloques anteriores.
+- Una segunda muestra en el mismo macOS (build `07d4c42`) no registró reconstrucción de marcas
+  del deslizador en ninguna de las 1387 muestras del hilo principal. La huella máxima reportada
+  bajó de 317,9 MB a 101,3 MB entre las dos sesiones. La muestra no mide el consumo global de CPU
+  ni sustituye las validaciones de LTC y HDMI.

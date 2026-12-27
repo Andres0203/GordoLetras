@@ -6,6 +6,7 @@ public struct Phrase: Equatable, Identifiable, Sendable {
     public var start: Double
     public var end: Double
     public var text: String
+    public var style = LineStyle()
 
     public init(id: Int, start: Double, end: Double, text: String) {
         self.id = id
