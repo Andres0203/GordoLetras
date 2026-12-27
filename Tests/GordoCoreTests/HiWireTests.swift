@@ -4,7 +4,7 @@ import XCTest
 /// The fixture is synthetic: scripts/make-hiwire-fixture.py.
 final class HiWireTests: XCTestCase {
     private var fixture: URL {
-        Bundle.module.url(forResource: "synthetic", withExtension: "hwp", subdirectory: "Fixtures")!
+        Bundle.module.url(forResource: "synthetic-hiwire", withExtension: "sqlite", subdirectory: "Fixtures")!
     }
 
     private var directory: URL!

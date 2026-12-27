@@ -14,7 +14,7 @@ def archived(text, attributed):
     return plistlib.dumps({"$version": 100000, "$archiver": "NSKeyedArchiver",
                            "$top": {"root": uid(1)}, "$objects": objects}, fmt=plistlib.FMT_BINARY)
 
-path = pathlib.Path(__file__).parent.parent / "Tests/GordoCoreTests/Fixtures/synthetic.hwp"
+path = pathlib.Path(__file__).parent.parent / "Tests/GordoCoreTests/Fixtures/synthetic-hiwire.sqlite"
 path.unlink(missing_ok=True)
 db = sqlite3.connect(path)
 db.execute("CREATE TABLE ZSONG (Z_PK INTEGER PRIMARY KEY, ZNAME VARCHAR, ZUUID VARCHAR, ZTEXT BLOB, ZTIMELINE BLOB)")
