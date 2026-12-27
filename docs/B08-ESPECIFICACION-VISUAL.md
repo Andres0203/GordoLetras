@@ -23,6 +23,8 @@ Estado: avance de diseño, 2026-12-27. No certifica implementación ni autoriza 
 - Reloj independiente de LTC y canción, controles agrupados en Reloj, Remain/Elapsed, ocultarlo no lo detiene.
 - Aprobado: recuperación LTC automática solo en Auto; Manual permanece hasta Cmd+R. Pérdida breve: Freewheel; prolongada: Hold. Estados LOCKED/FREEWHEEL/HOLD/NO LTC; verificar política exacta y duración contra motor existente.
 
+- HDMI: reconexión automática de pantalla externa seleccionada, sin reiniciar show ni detener LTC, reloj o triggers. Restaurar presentación actual; nunca trasladar salida automáticamente al monitor del operador. Indicador compacto y menú de selección/prueba. Identificación de monitor y reconexión física pendientes de validación.
+
 ## Triggers
 - Ocho globales de show, texto o imagen, clips estilo Resolume con nombre, miniatura y estado activo. Un activo a la vez; clic activa, segundo clic desactiva, otro reemplaza. Manual o duración configurable; restaurar composición al retirar. Sin integraciones externas.
 - Composiciones: pantalla completa, pie, encabezado, desplazar letras arriba/abajo/izquierda/derecha para contenido complementario; respetar zonas permanentes salvo reemplazo explícito a pantalla completa. Ajuste de desplazamiento y transición propuestos.
@@ -31,6 +33,7 @@ Estado: avance de diseño, 2026-12-27. No certifica implementación ni autoriza 
 - Configuración desde Edit; Live dispara sin editar. Gestos de edición/reordenación y menús contextuales propuestos, pendientes.
 
 ## Editor de pantalla
+- Ventana flotante independiente accesible desde Edit y Live. Preview de edición separado de salida real; cambios visuales preparados conjuntamente y confirmados con Aplicar a salida o descartados, sin abandonar Live.
 - Preview HDMI 16:9 independiente; perfil global o excepción por canción visible. Prueba de salida separada de salida real: Letras, Blank Lyrics Only, Standby, Full Black.
 - Letras: fuente, tamaño, alineación, márgenes, espaciado, colores activo/secundario, opacidad, fondo, indicaciones, corte/fundido/desplazamiento.
 - Composición: encabezado y pie como componentes independientes, altura y fondo/transparencia ajustables; reloj relocatable y texto adicional, letras adaptadas al espacio restante. Tres zonas y formato independiente propuestos.
