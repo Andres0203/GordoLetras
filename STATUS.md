@@ -128,3 +128,8 @@ Quedan aparcados:
   6,7 y 7,1 s en Hold y dos saltos de ~0,2 s por audio repetido).
 - HiWire recibe el mismo LTC en otro Mac (MacBook Air M3) sin problemas. Los fallos se han visto en el
   MacBook Pro con GordoLetras; falta cruzar equipo y programa para saber cuál de los dos influye.
+- Prueba simultánea (build `45e59ff`, mismo LTC, unos 16 min). MacBook Air M3 (macOS 26.0.1, SoundGrid 64
+  canales, latencia 64): sin sobrecargas, saltos de tiempo ni frames perdidos. MacBook Pro (macOS 27.3,
+  48 canales, latencia 32): un episodio de 6 sobrecargas y audio dañado unos 10 s, con la misma firma de
+  empalmes; la app aguantó en Freewheel sin Hold ni saltos y el TC coincidió con el del Air. El daño es local
+  del Pro. Candidatos sin aislar: ajustes del driver, versión de macOS, adaptador de red.
