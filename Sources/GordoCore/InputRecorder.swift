@@ -45,8 +45,8 @@ public struct InputCapture: Sendable {
     }
 }
 
-/// Keeps the last seconds of input and hands them out when the synchronisation
-/// stays lost although audio keeps arriving. A stopped or silent source does not count.
+/// Keeps the last seconds of input and hands them out when no lock is regained
+/// although audio keeps arriving. A stopped or silent source does not count.
 struct InputRecorder {
     static let secondsBefore = 5.0
     static let secondsAfter = 15.0
@@ -65,10 +65,11 @@ struct InputRecorder {
                       sampleRate: Double, state: SyncState, hasSignal: Bool) -> InputCapture? {
         self.sampleRate = sampleRate
         blocks.append(.init(sampleIndex: sampleIndex, time: time, state: state, samples: Array(samples)))
-        if state == .locked || state == .freewheel {
+        if state == .locked {
             stuck = 0
             waitingForLock = false
-        } else if state == .hold, hasSignal {
+        } else if state != .waiting, hasSignal {
+            // Freewheel too: the show may be coasting over a damaged signal.
             stuck += Double(samples.count) / sampleRate
         }
         if failureStart == nil, !waitingForLock, stuck >= Self.stuckLimit, captures < Self.maximumCaptures {

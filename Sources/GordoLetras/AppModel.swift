@@ -52,6 +52,9 @@ final class AppModel: ObservableObject {
     @Published var freewheelMs: Double {
         didSet { defaults.set(freewheelMs, forKey: "freewheel"); show.setFreewheel(seconds: freewheelMs / 1000, at: HostClock.now()) }
     }
+    @Published var damagedSeconds: Double {
+        didSet { defaults.set(damagedSeconds, forKey: "damagedSignal"); show.setDamagedSignal(seconds: damagedSeconds, at: HostClock.now()) }
+    }
     @Published var inputTrimMs: Double { didSet { defaults.set(inputTrimMs, forKey: "inputTrim"); applyLatency() } }
     @Published var outputOffsetMs: Double {
         didSet { defaults.set(outputOffsetMs, forKey: "outputOffset"); output.offset = outputOffsetMs / 1000 }
@@ -68,6 +71,7 @@ final class AppModel: ObservableObject {
         screenID = defaults.string(forKey: "screen") ?? ""
         rate = FrameRate(rawValue: defaults.integer(forKey: "rate")) ?? .fps25
         freewheelMs = defaults.object(forKey: "freewheel") as? Double ?? 200
+        damagedSeconds = defaults.object(forKey: "damagedSignal") as? Double ?? 12
         inputTrimMs = defaults.double(forKey: "inputTrim")
         outputOffsetMs = defaults.double(forKey: "outputOffset")
     }
@@ -75,6 +79,7 @@ final class AppModel: ObservableObject {
     func launch() {
         show.configure(rate: rate, at: HostClock.now())
         show.setFreewheel(seconds: freewheelMs / 1000, at: HostClock.now())
+        show.setDamagedSignal(seconds: damagedSeconds, at: HostClock.now())
         library.onActivate = { [weak self] song in self?.activate(song) }
         library.restoreActive()
         applyLatency()

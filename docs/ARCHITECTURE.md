@@ -37,6 +37,11 @@ runtime de Swift ni interfaz. Si el ring se llena, descarta el bloque y lo cuent
 | Freewheel | más de 1,5 frames + 1 buffer sin frame válido | continúa a velocidad 1 |
 | Hold | más del freewheel (200 ms) desde el último frame, o dispositivo perdido | congelada |
 
+- Si tras el último frame válido **sigue llegando señal** (al menos −50 dBFS y no más de 12 dB por debajo
+  del LTC que había) pero no se puede decodificar, sigue en Freewheel hasta 12 s (ajustable; 0 lo desactiva).
+  Con silencio, Hold como siempre. Mientras aguanta, un salto de menos de 1 s exige medio segundo de frames coherentes, porque el driver puede
+  repetir audio de hace una fracción de segundo. Contrapartida: una fuente que falle emitiendo ruido fuerte avanzará las
+  letras esos segundos.
 - En Freewheel basta un frame que coincida con la predicción. Desde Hold, o ante un salto, se exigen 3.
 - Se rechazan frames drop-frame, invertidos o fuera de rango.
 - Con buffers grandes la ventana efectiva nunca es menor que el retardo normal de entrega.

@@ -93,6 +93,8 @@ public final class ShowController: @unchecked Sendable {
     // Audio health, for the exported log.
     private var nextBlockTime: Double?
     private var lastSignalAt: Double?
+    /// Block peak of the timecode while locked, to tell a damaged signal from noise.
+    private var timecodePeak: Float = 0
     private var signalMissing = false
     private var lastStatusAt: Double?
     private var lastGapNoteAt = -Double.infinity
@@ -160,6 +162,13 @@ public final class ShowController: @unchecked Sendable {
         }
     }
 
+    public func setDamagedSignal(seconds: Double, at time: Double) {
+        locked {
+            engine.setDamagedSignalDuration(seconds)
+            note(time, "config", "damaged signal \(Int(seconds)) s")
+        }
+    }
+
     public func setLatency(deviceInput: Double, inputTrim: Double) {
         locked {
             self.deviceInputLatency = deviceInput
@@ -202,6 +211,7 @@ public final class ShowController: @unchecked Sendable {
         frameInterval = nil
         signalStartedAt = nil
         nextBlockTime = nil
+        timecodePeak = 0
         lastSignalAt = nil
         signalMissing = false
         lastStatusAt = nil
@@ -224,7 +234,9 @@ public final class ShowController: @unchecked Sendable {
             nextBlockTime = time + Double(samples.count) / decoder.sampleRate
             expectedSampleIndex = sampleIndex + Int64(samples.count)
             // Acquisition is timed from the first block carrying signal while unlocked.
-            let hasSignal = samples.contains { abs($0) > 0.003 } // about -50 dBFS
+            // At least -50 dBFS and no more than 12 dB under the timecode heard so far.
+            let peak = samples.reduce(Float(0)) { max($0, abs($1)) }
+            let hasSignal = peak > max(0.003, timecodePeak * 0.25)
             noteSignalLocked(hasSignal, at: time)
             if !hasSignal {
                 signalStartedAt = nil
@@ -232,6 +244,9 @@ public final class ShowController: @unchecked Sendable {
                 signalStartedAt = time
             }
             let compensation = deviceInputLatency + inputTrim
+            if hasSignal {
+                engine.signalPresent(until: time + Double(samples.count) / decoder.sampleRate - compensation)
+            }
             decoder.process(samples, sampleIndex: sampleIndex) { timecode, endSample, dropFrame, reverse in
                 let end = time + Double(endSample - sampleIndex) / decoder.sampleRate - compensation
                 if let previous = previousFrameEnd {
@@ -246,6 +261,9 @@ public final class ShowController: @unchecked Sendable {
                 recordTransitions()
             }
             level = decoder.level
+            if hasSignal, engine.state == .locked {
+                timecodePeak = timecodePeak == 0 ? peak : timecodePeak * 0.9 + peak * 0.1
+            }
             noteStatusLocked(at: time)
             if let capture = recorder.add(samples, sampleIndex: sampleIndex, time: time,
                                           sampleRate: decoder.sampleRate, state: engine.state,
@@ -463,6 +481,7 @@ public final class ShowController: @unchecked Sendable {
             return log.csv(summary: metadata + [
                 ("rate", "\(engine.configuration.rate.rawValue) NDF"),
                 ("freewheel_ms", "\(Int(engine.configuration.freewheelDuration * 1000))"),
+                ("damaged_signal_s", "\(Int(engine.configuration.damagedSignalDuration))"),
                 ("device_input_latency_ms", String(format: "%.2f", deviceInputLatency * 1000)),
                 ("input_trim_ms", String(format: "%.2f", inputTrim * 1000)),
                 ("frames_accepted", "\(c.accepted)"), ("frames_rejected", "\(c.rejected)"),

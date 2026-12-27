@@ -122,3 +122,7 @@ Quedan aparcados:
   (https://www.waves.com/support/tech-specs/system-requirements); falta saber qué Mac es. Sin confirmar con
   una grabación independiente. Propuesta pendiente de decisión: seguir corriendo hasta ~12 s cuando hay
   señal pero no se decodifica.
+- El propietario aprueba seguir corriendo con señal dañada (12 s) e informa que HiWire funciona sin problemas
+  por SoundGrid (sin detalle de si en el mismo Mac ni con el mismo LTC). Implementado; sin probar en su Mac.
+- Con las dos grabaciones reales reproducidas en Linux, el código nuevo no pasa a Hold ni salta (antes
+  6,7 y 7,1 s en Hold y dos saltos de ~0,2 s por audio repetido).

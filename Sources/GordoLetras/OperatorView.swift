@@ -91,6 +91,8 @@ struct OperatorView: View {
             .disabled(model.library.active != nil) // the active song decides
             Stepper("Freewheel: \(Int(model.freewheelMs)) ms", value: $model.freewheelMs,
                     in: 0...2000, step: 50)
+            Stepper("Aguante con señal dañada: \(Int(model.damagedSeconds)) s", value: $model.damagedSeconds,
+                    in: 0...20, step: 1)
             Stepper("Ajuste de entrada: \(Int(model.inputTrimMs)) ms", value: $model.inputTrimMs,
                     in: -200...200, step: 1)
             Stepper("Compensación de salida: \(Int(model.outputOffsetMs)) ms", value: $model.outputOffsetMs,
