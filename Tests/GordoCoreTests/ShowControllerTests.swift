@@ -61,6 +61,21 @@ final class ShowControllerTests: XCTestCase {
         XCTAssertEqual(show.render(at: 0).phraseIndex, 1)
     }
 
+    func testPickingAPhraseFromTheList() {
+        let show = ShowController()
+        show.setSource(.simulation, at: 0)
+        show.selectPhrase(5, at: 0)
+        XCTAssertEqual(show.render(at: 0).phraseIndex, 5)
+        XCTAssertEqual(show.render(at: 0).mode, .manual)
+        show.selectPhrase(9_999, at: 0)
+        show.selectPhrase(-1, at: 0)
+        XCTAssertEqual(show.render(at: 0).phraseIndex, 5, "ignored")
+        show.nextPhrase(at: 0)
+        XCTAssertEqual(show.render(at: 0).phraseIndex, 6)
+        XCTAssertTrue(show.resync(at: 0))
+        XCTAssertEqual(show.render(at: 0).mode, .automatic)
+    }
+
     func testResyncRefusedWithoutLiveSignal() {
         var player = Player(show: ShowController())
         player.show.nextPhrase(at: player.time)

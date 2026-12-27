@@ -5,10 +5,12 @@ import SwiftUI
 struct OperatorView: View {
     @ObservedObject var model: AppModel
     @State private var seek = 0.0
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             Form {
+                songSection
                 inputSection
                 timingSection
                 outputSection
@@ -27,9 +29,28 @@ struct OperatorView: View {
                 Spacer()
             }
             .frame(minWidth: 460)
+
+            PhraseListView(phrases: model.phrases, current: model.snapshot.render.phraseIndex,
+                           song: model.library.active, select: { model.select(phrase: $0) })
+                .equatable()
+                .frame(minWidth: 280)
         }
         .padding(12)
-        .frame(minWidth: 920, minHeight: 640)
+        .frame(minWidth: 1220, minHeight: 640)
+    }
+
+    private var songSection: some View {
+        Section("Canción") {
+            if let song = model.library.active {
+                LabeledContent("Activa", value: song.title)
+                LabeledContent("Inicio", value: "\(song.start.description) · \(song.rate.rawValue) fps")
+            } else {
+                Text("Sin canción activa: la salida queda en negro.").foregroundColor(.orange)
+            }
+            Button("Biblioteca… (⌘L)") { openWindow(id: "library") }
+                .keyboardShortcut("l", modifiers: .command)
+            ForEach(model.library.warnings, id: \.self) { Text($0).foregroundColor(.orange) }
+        }
     }
 
     private var inputSection: some View {
@@ -72,14 +93,15 @@ struct OperatorView: View {
             Picker("Frame rate", selection: $model.rate) {
                 ForEach(FrameRate.allCases) { Text("\($0.rawValue) fps NDF").tag($0) }
             }
+            .disabled(model.library.active != nil) // the active song decides
             Stepper("Freewheel: \(Int(model.freewheelMs)) ms", value: $model.freewheelMs,
                     in: 0...2000, step: 50)
+            Stepper("Aguante con señal dañada: \(Int(model.damagedSeconds)) s", value: $model.damagedSeconds,
+                    in: 0...20, step: 1)
             Stepper("Ajuste de entrada: \(Int(model.inputTrimMs)) ms", value: $model.inputTrimMs,
                     in: -200...200, step: 1)
             Stepper("Compensación de salida: \(Int(model.outputOffsetMs)) ms", value: $model.outputOffsetMs,
                     in: -200...200, step: 1)
-            TextField("TC de origen", text: $model.originText)
-                .foregroundColor(model.originIsValid ? .primary : .red)
             if model.source == .simulation {
                 HStack {
                     Button(model.snapshot.simulationRunning ? "Pausar" : "Simular") { model.toggleSimulation() }
@@ -144,16 +166,22 @@ struct OperatorView: View {
 
     private var controls: some View {
         HStack {
-            Button("◀ Frase anterior (⌘←)") { model.previous() }
-                .keyboardShortcut(.leftArrow, modifiers: .command)
-            Button("Frase siguiente (⌘→) ▶") { model.next() }
-                .keyboardShortcut(.rightArrow, modifiers: .command)
             Button("Resincronizar (⌘R)") { model.resync() }
                 .keyboardShortcut("r", modifiers: .command)
             Button(model.snapshot.render.fullBlack ? "Quitar Full Black (⌘B)" : "Full Black (⌘B)") {
                 model.toggleBlack()
             }
             .keyboardShortcut("b", modifiers: .command)
+            Text("← → cambian de frase").font(.caption).foregroundColor(.secondary)
+        }
+        // Invisible: they only carry the arrow key shortcuts.
+        .background {
+            Group {
+                Button("") { model.previous() }.keyboardShortcut(.leftArrow, modifiers: [])
+                Button("") { model.next() }.keyboardShortcut(.rightArrow, modifiers: [])
+            }
+            .opacity(0)
+            .accessibilityHidden(true)
         }
     }
 
@@ -171,7 +199,9 @@ struct OperatorView: View {
                 Text("Overruns \(model.overruns) · sobrecargas Core Audio \(model.overloads)")
                 Text("Error de software en cambios de frase p95: "
                      + (s.p95ErrorMilliseconds.map { String(format: "%.1f ms", $0) } ?? "—"))
-                Button("Exportar diagnóstico…") { model.exportDiagnostics() }
+                Button("Exportar log… (⌘E)") { model.exportDiagnostics() }
+                    .keyboardShortcut("e", modifiers: .command)
+                Button("Mostrar audio de fallos…") { model.showCaptures() }
             }
             .monospacedDigit()
             .frame(maxWidth: .infinity, alignment: .leading)

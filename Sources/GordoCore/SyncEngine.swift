@@ -30,13 +30,18 @@ public struct SyncConfiguration: Equatable, Sendable {
     public var acquisitionFrames: Int
     /// Expected delay between capture and processing (one audio buffer).
     public var deliveryAllowance: Double
+    /// How long to keep running, from the last accepted frame, while audio keeps
+    /// arriving but cannot be decoded. Silence still holds after `freewheelDuration`.
+    public var damagedSignalDuration: Double
 
     public init(rate: FrameRate = .fps25, freewheelDuration: Double = 0.2,
-                acquisitionFrames: Int = 3, deliveryAllowance: Double = 0.012) {
+                acquisitionFrames: Int = 3, deliveryAllowance: Double = 0.012,
+                damagedSignalDuration: Double = 12) {
         self.rate = rate
         self.freewheelDuration = freewheelDuration
         self.acquisitionFrames = acquisitionFrames
         self.deliveryAllowance = deliveryAllowance
+        self.damagedSignalDuration = damagedSignalDuration
     }
 }
 
@@ -66,6 +71,7 @@ public struct SyncEngine: Sendable {
     private var anchorTime = 0.0      // host time
     private var anchorPosition = 0.0  // timecode seconds at anchorTime
     private var heldPosition = 0.0
+    private var signalTime = -Double.infinity
     private var candidate: (number: Int, time: Double, count: Int)?
     private var transitions: [SyncTransition] = []
 
@@ -77,12 +83,22 @@ public struct SyncEngine: Sendable {
         if let configuration { self.configuration = configuration }
         transition(to: .waiting, at: time, reason: "reset")
         candidate = nil
+        signalTime = -Double.infinity
         counters = SyncCounters()
         lastResidual = 0
     }
 
     public mutating func setFreewheelDuration(_ seconds: Double) {
         configuration.freewheelDuration = max(0, seconds)
+    }
+
+    public mutating func setDamagedSignalDuration(_ seconds: Double) {
+        configuration.damagedSignalDuration = max(0, seconds)
+    }
+
+    /// Audio at a level comparable to the timecode arrived up to `time`.
+    public mutating func signalPresent(until time: Double) {
+        signalTime = time
     }
 
     public mutating func setDeliveryAllowance(_ seconds: Double) {
@@ -104,7 +120,8 @@ public struct SyncEngine: Sendable {
     }
 
     /// Timecode position, in seconds since midnight, predicted for `time`.
-    /// Never runs further than the freewheel window past the last accepted frame.
+    /// Never runs further than the freewheel window past the last accepted frame,
+    /// or past the last audio while the signal is only damaged.
     public func position(at time: Double) -> Double? {
         switch state {
         case .waiting:
@@ -112,7 +129,7 @@ public struct SyncEngine: Sendable {
         case .hold:
             return heldPosition
         case .locked, .freewheel:
-            let elapsed = min(time - anchorTime, coastLimit)
+            let elapsed = min(time - anchorTime, allowedAge)
             return Self.wrap(anchorPosition + elapsed)
         }
     }
@@ -153,7 +170,14 @@ public struct SyncEngine: Sendable {
             candidate = (number, event.endTime, 1)
             if state != .waiting { counters.rejected += 1 }
         }
-        guard let current = candidate, current.count >= configuration.acquisitionFrames else { return }
+        var required = configuration.acquisitionFrames
+        // Coasting over a damaged signal, the driver can replay audio a fraction of
+        // a second old: a small jump then needs half a second of agreement.
+        if state == .freewheel, event.endTime - anchorTime > coastLimit,
+           abs(Self.difference(framePosition, Self.wrap(anchorPosition + (event.endTime - anchorTime)))) < 1 {
+            required = rate.rawValue / 2
+        }
+        guard let current = candidate, current.count >= required else { return }
 
         var reason = "acquired"
         if state != .waiting {
@@ -181,14 +205,21 @@ public struct SyncEngine: Sendable {
     public mutating func advance(to time: Double) {
         guard state == .locked || state == .freewheel else { return }
         let age = time - anchorTime
-        if age > coastLimit {
-            heldPosition = Self.wrap(anchorPosition + coastLimit)
+        if age > allowedAge {
+            heldPosition = Self.wrap(anchorPosition + allowedAge)
             if state == .locked { counters.dropouts += 1 }
             transition(to: .hold, at: time, reason: "freewheel expired")
         } else if age > lateThreshold, state == .locked {
             counters.dropouts += 1
             transition(to: .freewheel, at: time, reason: "frames late")
         }
+    }
+
+    /// Coasting limit, stretched while audio keeps arriving after the last frame.
+    private var allowedAge: Double {
+        let heard = signalTime - anchorTime
+        guard heard > 0 else { return coastLimit }
+        return min(heard + coastLimit, max(coastLimit, configuration.damagedSignalDuration))
     }
 
     /// Age at which the next frame is considered overdue.

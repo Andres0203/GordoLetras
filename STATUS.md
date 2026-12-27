@@ -1,42 +1,51 @@
 # Estado
 
-- Entrega: B01–B02, rama `feature/b01-b02-ltc-hdmi`, [PR #1](https://github.com/Andres0203/GordoLetras/pull/1)
-  (sin merge ni release).
-- Sintético: pruebas de `GordoCore` en `Tests/`; resultado vigente en el CI del PR.
-- macOS (`49000a3`): Intel compila y pasa 30 pruebas; DMG universal generado y arranque comprobado en
-  Intel con la secuencia de frases esperada. Pruebas en Apple Silicon **no ejecutadas** desde la corrección:
-  GitHub no asignó máquina arm64 (superadas en `d03a03c`). Vigente: checks del PR.
-- DMG a usar: artefacto `GordoLetras-diagnostic-dmg` de la
-  [ejecución 51247761943](https://github.com/Andres0203/GordoLetras/actions/runs/51247761943). No usar
-  el de `d03a03c`.
-- Físico: el propietario informa que el DMG «funciona»; sin detalle todavía, así que P1–P8
-  (`docs/VALIDATION.md`) siguen **sin registrarse como superadas**.
+Actualizado: 2026-12-27. Todo está en `feature/b03-library` ([PR #2](https://github.com/Andres0203/GordoLetras/pull/2),
+sobre el [PR #1](https://github.com/Andres0203/GordoLetras/pull/1)). Sin merge ni release.
 
-## Límites conocidos
-- Las horas erróneas de `CVDisplayLink` se han visto en la pantalla virtual del CI, al abrir la salida.
-  Falta saber si ocurre en hardware real: revisar entradas `display` en el diagnóstico exportado.
-- Sin probar con SoundGrid ni hardware de audio o HDMI real.
-- DMG firmado ad hoc, sin notarizar.
-- Frame rate seleccionado manualmente; 29,97 y drop-frame no soportados (29,97 NDF es casi
-  indistinguible de 30 en la adquisición: revisar «FPS medidos»).
-- Las frases son sintéticas y fijas (900 frases, una cada 4 s desde el TC de origen).
+## Qué hace la app hoy
+- Lee LTC (25/30 fps NDF) por Core Audio y muestra las letras en la pantalla elegida (B01–B02).
+- Biblioteca en disco con respaldo, `.gordoletras` e importación de HiWire `.hwp` (B03–B04).
+- Lista de frases de la canción activa: un clic o ← → cambian de frase (modo Manual); ⌘R resincroniza.
+- Con señal que llega pero no se decodifica, sigue hasta 12 s; con silencio, Hold.
+- Log exportable (⌘E) y grabación del canal LTC alrededor de un fallo (`docs/LOG.md`).
+
+## Validación
+| Nivel | Estado |
+|---|---|
+| Sintético | 71 pruebas en Linux (Swift 6.0.3) |
+| macOS | Ver checks del PR #2 |
+| Físico, MacBook Air M3 (macOS 26.0.1, SoundGrid) | unos 16 min sin fallos, build `45e59ff`, sin pantalla externa |
+| Físico, MacBook Pro (macOS 27.3, SoundGrid) | episodios de audio dañado ligados a sobrecargas de Core Audio |
+| P1–P8 y L1–L6 (`docs/VALIDATION.md`) | **sin registrar como superadas** |
+
+Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla externa y reconexiones.
 
 ## Siguiente acción
-B03 en la rama `feature/b03-library`, creada sobre la de B01–B02, en otra conversación.
+1. El propietario prueba en el Air el DMG vigente: importar `.hwp`, lista de frases y una prueba del largo
+   de un concierto con la pantalla externa.
+2. Después, B05 (Song Timeline y Lyrics Editor, con formato de texto).
 
-Quedan aparcados, sin bloquear B03:
-- Resultado oficial de las pruebas físicas P1–P8.
-- Pruebas en Apple Silicon posteriores a la corrección, si el CI del PR #1 no las muestra en verde.
-- Decisión sobre el merge del PR #1 (no autorizado todavía).
+## Pendiente de decisión
+- Merge de los PR.
+- Reloj del show: si lo inicia y detiene el operador (propuesto) y dónde se configura (`ROADMAP.md` B08 §9).
+- Licencia del código propio.
 
-## B03 — alcance propuesto (pendiente de confirmar por el propietario)
-- Objetivo: canciones guardadas en el Mac en lugar de las frases sintéticas.
-- Incluye: crear, renombrar, borrar y activar canciones; título, TC de inicio, frame rate y frases con
-  tiempos; entrada pegando texto (`HH:MM:SS:FF texto`); guardado atómico con respaldo; exportar e
-  importar en formato propio; pruebas.
-- Excluye: importador HiWire (B04), Song Timeline y editor definitivo (B05), identificación (B06).
-- Aceptación: persiste al reiniciar; un archivo dañado no impide abrir y se recupera el respaldo;
-  cambiar de canción exige acción explícita; sin letras reales en el repositorio.
+## Límites conocidos
+- La causa de las sobrecargas del MacBook Pro no está aislada (ajustes del driver, macOS, adaptador o el uso
+  del equipo). Waves advierte de cortes con su driver en Apple Silicon.
+- Durante el aguante con señal dañada, una fuente que falle emitiendo ruido fuerte avanzaría las letras.
+- Frame rate manual o el de la canción activa; 29,97 y drop-frame no soportados.
+- La biblioteca escribe en disco en el hilo principal; sin medir con la salida activa.
+- Sin setlists, imágenes, indicaciones ni formato de texto.
+- DMG firmado ad hoc, sin notarizar.
+
+## Datos de HiWire (formato deducido)
+- `.hwp` es SQLite (Core Data): `ZSONG`, `ZARTIST`, `ZSETLIST`, `ZSETLISTSONG`.
+- `ZTEXT` y `ZTIMELINE` son `bplist` de `NSKeyedArchiver`. La línea de tiempo es `línea,tipo,segundos;…`;
+  la línea cuenta desde 0 (incluidas las vacías) y los segundos son TC absoluto. `tipo` (0, 1, 5, 9) y
+  `ZMARKERS` sin determinar y sin usar.
+- Bases del propietario: 75 canciones (44 con tiempos) y 66 (1 con tiempos).
 
 ## Bitácora
 ### 2026-12-23
@@ -55,3 +64,68 @@ Quedan aparcados, sin bloquear B03:
 - Apple Silicon: el trabajo de `ec11a8d` y su reintento se cancelaron por capacidad de GitHub. Pendiente
   relanzar «Tests (macos-15)» cuando haya máquinas, antes de aceptar la entrega.
 - El propietario instala el DMG, informa que funciona y pide avanzar. Siguiente bloque: B03.
+- B03 implementado. Al hacerlo se detectó que cambiar de canción con el mismo número de frase no habría
+  redibujado la salida; corregido (`contentRevision`) y cubierto por pruebas.
+- El propietario aporta el brief de identidad gráfica y maquetas; incorporado en `ROADMAP.md` (B08). Sin
+  cambios de interfaz. Las maquetas en Google Stitch van después de validar B01–B02.
+- Ajustes del propietario al diseño (formato de texto, reloj externo, cambio de frase con teclas y clic):
+  `ROADMAP.md` B08 §9 y prompts de Stitch. Sin cambios en la app.
+- El propietario define que el reloj externo cuenta el show completo.
+- Reloj del show: Remain con tiempo escrito a mano y Elapsed libre; sin cálculo desde las canciones.
+- Primera prueba del propietario en Mac: la importación de `.gordoletras` no funciona. Causa probable: el
+  panel pedía un tipo «conforme a JSON» que los archivos no tienen. Corregido y cubierto en la prueba de
+  arranque; pendiente de confirmar en su Mac.
+- `93488f1`: CI en verde en Apple Silicon e Intel; DMG generado y prueba de arranque superada, incluida la
+  del tipo de archivo. El propietario instala el DMG anterior y abre la app; la importación corregida está
+  sin probar en su Mac.
+- El propietario informa que el archivo sigue en gris al importar (sin confirmar con qué versión). Se quita
+  el filtro de tipos del panel de importación; pendiente de confirmar en su Mac.
+- El propietario pide importar de más de una vez: el panel admite varios archivos. Pendiente en su Mac.
+- El propietario pide un log exportable para conflictos de SoundGrid: ampliado el diagnóstico (`docs/LOG.md`).
+  Sin probar en un Mac ni con SoundGrid.
+- Primer registro del propietario con SoundGrid (48 kHz, buffer 512, 30 fps, build `53a2f43`, macOS 27.3):
+  importa, activa canción y engancha LTC. Unos 4,5 min con 20 pérdidas, casi todas breves o ante cambios de
+  posición; un hueco de unos 7 s en Hold con el TC avanzando, ráfagas Freewheel/Locked cada ~0,25 s y
+  5 sobrecargas de Core Audio en un mismo instante. Causa sin determinar (el log de esa versión no registra
+  red ni audio). No cuenta como P1 superada.
+- Segundo registro con SoundGrid (build `a1d1e90`, 48 kHz, buffer 512, 30 fps): 2 min 16 s de reproducción
+  continua en Locked, sin frames rechazados ni perdidos, sin saltos de audio, sobrecargas ni errores en las
+  interfaces según macOS. Las pérdidas posteriores corresponden a cambios de canción del propietario. SoundGrid
+  marcó dos errores al principio (texto no registrado) sin efecto visible en el log. Salida HDMI sin abrir.
+  No sustituye a P1–P8.
+- Tercer registro con SoundGrid (build `a1d1e90`, unos 20 min): cuatro episodios iguales. Ráfaga de
+  sobrecargas de Core Audio y salto de tiempo, unos 7 s en Hold con señal presente y frames rechazados, y
+  cerca de 1 s de Freewheel/Locked; unos 9,5 s de afectación cada vez. Fuera de ellos, estable.
+  Simulación sintética (no versionada): un corte de 121 ms o 120 ms de señal basura se recuperan en ~0,15 s,
+  así que el corte solo no explica los 7 s. Hipótesis sin confirmar: el audio entregado tras la sobrecarga
+  no es decodificable durante ese tiempo. Pendiente capturar la entrada en el momento del fallo.
+- El propietario: Ableton corre en otro Mac; los dos errores de SoundGrid salen al iniciar la captura.
+  Se añade grabación del canal LTC en cada fallo (`docs/LOG.md`) para reproducirlo. Prioridad: resolver esto
+  antes de seguir con bloques nuevos.
+- La prueba de arranque falló en CI con una hora de presentación 218 ms adelantada, que provocó un retroceso
+  de frase. El margen aceptado pasa de +250 a +100 ms.
+- Grabaciones de dos fallos (build `725067f`, no versionadas): el audio entregado a la app trae empalmes,
+  sobre todo en fronteras de 128 muestras, durante unos 9 s tras la sobrecarga; libltc baja a 0–7 frames/s.
+  Reproducido con el código de la app en Linux (Hold 6,7 y 7,1 s), también con marcas de tiempo ideales.
+  Waves advierte de cortes intermitentes al grabar o reproducir con su driver en Apple Silicon
+  (https://www.waves.com/support/tech-specs/system-requirements); falta saber qué Mac es. Sin confirmar con
+  una grabación independiente. Propuesta pendiente de decisión: seguir corriendo hasta ~12 s cuando hay
+  señal pero no se decodifica.
+- El propietario aprueba seguir corriendo con señal dañada (12 s) e informa que HiWire funciona sin problemas
+  por SoundGrid (sin detalle de si en el mismo Mac ni con el mismo LTC). Implementado; sin probar en su Mac.
+- Con las dos grabaciones reales reproducidas en Linux, el código nuevo no pasa a Hold ni salta (antes
+  6,7 y 7,1 s en Hold y dos saltos de ~0,2 s por audio repetido).
+- HiWire recibe el mismo LTC en otro Mac (MacBook Air M3) sin problemas. Los fallos se han visto en el
+  MacBook Pro con GordoLetras; falta cruzar equipo y programa para saber cuál de los dos influye.
+- Prueba simultánea (build `45e59ff`, mismo LTC, unos 16 min). MacBook Air M3 (macOS 26.0.1, SoundGrid 64
+  canales, latencia 64): sin sobrecargas, saltos de tiempo ni frames perdidos. MacBook Pro (macOS 27.3,
+  48 canales, latencia 32): un episodio de 6 sobrecargas y audio dañado unos 10 s, con la misma firma de
+  empalmes; la app aguantó en Freewheel sin Hold ni saltos y el TC coincidió con el del Air. El daño es local
+  del Pro. Candidatos sin aislar: ajustes del driver, versión de macOS, adaptador de red.
+- El propietario confirma que el MacBook Air M3 es el equipo de show; el MacBook Pro es de pruebas y uso
+  personal. Los fallos del Pro dejan de bloquear. Pendiente en el Air: prueba larga con pantalla externa.
+- B04 implementado (importador `.hwp`). Contra las dos bases del propietario, fuera del repositorio: 75 y 66
+  canciones sin avisos; la actual coincide canción por canción con la conversión previa. Sin probar en Mac.
+- El propietario indica que las sobrecargas del Pro coincidieron con estar usándolo para conversar.
+- El propietario pide lista de frases con un clic (sin botones de anterior y siguiente) y documentación para
+  que Codex pueda continuar. Hecho; la lista está sin probar en Mac.

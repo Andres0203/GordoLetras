@@ -1,0 +1,81 @@
+import Foundation
+
+/// GordoLetras' own JSON format, used both by the library files and by export.
+public enum SongArchive {
+    public static let fileExtension = "gordoletras"
+    static let format = "gordoletras.songs"
+    static let version = 1
+
+    public enum Failure: Error, Equatable, LocalizedError {
+        case unrecognized
+        case newerVersion(Int)
+        case invalidSong(String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .unrecognized: return "El archivo está dañado o no es de GordoLetras."
+            case .newerVersion(let version): return "El archivo es de una versión más nueva (formato \(version))."
+            case .invalidSong(let detail): return "Canción no válida: \(detail)."
+            }
+        }
+    }
+
+    private struct Header: Codable {
+        var format: String
+        var version: Int
+    }
+
+    private struct Document: Codable {
+        var format: String
+        var version: Int
+        var songs: [Record]
+    }
+
+    private struct Record: Codable {
+        var id: UUID
+        var title: String
+        var frameRate: Int
+        var start: String
+        var lines: [Line]
+    }
+
+    private struct Line: Codable {
+        var tc: String
+        var text: String
+    }
+
+    public static func encode(_ songs: [Song]) throws -> Data {
+        let records = songs.map { song in
+            Record(id: song.id, title: song.title, frameRate: song.rate.rawValue,
+                   start: song.start.description,
+                   lines: song.lines.map { Line(tc: $0.time.description, text: $0.text) })
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(Document(format: format, version: version, songs: records))
+    }
+
+    /// All or nothing: one invalid song rejects the whole document.
+    public static func decode(_ data: Data) throws -> [Song] {
+        let decoder = JSONDecoder()
+        guard let header = try? decoder.decode(Header.self, from: data), header.format == format
+        else { throw Failure.unrecognized }
+        guard header.version <= version else { throw Failure.newerVersion(header.version) }
+        guard let document = try? decoder.decode(Document.self, from: data) else { throw Failure.unrecognized }
+        return try document.songs.map { record in
+            guard let rate = FrameRate(rawValue: record.frameRate),
+                  let start = SongText.timecode(record.start, rate: rate)
+            else { throw Failure.invalidSong("«\(record.title)»: frame rate o TC de inicio") }
+            let lines = try record.lines.map { line -> SongLine in
+                guard let time = SongText.timecode(line.tc, rate: rate)
+                else { throw Failure.invalidSong("«\(record.title)»: TC «\(line.tc)»") }
+                return SongLine(time: time, text: line.text)
+            }
+            let song = Song(id: record.id, title: record.title, rate: rate, start: start, lines: lines)
+            if let problem = song.problems().first {
+                throw Failure.invalidSong("«\(record.title)»: \(problem.reason)")
+            }
+            return song
+        }
+    }
+}
