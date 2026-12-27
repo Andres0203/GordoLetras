@@ -19,7 +19,6 @@ enum SmokeTest {
         let show = ShowController()
         show.setSource(.simulation, at: HostClock.now())
         show.simulationSeek(to: 1.5, at: HostClock.now())
-        show.simulationStart(at: HostClock.now())
         let output = OutputController(show: show)
         guard let screen = NSScreen.main else {
             print("no screen: output window not exercised")
@@ -33,6 +32,13 @@ enum SmokeTest {
                          state.timecode, state.phraseIndex ?? -1))
         }
         output.present(on: screen)
+        // A virtual display can take long to deliver its first refresh: start the
+        // clock only then, so the opening blank is always seen.
+        let patience = Date(timeIntervalSinceNow: 5)
+        while phrases.isEmpty, Date() < patience {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        show.simulationStart(at: HostClock.now())
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 6))
         // Changing song must redraw even when the phrase number stays the same.
         let updates = output.appliedUpdates
