@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import GordoAudio
 import GordoCore
+import ImageIO
 import UniformTypeIdentifiers
 
 struct ScreenInfo: Identifiable, Equatable {
@@ -41,6 +42,7 @@ final class AppModel: ObservableObject {
     @Published var overruns: UInt64 = 0
     @Published var overloads = 0
     @Published var message = ""
+    @Published private(set) var standbyImage: CGImage?
 
     @Published var deviceUID: String { didSet { defaults.set(deviceUID, forKey: "device"); selectionChanged() } }
     @Published var channel: Int { didSet { defaults.set(channel, forKey: "channel"); selectionChanged() } }
@@ -91,6 +93,10 @@ final class AppModel: ObservableObject {
         library.restoreSelection()
         applyLatency()
         output.offset = outputOffsetMs / 1000
+        if let source = CGImageSourceCreateWithURL(Self.standbyURL as CFURL, nil) {
+            standbyImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
+            output.standbyImage = standbyImage
+        }
         output.onEscape = { [weak self] in self?.closeOutput() }
 
         systemListener = .devices { [weak self] in self?.refreshDevices() }
@@ -303,7 +309,55 @@ final class AppModel: ObservableObject {
     func select(phrase index: Int, revision: Int) {
         show.selectPhrase(index, revision: revision, at: HostClock.now())
     }
-    func toggleBlack() { show.setFullBlack(!snapshot.render.fullBlack, at: HostClock.now()) }
+    func toggleBlack() {
+        let now = HostClock.now()
+        show.setFullBlack(!snapshot.render.fullBlack, at: now)
+        updatePlayback(at: now)
+    }
+
+    func toggleStageMode(_ mode: StageMode) {
+        let now = HostClock.now()
+        show.setStageMode(snapshot.render.stageMode == mode ? .lyrics : mode, at: now)
+        updatePlayback(at: now)
+    }
+
+    private static var standbyURL: URL {
+        capturesFolder.deletingLastPathComponent().appendingPathComponent("Standby.png")
+    }
+
+    func chooseStandbyImage() {
+        guard !library.live else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.begin { [weak self] result in
+            MainActor.assumeIsolated {
+                guard let self, result == .OK, !self.library.live, let url = panel.url else { return }
+                let options: [CFString: Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 3840
+                ]
+                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+                      let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+                else {
+                    self.message = "No se pudo leer la imagen de Standby."
+                    return
+                }
+                do {
+                    let destination = Self.standbyURL
+                    try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(),
+                                                            withIntermediateDirectories: true)
+                    try data.write(to: destination, options: .atomic)
+                    self.standbyImage = image
+                    self.output.standbyImage = image
+                    self.message = "Imagen de Standby guardada."
+                } catch {
+                    self.message = "No se pudo guardar la imagen de Standby: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
     func resync() {
         message = show.resync(at: HostClock.now()) ? "" : "Resincronización rechazada: sin LTC activo."
     }

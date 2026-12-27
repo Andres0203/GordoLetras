@@ -1,5 +1,7 @@
 # Estado
 
+B07 en curso en `feature/b07-stage-controls`. La prueba física de B06 se aplaza por indicación del operador.
+
 B06 en `feature/b06-song-identification`, desde `feature/b05-song-timeline` ([PR #3](https://github.com/Andres0203/GordoLetras/pull/3)). En fase 03 de ADF-Standard.
 
 ## Qué hace la app hoy
@@ -26,7 +28,7 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 ## Siguiente acción
 1. El propietario prueba en el Air el DMG vigente: importar `.hwp`, lista de frases y una prueba del largo
    de un concierto con la pantalla externa.
-2. Validar B05 y B06 en equipo real. B07 queda pendiente.
+2. Las validaciones físicas de B05 y B06 siguen pendientes. Continúa B07.
 
 ## Pendiente de decisión
 - Merge de los PR.
@@ -168,3 +170,8 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   LTC, solapamientos, pérdida y recuperación de señal. Las pruebas físicas de este bloque y de los
   anteriores siguen pendientes.
 - La rama B06 incorpora la corrección del deslizador validada por el operador en B05.
+
+### B07 — Controles de salida
+- Standby con imagen local y Blank Lyrics Only. Full Black tiene prioridad y al quitarlo vuelve
+  el modo anterior. Lyrics Control y LTC siguen avanzando durante ambos modos.
+- Pendientes cues temporizados, imágenes por canción, disparadores por setlist y validación física.

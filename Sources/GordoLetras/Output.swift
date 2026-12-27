@@ -17,6 +17,7 @@ final class OutputController {
     /// Diagnostic hook: state and how far ahead of "now" the display link placed it.
     var onUpdate: ((RenderState, _ target: Double, _ lead: Double) -> Void)?
 
+    var standbyImage: CGImage? { didSet { view.standbyImage = standbyImage } }
     var onEscape: () -> Void = {}
     var offset = 0.0 { didSet { link?.offset = offset } }
     var showTimecode = false {
@@ -87,18 +88,30 @@ final class OutputWindow: NSWindow {
 }
 
 final class OutputView: NSView {
+    private let standby = CALayer()
+    var standbyImage: CGImage? {
+        didSet {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            standby.contents = standbyImage
+            CATransaction.commit()
+        }
+    }
     private let phrase = CATextLayer()
     private var style = LineStyle()
     private var text = ""
     private let timecode = CATextLayer()
     var scale: CGFloat = 2 { didSet { phrase.contentsScale = scale; timecode.contentsScale = scale; needsLayout = true } }
-    var showTimecode = false { didSet { timecode.isHidden = !showTimecode || black } }
-    private var black = false
+    var showTimecode = false { didSet { timecode.isHidden = !showTimecode || !allowsTimecode } }
+    private var allowsTimecode = true
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
+        standby.contentsGravity = .resizeAspect
+        standby.isHidden = true
+        layer?.addSublayer(standby)
         for text in [phrase, timecode] {
             text.alignmentMode = .center
             text.isWrapped = true
@@ -117,6 +130,7 @@ final class OutputView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let size = bounds.size
+        standby.frame = bounds
         phrase.frame = StageText.box(in: size)
         updatePhrase()
         timecode.fontSize = size.height / 24
@@ -132,9 +146,10 @@ final class OutputView: NSView {
     func apply(_ state: RenderState) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        black = state.fullBlack
-        phrase.isHidden = black
-        timecode.isHidden = !showTimecode || black
+        allowsTimecode = state.allowsTimecode
+        standby.isHidden = !state.showsStandby
+        phrase.isHidden = !state.showsLyrics
+        timecode.isHidden = !showTimecode || !allowsTimecode
         if state.text != text || state.style != style {
             text = state.text
             style = state.style
