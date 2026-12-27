@@ -104,7 +104,10 @@ public struct Song: Equatable, Identifiable, Sendable {
         var phrases: [Phrase] = []
         for (index, line) in lines.enumerated() where !line.text.isEmpty {
             let end = index + 1 < lines.count ? offsets[index + 1] : Self.maximumLength
-            phrases.append(Phrase(id: phrases.count, start: offsets[index], end: end, text: line.text))
+            var phrase = Phrase(id: phrases.count, start: offsets[index], end: end,
+                                text: line.style.uppercase ? line.text.uppercased() : line.text)
+            phrase.style = line.style
+            phrases.append(phrase)
         }
         return PhraseTimeline(phrases: phrases)
     }

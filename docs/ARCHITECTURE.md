@@ -72,3 +72,10 @@ indicadas por el archivo. Las pruebas usan un proyecto sintético (`scripts/make
 LGPL-3.0-or-later, enlazada dinámicamente e incluida con sus textos en el bundle. Las muestras se
 normalizan antes de decodificar porque libltc trabaja internamente con 8 bits.
 El repositorio no declara todavía licencia para el código propio (decisión pendiente del propietario).
+
+## Edición local B05
+SongEditor trabaja con SongLine en el borrador de LibraryModel. El historial guarda estados del
+borrador y el reloj usa systemUptime. El desplazamiento respecto al inicio se calcula en frames
+módulo un día y se valida dentro de medio día. El archivo conserva el TC absoluto. Al activar,
+Song.timeline aplica las mayúsculas y propaga LineStyle por Phrase y RenderState. OutputView aplica
+fuente, escala y color en el hilo principal. No cambia el reloj de presentación ni la captura.

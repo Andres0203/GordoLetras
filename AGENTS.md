@@ -53,5 +53,5 @@ Mientras se trabaja, mantener al día los `.md`: `STATUS.md` (situación y bitá
 - El repositorio es **público**. Las bases `.hwp`, los `.gordoletras`, los registros CSV y las grabaciones
   WAV del propietario contienen letras o datos de sus equipos: analizar fuera del repositorio. Para
   pruebas, datos sintéticos (`scripts/make-hiwire-fixture.py`, sin extensión `.hwp`).
-- `Song`/`SongArchive` guardan texto plano; el formato de texto pedido (B05) exige versionar el formato.
+- SongArchive v2 lee v1. Conservar TC y estilos de SongLine al editar.
 

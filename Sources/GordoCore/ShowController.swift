@@ -41,6 +41,7 @@ public struct SimulationClock: Equatable, Sendable {
 public struct RenderState: Equatable, Sendable {
     public var phraseIndex: Int?
     public var text: String
+    public var style = LineStyle()
     public var fullBlack: Bool
     public var timecode: String
     public var mode: FollowMode
@@ -426,6 +427,7 @@ public final class ShowController: @unchecked Sendable {
         return RenderState(
             phraseIndex: index,
             text: index.map { timeline.phrases[$0].text } ?? "",
+            style: index.map { timeline.phrases[$0].style } ?? LineStyle(),
             fullBlack: fullBlack,
             timecode: absolutePosition(at: time)
                 .map { Timecode(seconds: $0, rate: engine.configuration.rate).description } ?? "--:--:--:--",

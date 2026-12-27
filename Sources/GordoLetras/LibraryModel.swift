@@ -7,7 +7,7 @@ struct SongDraft: Equatable {
     var title = ""
     var start = ""
     var rate = FrameRate.fps25
-    var body = ""
+    var lines: [SongLine] = []
 
     init() {}
 
@@ -15,7 +15,7 @@ struct SongDraft: Equatable {
         title = song.title
         start = song.start.description
         rate = song.rate
-        body = SongText.format(song.lines)
+        lines = song.lines
     }
 }
 
@@ -27,7 +27,31 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var warnings: [String] = []
     @Published private(set) var active: Song?
     @Published private(set) var selection: UUID?
-    @Published var draft = SongDraft()
+    @Published var live = false
+    @Published var revision = UUID()
+    @Published var previous: [SongDraft] = []
+    @Published var next: [SongDraft] = []
+    private var restoring = false
+    @Published var draft = SongDraft() {
+        didSet {
+            guard !restoring, oldValue != draft else { return }
+            previous.append(oldValue)
+            if previous.count > 100 { previous.removeFirst() }
+            next.removeAll()
+            errors = []
+            message = ""
+        }
+    }
+
+    func restore(redo: Bool) {
+        guard !live, let value = redo ? next.popLast() : previous.popLast() else { return }
+        if redo { previous.append(draft) } else { next.append(draft) }
+        restoring = true
+        draft = value
+        restoring = false
+        errors = []
+        message = ""
+    }
     @Published private(set) var savedDraft = SongDraft()
     @Published var errors: [String] = []
     @Published var message = ""
@@ -78,11 +102,15 @@ final class LibraryModel: ObservableObject {
         selection = id
         savedDraft = id.flatMap { library.song($0) }.map(SongDraft.init) ?? SongDraft()
         draft = savedDraft
+        previous = []
+        next = []
+        revision = UUID()
         errors = []
         message = ""
     }
 
     func create(_ song: Song) {
+        guard !live else { return }
         do {
             try library.save(song)
             songs = library.songs
@@ -93,19 +121,25 @@ final class LibraryModel: ObservableObject {
     }
 
     func save() {
+        guard !live else { return }
         guard let id = selection, library.song(id) != nil else { return }
         guard let start = SongText.timecode(draft.start.trimmingCharacters(in: .whitespaces), rate: draft.rate)
         else {
             errors = ["TC de inicio no válido: se espera HH:MM:SS:FF."]
             return
         }
-        let header = Song(id: id, title: draft.title.trimmingCharacters(in: .whitespacesAndNewlines),
+        var header = Song(id: id, title: draft.title.trimmingCharacters(in: .whitespacesAndNewlines),
                           rate: draft.rate, start: start)
         do {
-            let song = try SongText.parse(draft.body, into: header)
+            header.lines = draft.lines
+            errors = header.problems().map { problem in
+                (problem.line.map { "Frase \($0 + 1) · " } ?? "") + problem.reason
+            }
+            guard errors.isEmpty else { return }
+            let song = header
             try library.save(song)
             songs = library.songs
-            select(id)
+            savedDraft = draft
             message = activeIsStale && active?.id == id
                 ? "Guardada. La salida sigue con la versión anterior hasta que la vuelvas a activar."
                 : "Guardada."
@@ -134,6 +168,7 @@ final class LibraryModel: ObservableObject {
     }
 
     func deleteSelected() {
+        guard !live else { return }
         guard let id = selection, id != active?.id else { return }
         do {
             try library.delete(id)
@@ -180,6 +215,7 @@ final class LibraryModel: ObservableObject {
 
     /// Each file is imported whole or not at all; a bad one does not stop the rest.
     private func importFiles(_ urls: [URL]) {
+        guard !live else { return }
         var added = 0
         var failures: [String] = []
         for url in urls {
@@ -204,6 +240,7 @@ final class LibraryModel: ObservableObject {
 
     /// Saving keeps the previous version of each replaced song as its backup.
     func applyHiWire(updatingExisting: Bool) {
+        guard !live else { return }
         guard let pending = pendingHiWire else { return }
         pendingHiWire = nil
         var added = 0, updated = 0

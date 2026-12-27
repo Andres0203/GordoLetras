@@ -1,3 +1,4 @@
+import SwiftUI
 import AppKit
 import CoreVideo
 import GordoAudio
@@ -87,6 +88,7 @@ final class OutputWindow: NSWindow {
 
 final class OutputView: NSView {
     private let phrase = CATextLayer()
+    private var style = LineStyle()
     private let timecode = CATextLayer()
     var scale: CGFloat = 2 { didSet { phrase.contentsScale = scale; timecode.contentsScale = scale; needsLayout = true } }
     var showTimecode = false { didSet { timecode.isHidden = !showTimecode || black } }
@@ -115,7 +117,7 @@ final class OutputView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let size = bounds.size
-        phrase.fontSize = size.height / 12
+        phrase.fontSize = size.height / 12 * CGFloat(style.size) / 28
         phrase.frame = CGRect(x: size.width * 0.05, y: size.height * 0.3,
                               width: size.width * 0.9, height: size.height * 0.4)
         timecode.fontSize = size.height / 24
@@ -129,6 +131,13 @@ final class OutputView: NSView {
         black = state.fullBlack
         phrase.isHidden = black
         timecode.isHidden = !showTimecode || black
+        if style != state.style {
+            style = state.style
+            let font = NSFont.systemFont(ofSize: 10, weight: style.bold ? .bold : .regular)
+            phrase.font = style.italic ? NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) : font
+            phrase.foregroundColor = NSColor(style.color).cgColor
+            phrase.fontSize = bounds.height / 12 * CGFloat(style.size) / 28
+        }
         phrase.string = state.text
         timecode.string = state.timecode
         CATransaction.commit()

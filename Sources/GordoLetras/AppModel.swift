@@ -33,8 +33,13 @@ final class AppModel: ObservableObject {
     @Published var snapshot: ShowSnapshot
     /// Phrases of the active song, for the list.
     @Published var phrases: [Phrase] = []
-    @Published var capturing = false
-    @Published var outputStatus = OutputSupervisor.Status.closed
+    @Published var capturing = false { didSet { updateLock() } }
+    @Published var outputStatus = OutputSupervisor.Status.closed { didSet { updateLock() } }
+    var captureRequested: Bool { captureSupervisor.isWanted }
+    private func updateLock() {
+        let locked = capturing || (library.live && captureSupervisor.isWanted) || outputStatus != .closed
+        if library.live != locked { library.live = locked }
+    }
     @Published var overruns: UInt64 = 0
     @Published var overloads = 0
     @Published var message = ""

@@ -1,7 +1,7 @@
 import Foundation
 
 public struct LineStyle: Codable, Equatable, Sendable {
-    public var bold = false
+    public var bold = true
     public var italic = false
     public var uppercase = false
     public var size = 28
