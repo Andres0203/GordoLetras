@@ -45,11 +45,13 @@ enum SmokeTest {
         let updates = output.appliedUpdates
         let replacement = Song(title: "Prueba", lines: [
             SongLine(time: Timecode(), text: "UNO"), SongLine(time: Timecode(frames: 1), text: "DOS")])
-        show.activate(replacement, at: HostClock.now())
-        show.simulationSeek(to: 1, at: HostClock.now())
+        show.setRepertoire([replacement])
+        let selectedAt = HostClock.now()
+        show.selectSong(replacement.id, at: selectedAt)
+        show.selectPhrase(1, at: selectedAt)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
         let redrawn = output.appliedUpdates > updates && phrases.last == 1
-        // The display link may also catch the instant between activating and seeking.
+        // The display link may also catch the first manual phrase while switching.
         let opening = Array(phrases.prefix(4))
         print("output updates applied: \(output.appliedUpdates)")
         print("software onset p95 ms: \(show.snapshot(at: HostClock.now()).p95ErrorMilliseconds.map { "\($0)" } ?? "n/a")")

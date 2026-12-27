@@ -18,7 +18,7 @@ struct GordoLetrasApp: App {
 
     var body: some Scene {
         Window("GordoLetras — Diagnóstico técnico", id: "operator") {
-            OperatorView(model: delegate.model)
+            OperatorView(model: delegate.model, library: delegate.model.library)
         }
         // A separate window: typing here can never trigger the show shortcuts.
         Window("GordoLetras — Biblioteca", id: "library") {

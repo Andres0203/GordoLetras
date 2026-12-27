@@ -6,8 +6,10 @@ Compilación de prueba, firmada ad hoc y **sin notarizar**. No usar todavía en 
 2. Primer arranque: macOS lo bloqueará. En macOS 13–14, clic derecho › Abrir. En macOS 15 o posterior,
    intenta abrirlo y después pulsa «Abrir igualmente» en Ajustes del Sistema › Privacidad y seguridad.
 3. Acepta el permiso de micrófono (es la entrada de audio por la que llega el LTC).
-4. «Biblioteca…»: crea o importa una canción y actívala. Para pruebas, «Canción de prueba sintética».
+4. «Biblioteca…»: crea o importa canciones. Para probar Auto, usa «Canción de prueba sintética».
 5. Selecciona dispositivo, canal y frame rate; «Iniciar captura»; elige la pantalla y «Abrir salida».
-6. `Esc` con la ventana de salida enfocada, o «Cerrar salida», la cierran.
+6. Si quieres elegir a mano, usa «Seleccionar en Manual» y controla las frases con clic o ← →.
+   Pulsa ⌘R con LTC activo para volver a Auto.
+7. `Esc` con la ventana de salida enfocada, o «Cerrar salida», la cierran.
 
 La pantalla HDMI debe estar en modo extendido, no en espejo.

@@ -7,27 +7,32 @@ struct PhraseListView: View, Equatable {
     var phrases: [Phrase]
     var current: Int?
     var song: Song?
+    var revision: Int
     var select: (Int) -> Void
 
     static func == (a: PhraseListView, b: PhraseListView) -> Bool {
-        a.current == b.current && a.song == b.song && a.phrases == b.phrases
+        a.current == b.current && a.revision == b.revision
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Frases · clic, ← y →").font(.headline)
+            Text("Lyrics Control").font(.headline)
             ScrollViewReader { scroll in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(phrases) { phrase in row(phrase) }
                     }
                 }
+                .onAppear { scroll.scrollTo(current ?? phrases.first?.id ?? 0, anchor: .center) }
+                .onChange(of: revision) { _ in
+                    scroll.scrollTo(current ?? phrases.first?.id ?? 0, anchor: .center)
+                }
                 .onChange(of: current) { index in
                     if let index { scroll.scrollTo(index, anchor: .center) }
                 }
             }
             if phrases.isEmpty {
-                Text("Activa una canción.").foregroundColor(.secondary)
+                Text(song == nil ? "Sin canción activa." : "La canción no tiene frases.").foregroundColor(.secondary)
                 Spacer()
             }
         }
@@ -37,6 +42,10 @@ struct PhraseListView: View, Equatable {
         let selected = phrase.id == current
         return Button { select(phrase.id) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "chevron.right.circle.fill")
+                    .foregroundColor(.accentColor)
+                    .opacity(selected ? 1 : 0)
+                    .accessibilityHidden(true)
                 Text(timecode(phrase)).font(.caption.monospacedDigit()).foregroundColor(.secondary)
                 Text(phrase.text).fontWeight(selected ? .bold : .regular)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -47,6 +56,7 @@ struct PhraseListView: View, Equatable {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
         .id(phrase.id)
     }
 

@@ -87,7 +87,7 @@ struct LibraryView: View {
     }
 
     private func request(_ action: Pending) {
-        if case .select(let id) = action, id == model.selection { return }
+        if case .select(let id) = action, id == model.selection || (model.live && model.isDirty) { return }
         if model.isDirty { pending = action } else { apply(action) }
     }
 
@@ -126,17 +126,26 @@ struct LibraryView: View {
                         Button("Deshacer") { model.restore(redo: false) }
                     }
                 }.disabled(model.live)
+                if let song = model.songs.first(where: { $0.id == model.selection }) {
+                    if let range = SongRange(song) {
+                        Text("Rango automático guardado: \(range.start.description) a \(range.end.description) (fin excluido).")
+                            .font(.callout).foregroundColor(.secondary)
+                    } else {
+                        Text("Solo Manual. Para Auto, guarda un timeline con letras y un Blank final.")
+                            .font(.callout).foregroundColor(.secondary)
+                    }
+                }
                 notices
                 HStack {
                     Button("Guardar (⌘S)") { model.save() }
                         .keyboardShortcut("s", modifiers: .command)
                         .disabled(model.live || !model.isDirty)
                     Button("Descartar") { model.select(model.selection) }.disabled(model.live || !model.isDirty)
-                    Button(model.selection == model.active?.id ? "Volver a activar" : "Activar") {
+                    Button("Seleccionar en Manual") {
                         model.activate()
                     }
-                    .disabled(model.isDirty || (model.selection == model.active?.id && !model.activeIsStale))
-                    Button("Desactivar") { model.deactivate() }.disabled(model.active == nil)
+                    .disabled(model.isDirty)
+                    Button("Quitar de escena") { model.deactivate() }.disabled(model.active == nil)
                     Spacer()
                     Button("Exportar…") { model.export(all: false) }.disabled(model.isDirty)
                     Button("Borrar…", role: .destructive) { confirmingDelete = true }

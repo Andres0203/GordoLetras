@@ -34,7 +34,9 @@ extension SongDraft {
 /// saving never changes what is on stage until the operator activates again.
 @MainActor
 final class LibraryModel: ObservableObject {
-    @Published private(set) var songs: [Song] = []
+    @Published private(set) var songs: [Song] = [] {
+        didSet { onSongsChanged(songs) }
+    }
     @Published private(set) var warnings: [String] = []
     @Published private(set) var active: Song?
     @Published private(set) var selection: UUID?
@@ -80,7 +82,8 @@ final class LibraryModel: ObservableObject {
     }
     @Published var pendingHiWire: HiWireImport?
 
-    var onActivate: (Song?) -> Void = { _ in }
+    var onSongsChanged: ([Song]) -> Void = { _ in }
+    var onSelectSong: (UUID?) -> Void = { _ in }
 
     private var library: SongLibrary
     private let defaults: UserDefaults
@@ -101,19 +104,19 @@ final class LibraryModel: ObservableObject {
         return stored != active
     }
 
-    /// The song activated in the previous session.
-    func restoreActive() {
+    /// Reopen the last manually selected song in the editor while the show starts in Auto.
+    func restoreSelection() {
         guard let text = defaults.string(forKey: Self.activeKey), let id = UUID(uuidString: text) else { return }
-        guard let song = library.song(id) else {
+        guard library.song(id) != nil else {
             warnings.append("La canción que estaba activa no se ha podido cargar.")
             return
         }
-        setActive(song)
         select(id)
     }
 
     /// Discards the draft: the view asks first when it is dirty.
     func select(_ id: UUID?) {
+        guard !live || !isDirty else { return }
         selection = id
         savedDraft = id.flatMap { library.song($0) }.map(SongDraft.init) ?? SongDraft()
         draft = savedDraft
@@ -164,20 +167,20 @@ final class LibraryModel: ObservableObject {
     }
 
     func activate() {
-        guard !isDirty, let id = selection, let song = library.song(id) else { return }
-        setActive(song)
-        message = "Activada."
+        guard !isDirty, let id = selection, library.song(id) != nil else { return }
+        onSelectSong(id)
+        message = "Seleccionada en Manual."
     }
 
     func deactivate() {
-        setActive(nil)
+        onSelectSong(nil)
         message = ""
     }
 
-    private func setActive(_ song: Song?) {
-        active = song
-        defaults.set(song?.id.uuidString, forKey: Self.activeKey)
-        onActivate(song)
+    func setOnStage(_ song: Song?) { active = song }
+
+    func rememberSelection(_ id: UUID?) {
+        defaults.set(id?.uuidString, forKey: Self.activeKey)
     }
 
     func deleteSelected() {
@@ -215,6 +218,7 @@ final class LibraryModel: ObservableObject {
     }
 
     func importFile() {
+        guard !live else { return }
         let panel = NSOpenPanel()
         // No type filter: it greyed out valid files. The content is validated instead.
         panel.allowsMultipleSelection = true
@@ -248,7 +252,7 @@ final class LibraryModel: ObservableObject {
         }
         songs = library.songs
         errors = failures
-        message = "Importadas: \(added). La canción activa no cambia."
+        message = "Importadas: \(added). Las canciones guardadas están disponibles en el operador."
     }
 
     /// Saving keeps the previous version of each replaced song as its backup.
@@ -271,7 +275,7 @@ final class LibraryModel: ObservableObject {
         // Never under an unsaved draft.
         if !isDirty { select(selection) }
         errors = failures
-        message = "HiWire: \(added) nuevas, \(updated) actualizadas. La canción activa no cambia hasta que la vuelvas a activar."
+        message = "HiWire: \(added) nuevas, \(updated) actualizadas. Una selección Manual conserva su versión hasta volver a seleccionarla."
     }
 
     private static var contentTypes: [UTType] {

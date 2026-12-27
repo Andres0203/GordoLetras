@@ -1,4 +1,4 @@
-# Arquitectura (B01–B04)
+# Arquitectura (B01–B06)
 
 ```
 Core Audio HAL ── IOProc en C ──► ring SPSC ──► cola de decodificación ──► ShowController
@@ -47,16 +47,31 @@ runtime de Swift ni interfaz. Si el ring se llena, descarta el bloque y lo cuent
 - Con buffers grandes la ventana efectiva nunca es menor que el retardo normal de entrega.
 
 ## Manual, simulación y negro
-Anterior/siguiente y el clic en una frase pasan a Manual y tienen prioridad sobre el LTC. Solo «Resincronizar» vuelve a Auto,
-y se rechaza en Waiting u Hold. Full Black es independiente del modo. La simulación usa un reloj
-interno, sin audio.
+Elegir canción, usar las flechas o hacer clic en una frase pasa a Manual. El LTC se sigue decodificando y
+los cambios de posición o señal conservan la elección. Solo «Resincronizar» (⌘R) vuelve a Auto.
+Se rechaza en Waiting y Hold cuando la fuente es LTC. Con referencia válida, Auto evalúa el TC en ese
+instante y puede quedar sin canción si está fuera de rango o hay solapamiento. Full Black es
+independiente. La simulación usa el reloj interno y la canción elegida, cuya línea de tiempo puede
+recorrer tras ⌘R con la fuente Simulación.
 
-## Canciones
-`Song` (TC absolutos) se convierte al activarla en una `PhraseTimeline` relativa a su TC de inicio.
-`ShowController.activate` cambia canción, origen y frame rate en un solo paso y sube
-`contentRevision`, para que la salida se redibuje aunque el número de frase no cambie. El show guarda la
-versión activada; la biblioteca puede cambiar sin tocar la salida. La escritura en disco ocurre en el
-hilo principal, nunca en el de audio. Formato y archivos: [LIBRARY.md](LIBRARY.md).
+## Identificación y presentación (B06)
+- El repertorio de canciones guardadas se prepara al cargar o modificar la biblioteca. Cada canción
+  utiliza la `PhraseTimeline` relativa al inicio. El rango absoluto de Auto comprende desde el inicio
+  inclusivo hasta el último Blank exclusivo. Los extremos se comparan como frames SMPTE a la tasa
+  de recepción configurada. Un rango puede cruzar medianoche. Con rangos incompletos solo se habilita Manual.
+- `ShowController` consulta ese repertorio con la posición de `SyncEngine` en el instante de render.
+  Una coincidencia carga su timeline, varias muestran los candidatos y cero dejan la salida en blanco.
+  La búsqueda usa el TC absoluto y no depende del orden de biblioteca. Una confirmación de salto de
+  SyncEngine entre dos canciones inequívocas incrementa el contador de saltos entre canciones.
+- El resultado de coincidencia es independiente de Waiting, Locked, Freewheel y Hold. Freewheel
+  consulta el TC previsto, Hold el TC congelado. Al recuperar la señal se usa el TC readquirido.
+  La selección manual conserva su versión, incluido el estilo de frase y el índice, hasta intervención del operador.
+- El snapshot del operador entrega canción, frases y render juntos. HDMI evalúa el mismo controlador en
+  su instante de presentación. La revisión de contenido redibuja el cambio entre canciones aunque
+  coincida el índice, y evita que un clic tardío afecte a la canción que acaba de entrar.
+- El fps de recepción gobierna el decodificador. Una elección manual incluso de otra tasa no reinicia
+  la captura. La edición y la escritura en disco se gestionan en el hilo principal. Durante captura
+  solicitada o salida abierta (incluida reconexión), Live bloquea las mutaciones de la biblioteca.
 
 ## Importador HiWire
 `HiWireProject` copia el `.hwp` a una carpeta temporal y lo lee con el SQLite del sistema. Los textos son
