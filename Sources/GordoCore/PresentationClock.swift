@@ -4,7 +4,9 @@ import Foundation
 /// reporting instants minutes away from now, which would put the wrong phrase on
 /// stage, so implausible values are replaced by "now plus the last good lead".
 public struct PresentationClock: Sendable {
-    public static let plausibleLead = -0.05...0.25
+    /// A display presents within a few refreshes. A wider window let an early
+    /// outlier show the next phrase and then take it back.
+    public static let plausibleLead = -0.05...0.1
 
     private var lastGoodLead = 1.0 / 60
     public private(set) var rejected = 0

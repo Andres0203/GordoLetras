@@ -113,3 +113,5 @@ Quedan aparcados:
 - El propietario: Ableton corre en otro Mac; los dos errores de SoundGrid salen al iniciar la captura.
   Se añade grabación del canal LTC en cada fallo (`docs/LOG.md`) para reproducirlo. Prioridad: resolver esto
   antes de seguir con bloques nuevos.
+- La prueba de arranque falló en CI con una hora de presentación 218 ms adelantada, que provocó un retroceso
+  de frase. El margen aceptado pasa de +250 a +100 ms.
