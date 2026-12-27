@@ -1,6 +1,6 @@
 # Estado
 
-B05 en `feature/b05-song-timeline` local, desde `feature/b03-library` (PR #2). Sin merge ni release.
+B05 en `feature/b05-song-timeline` ([PR #3](https://github.com/Andres0203/GordoLetras/pull/3)), desde `feature/b03-library` (PR #2). Sin merge ni release.
 
 ## Qué hace la app hoy
 - Lee LTC (25/30 fps NDF) por Core Audio y muestra las letras en la pantalla elegida (B01–B02).
@@ -13,7 +13,7 @@ B05 en `feature/b05-song-timeline` local, desde `feature/b03-library` (PR #2). S
 | Nivel | Estado |
 |---|---|
 | Sintético | 74 pruebas en Linux (Swift 6.0.3) |
-| macOS | B05 pendiente de push y CI |
+| macOS | Ver comprobaciones de CI del PR #3 |
 | Físico, MacBook Air M3 (macOS 26.0.1, SoundGrid) | unos 16 min sin fallos, build `45e59ff`, sin pantalla externa |
 | Físico, MacBook Pro (macOS 27.3, SoundGrid) | episodios de audio dañado ligados a sobrecargas de Core Audio |
 | P1–P8 y L1–L6 (`docs/VALIDATION.md`) | **sin registrar como superadas** |
@@ -23,7 +23,7 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 ## Siguiente acción
 1. El propietario prueba en el Air el DMG vigente: importar `.hwp`, lista de frases y una prueba del largo
    de un concierto con la pantalla externa.
-2. Completar CI y validación de B05 antes de B06.
+2. Validar B05 en equipo real antes de B06.
 
 ## Pendiente de decisión
 - Merge de los PR.
@@ -132,7 +132,7 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 ### B05 — Song Timeline y Lyrics Editor
 - Edición local por frames, Blank, selección múltiple, formato por frase, historial y simulación.
   Guardado v2 con lectura v1. Limitaciones de HiWire y guía de uso en docs/LIBRARY.md.
-- Swift 6.0.3 Linux, 74 pruebas superadas. Análisis sintáctico de la app, sin compilar SwiftUI en Mac.
-- Push rechazado (403). Pendientes PR contra feature/b03-library, CI Intel y Apple Silicon, ZIP del
-  DMG y prueba en Mac de arrastre, selección, edición, guardado, reactivación y bloqueo Live.
+- Swift 6.0.3 Linux, 74 pruebas superadas. Compilación de SwiftUI y DMG universal en GitHub Actions.
+- Acceso restaurado tras el 403. PR #3 abierto. Pendiente validar físicamente el
+  DMG en Mac con arrastre, selección, edición, guardado, reactivación y bloqueo Live.
   Siguen pendientes todas las validaciones físicas previas, incluidos P1–P8 y L1–L6.
