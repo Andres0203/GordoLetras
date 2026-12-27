@@ -32,6 +32,15 @@ final class LibraryModel: ObservableObject {
     @Published var errors: [String] = []
     @Published var message = ""
 
+    /// A HiWire project that has been read and awaits the operator's decision.
+    struct HiWireImport {
+        var plan: SongLibrary.Plan
+        var synced: Int
+        var untimed: Int
+        var notes: [String]
+    }
+    @Published var pendingHiWire: HiWireImport?
+
     var onActivate: (Song?) -> Void = { _ in }
 
     private var library: SongLibrary
@@ -175,6 +184,12 @@ final class LibraryModel: ObservableObject {
         var failures: [String] = []
         for url in urls {
             do {
+                if HiWireProject.isProject(url) {
+                    let project = try HiWireProject(contentsOf: url)
+                    pendingHiWire = HiWireImport(plan: library.plan(for: project.songs), synced: project.synced,
+                                                 untimed: project.untimed, notes: project.notes)
+                    continue
+                }
                 let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                 guard size <= SongLibrary.maximumImportBytes else { throw SongLibrary.Failure.tooLarge }
                 added += try library.importSongs(from: Data(contentsOf: url)).count
@@ -185,6 +200,28 @@ final class LibraryModel: ObservableObject {
         songs = library.songs
         errors = failures
         message = "Importadas: \(added). La canción activa no cambia."
+    }
+
+    /// Saving keeps the previous version of each replaced song as its backup.
+    func applyHiWire(updatingExisting: Bool) {
+        guard let pending = pendingHiWire else { return }
+        pendingHiWire = nil
+        var added = 0, updated = 0
+        var failures = pending.notes
+        for (song, isNew) in pending.plan.new.map({ ($0, true) })
+            + (updatingExisting ? pending.plan.changed.map { ($0, false) } : []) {
+            do {
+                try library.save(song)
+                if isNew { added += 1 } else { updated += 1 }
+            } catch {
+                failures.append("«\(song.title)»: \(error.localizedDescription)")
+            }
+        }
+        songs = library.songs
+        // Never under an unsaved draft.
+        if !isDirty { select(selection) }
+        errors = failures
+        message = "HiWire: \(added) nuevas, \(updated) actualizadas. La canción activa no cambia hasta que la vuelvas a activar."
     }
 
     private static var contentTypes: [UTType] {

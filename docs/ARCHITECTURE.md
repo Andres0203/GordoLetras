@@ -58,6 +58,11 @@ interno, sin audio.
 versión activada; la biblioteca puede cambiar sin tocar la salida. La escritura en disco ocurre en el
 hilo principal, nunca en el de audio. Formato y archivos: [LIBRARY.md](LIBRARY.md).
 
+## Importador HiWire
+`HiWireProject` copia el `.hwp` a una carpeta temporal y lo lee con el SQLite del sistema. Los textos son
+`NSKeyedArchiver`; se leen con un lector propio de `bplist00` (`BinaryPlist`), que no instancia clases
+indicadas por el archivo. Las pruebas usan un proyecto sintético (`scripts/make-hiwire-fixture.py`).
+
 ## Desconexiones
 - Audio: se detiene la captura, el estado pasa a Hold y se conserva la selección; nunca se sustituye
   por otro dispositivo. Al volver, se reinicia y readquiere. Cambios de frecuencia o buffer reinician.

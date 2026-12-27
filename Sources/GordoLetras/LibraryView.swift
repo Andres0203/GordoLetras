@@ -45,6 +45,23 @@ struct LibraryView: View {
         }
         .padding(12)
         .frame(minWidth: 840, minHeight: 520)
+        .confirmationDialog(hiWireTitle,
+                            isPresented: Binding(get: { model.pendingHiWire != nil },
+                                                 set: { if !$0 { model.pendingHiWire = nil } })) {
+            if let plan = model.pendingHiWire?.plan {
+                if !plan.changed.isEmpty {
+                    Button("Importar \(plan.new.count) nuevas y actualizar \(plan.changed.count)") {
+                        model.applyHiWire(updatingExisting: true)
+                    }
+                }
+                if !plan.new.isEmpty {
+                    Button("Importar solo las \(plan.new.count) nuevas") { model.applyHiWire(updatingExisting: false) }
+                }
+            }
+            Button("Cancelar", role: .cancel) { model.pendingHiWire = nil }
+        } message: {
+            Text(hiWireMessage)
+        }
         .confirmationDialog("Hay cambios sin guardar",
                             isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
             Button("Descartar cambios", role: .destructive) {
@@ -53,6 +70,17 @@ struct LibraryView: View {
             }
             Button("Seguir editando", role: .cancel) { pending = nil }
         }
+    }
+
+    private var hiWireTitle: String {
+        guard let pending = model.pendingHiWire else { return "" }
+        return "Proyecto HiWire: \(pending.synced) canciones con tiempos y \(pending.untimed) sin tiempos"
+    }
+
+    private var hiWireMessage: String {
+        guard let plan = model.pendingHiWire?.plan else { return "" }
+        return "Nuevas: \(plan.new.count). Distintas de las guardadas: \(plan.changed.count). "
+            + "Iguales: \(plan.unchanged). Actualizar sustituye lo que hayas editado aquí en esas canciones."
     }
 
     private func request(_ action: Pending) {

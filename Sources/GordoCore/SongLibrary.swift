@@ -114,6 +114,43 @@ public struct SongLibrary {
         return added
     }
 
+    /// What an update from another program would do. Songs are matched by
+    /// identifier or, failing that, by a title that only one saved song has.
+    public struct Plan {
+        public var new: [Song] = []
+        /// Carry the identifier of the saved song they replace.
+        public var changed: [Song] = []
+        public var unchanged = 0
+    }
+
+    public func plan(for incoming: [Song]) -> Plan {
+        func key(_ title: String) -> String {
+            title.replacingOccurrences(of: HiWireProject.untimedSuffix, with: "")
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+        }
+        let byTitle = Dictionary(grouping: songs) { key($0.title) }
+        let ids = Set(incoming.map(\.id))
+        var taken: Set<UUID> = []
+        var plan = Plan()
+        for var song in incoming {
+            let titled = byTitle[key(song.title)] ?? []
+            let match = self.song(song.id)
+                ?? (titled.count == 1 && !ids.contains(titled[0].id) ? titled[0] : nil)
+            if let match, !taken.contains(match.id) {
+                taken.insert(match.id)
+                song.id = match.id
+                if song == match { plan.unchanged += 1 } else { plan.changed.append(song) }
+            } else if self.song(song.id) == nil, !taken.contains(song.id) {
+                taken.insert(song.id)
+                plan.new.append(song)
+            } else {
+                song.id = UUID()
+                plan.new.append(song)
+            }
+        }
+        return plan
+    }
+
     // MARK: Files
 
     private func url(_ id: UUID) -> URL { directory.appendingPathComponent("\(id.uuidString).json") }

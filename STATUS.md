@@ -135,3 +135,6 @@ Quedan aparcados:
   del Pro. Candidatos sin aislar: ajustes del driver, versión de macOS, adaptador de red.
 - El propietario confirma que el MacBook Air M3 es el equipo de show; el MacBook Pro es de pruebas y uso
   personal. Los fallos del Pro dejan de bloquear. Pendiente en el Air: prueba larga con pantalla externa.
+- B04 implementado (importador `.hwp`). Contra las dos bases del propietario, fuera del repositorio: 75 y 66
+  canciones sin avisos; la actual coincide canción por canción con la conversión previa. Sin probar en Mac.
+- El propietario indica que las sobrecargas del Pro coincidieron con estar usándolo para conversar.

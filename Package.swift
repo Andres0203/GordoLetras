@@ -5,10 +5,13 @@ var products: [Product] = []
 var targets: [Target] = [
     // Real-time safe C: lock-free ring buffer and Core Audio IOProc.
     .target(name: "CRTAudio"),
+    // System SQLite, to read HiWire projects.
+    .systemLibrary(name: "CSQLite"),
     // Portable core: no AppKit, SwiftUI or Core Audio.
-    .target(name: "GordoCore", dependencies: ["CRTAudio", .product(name: "CLibLTC", package: "libltc")]),
+    .target(name: "GordoCore", dependencies: ["CRTAudio", "CSQLite", .product(name: "CLibLTC", package: "libltc")]),
     .testTarget(name: "GordoCoreTests",
-                dependencies: ["GordoCore", "CRTAudio", .product(name: "CLibLTC", package: "libltc")])
+                dependencies: ["GordoCore", "CRTAudio", .product(name: "CLibLTC", package: "libltc")],
+                resources: [.copy("Fixtures")])
 ]
 
 #if os(macOS)

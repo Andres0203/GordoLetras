@@ -30,6 +30,21 @@ segunda línea de la misma frase
 - La canción activa se recupera al reiniciar la app. No se puede borrar mientras está activa.
 - Con la ventana de biblioteca enfocada, los atajos de operación (⌘←, ⌘→, ⌘R, ⌘B) no actúan.
 
+## Importar de HiWire (B04)
+«Importar…» reconoce también un proyecto `.hwp` de HiWire. Antes de guardar muestra cuántas canciones son
+nuevas, distintas o iguales, y pregunta si actualizar las que ya existen. Se trabaja sobre una copia: el
+`.hwp` no se modifica. Cierra HiWire antes de importar para llevarte los últimos cambios.
+
+| Canción en HiWire | En GordoLetras |
+|---|---|
+| con un tiempo por línea | TC absolutos; las líneas sin tiempo van con la frase anterior |
+| con una sola marca o ninguna | «(sin tiempos)»: frases de hasta 2 líneas aparcadas desde `23:00:00`, para pasarlas a mano |
+
+- El frame rate se deduce de los tiempos (25 o 30).
+- Una canción se reconoce por su identificador de HiWire o, si no, por un título que solo tenga una guardada.
+- No se importan setlists, marcadores, fuentes ni colores.
+- El formato no está documentado por HiWire: se dedujo de dos archivos reales.
+
 ## Archivos
 En `~/Library/Application Support/GordoLetras/Songs/`, un archivo por canción:
 
