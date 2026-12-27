@@ -110,3 +110,6 @@ Quedan aparcados:
   Simulación sintética (no versionada): un corte de 121 ms o 120 ms de señal basura se recuperan en ~0,15 s,
   así que el corte solo no explica los 7 s. Hipótesis sin confirmar: el audio entregado tras la sobrecarga
   no es decodificable durante ese tiempo. Pendiente capturar la entrada en el momento del fallo.
+- El propietario: Ableton corre en otro Mac; los dos errores de SoundGrid salen al iniciar la captura.
+  Se añade grabación del canal LTC en cada fallo (`docs/LOG.md`) para reproducirlo. Prioridad: resolver esto
+  antes de seguir con bloques nuevos.

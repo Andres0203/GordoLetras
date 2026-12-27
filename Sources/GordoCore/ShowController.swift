@@ -98,6 +98,8 @@ public final class ShowController: @unchecked Sendable {
     private var lastGapNoteAt = -Double.infinity
     private var gaps = 0
     private var worstGap = 0.0
+    private var recorder = InputRecorder()
+    private var captures: [InputCapture] = []
 
     /// Manual latency trims, in seconds. Positive input trim means the signal
     /// arrives later than the driver reports.
@@ -176,6 +178,7 @@ public final class ShowController: @unchecked Sendable {
         locked {
             engine.signalLost(at: time)
             resetInputLocked()
+            recorder.restart()
             decoder = LTCAudioDecoder(sampleRate: sampleRate, rate: engine.configuration.rate)
             engine.setDeliveryAllowance(Double(bufferFrames) / sampleRate + 0.008)
             note(time, "input", "started \(Int(sampleRate)) Hz, buffer \(bufferFrames)")
@@ -186,6 +189,7 @@ public final class ShowController: @unchecked Sendable {
         locked {
             engine.signalLost(at: time)
             resetInputLocked()
+            if let capture = recorder.finish() { captures.append(capture) }
             note(time, "input", "stopped: \(reason)")
         }
     }
@@ -243,6 +247,11 @@ public final class ShowController: @unchecked Sendable {
             }
             level = decoder.level
             noteStatusLocked(at: time)
+            if let capture = recorder.add(samples, sampleIndex: sampleIndex, time: time,
+                                          sampleRate: decoder.sampleRate, state: engine.state,
+                                          hasSignal: hasSignal) {
+                captures.append(capture)
+            }
         }
     }
 
@@ -281,6 +290,14 @@ public final class ShowController: @unchecked Sendable {
         note(time, "status", String(format: "peak %.1f dBFS, rms %.1f, fps %.3f, accepted %d, rejected %d, "
             + "missed %d, jumps %d, dropouts %d, gaps %d", level.peakDBFS, level.rmsDBFS,
             frameInterval.map { 1 / $0 } ?? 0, c.accepted, c.rejected, c.missed, c.jumps, c.dropouts, gaps))
+    }
+
+    /// Audio recorded around failures, for the caller to write to disk.
+    public func takeCaptures() -> [InputCapture] {
+        locked {
+            defer { captures = [] }
+            return captures
+        }
     }
 
     public func tick(at time: Double) {

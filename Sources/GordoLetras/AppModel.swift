@@ -102,6 +102,7 @@ final class AppModel: ObservableObject {
         show.tick(at: now)
         snapshot = show.snapshot(at: now)
         overruns = capture?.overruns ?? 0
+        for failure in show.takeCaptures() { save(failure) }
         if now - lastNetworkCheck >= 2 { checkNetwork(at: now) }
     }
 
@@ -305,6 +306,34 @@ final class AppModel: ObservableObject {
                 }
             }
         }
+    }
+
+    static var capturesFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("GordoLetras/Captures", isDirectory: true)
+    }
+
+    /// Writes the audio around a failure without holding up the interface.
+    private func save(_ failure: InputCapture) {
+        let name = "fallo-\(Self.stamp("yyyyMMdd-HHmmss", Date()))"
+        let folder = Self.capturesFolder
+        show.note("capture", "saving \(name)", at: HostClock.now())
+        message = "Fallo de sincronización grabado: \(name)"
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try failure.wav().write(to: folder.appendingPathComponent("\(name).wav"), options: .atomic)
+                try failure.blockList().write(to: folder.appendingPathComponent("\(name)-bloques.csv"),
+                                              atomically: true, encoding: .utf8)
+            } catch {
+                Task { @MainActor in self?.message = "No se pudo grabar el fallo: \(error.localizedDescription)" }
+            }
+        }
+    }
+
+    func showCaptures() {
+        try? FileManager.default.createDirectory(at: Self.capturesFolder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(Self.capturesFolder)
     }
 
     /// The log lives in memory: keep a copy of the last session when quitting.

@@ -188,6 +188,7 @@ struct OperatorView: View {
                      + (s.p95ErrorMilliseconds.map { String(format: "%.1f ms", $0) } ?? "—"))
                 Button("Exportar log… (⌘E)") { model.exportDiagnostics() }
                     .keyboardShortcut("e", modifiers: .command)
+                Button("Mostrar audio de fallos…") { model.showCaptures() }
             }
             .monospacedDigit()
             .frame(maxWidth: .infinity, alignment: .leading)
