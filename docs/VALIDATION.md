@@ -25,6 +25,12 @@ Mac:
 | L5 | Exportar e importar en otro Mac | mismo contenido |
 | L6 | Activar una canción de otro frame rate capturando | readquiere sin reiniciar la app |
 
+## Observaciones de campo (no sustituyen al protocolo)
+| Equipo | Resultado |
+|---|---|
+| MacBook Air M3, macOS 26.0.1, SoundGrid 64 canales | unos 16 min, LTC de Ableton, sin sobrecargas ni frames perdidos |
+| MacBook Pro, macOS 27.3, SoundGrid 48 canales | sobrecargas de Core Audio con audio empalmado unos 10 s; con `45e59ff` sin Hold |
+
 ## Protocolo físico pendiente
 
 | # | Prueba | Criterio |

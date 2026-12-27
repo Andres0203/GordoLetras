@@ -29,9 +29,14 @@ struct OperatorView: View {
                 Spacer()
             }
             .frame(minWidth: 460)
+
+            PhraseListView(phrases: model.phrases, current: model.snapshot.render.phraseIndex,
+                           song: model.library.active, select: { model.select(phrase: $0) })
+                .equatable()
+                .frame(minWidth: 280)
         }
         .padding(12)
-        .frame(minWidth: 920, minHeight: 640)
+        .frame(minWidth: 1220, minHeight: 640)
     }
 
     private var songSection: some View {
@@ -161,16 +166,22 @@ struct OperatorView: View {
 
     private var controls: some View {
         HStack {
-            Button("◀ Frase anterior (⌘←)") { model.previous() }
-                .keyboardShortcut(.leftArrow, modifiers: .command)
-            Button("Frase siguiente (⌘→) ▶") { model.next() }
-                .keyboardShortcut(.rightArrow, modifiers: .command)
             Button("Resincronizar (⌘R)") { model.resync() }
                 .keyboardShortcut("r", modifiers: .command)
             Button(model.snapshot.render.fullBlack ? "Quitar Full Black (⌘B)" : "Full Black (⌘B)") {
                 model.toggleBlack()
             }
             .keyboardShortcut("b", modifiers: .command)
+            Text("← → cambian de frase").font(.caption).foregroundColor(.secondary)
+        }
+        // Invisible: they only carry the arrow key shortcuts.
+        .background {
+            Group {
+                Button("") { model.previous() }.keyboardShortcut(.leftArrow, modifiers: [])
+                Button("") { model.next() }.keyboardShortcut(.rightArrow, modifiers: [])
+            }
+            .opacity(0)
+            .accessibilityHidden(true)
         }
     }
 

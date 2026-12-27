@@ -1,4 +1,4 @@
-# Arquitectura (B01–B03)
+# Arquitectura (B01–B04)
 
 ```
 Core Audio HAL ── IOProc en C ──► ring SPSC ──► cola de decodificación ──► ShowController
@@ -47,7 +47,7 @@ runtime de Swift ni interfaz. Si el ring se llena, descarta el bloque y lo cuent
 - Con buffers grandes la ventana efectiva nunca es menor que el retardo normal de entrega.
 
 ## Manual, simulación y negro
-Anterior/siguiente pasan a Manual y tienen prioridad sobre el LTC. Solo «Resincronizar» vuelve a Auto,
+Anterior/siguiente y el clic en una frase pasan a Manual y tienen prioridad sobre el LTC. Solo «Resincronizar» vuelve a Auto,
 y se rechaza en Waiting u Hold. Full Black es independiente del modo. La simulación usa un reloj
 interno, sin audio.
 

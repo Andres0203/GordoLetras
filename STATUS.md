@@ -1,62 +1,51 @@
 # Estado
 
-- Entrega: B01–B02, rama `feature/b01-b02-ltc-hdmi`, [PR #1](https://github.com/Andres0203/GordoLetras/pull/1)
-  (sin merge ni release).
-- Sintético: pruebas de `GordoCore` en `Tests/`; resultado vigente en el CI del PR.
-- macOS (`49000a3`): Intel compila y pasa 30 pruebas; DMG universal generado y arranque comprobado en
-  Intel con la secuencia de frases esperada. Pruebas en Apple Silicon **no ejecutadas** desde la corrección:
-  GitHub no asignó máquina arm64 (superadas en `d03a03c`). Vigente: checks del PR.
-- DMG a usar: artefacto `GordoLetras-diagnostic-dmg` de la
-  [ejecución 51247761943](https://github.com/Andres0203/GordoLetras/actions/runs/51247761943). No usar
-  el de `d03a03c`.
-- Físico: el propietario informa que el DMG «funciona»; sin detalle todavía, así que P1–P8
-  (`docs/VALIDATION.md`) siguen **sin registrarse como superadas**.
+Actualizado: 2026-12-27. Todo está en `feature/b03-library` ([PR #2](https://github.com/Andres0203/GordoLetras/pull/2),
+sobre el [PR #1](https://github.com/Andres0203/GordoLetras/pull/1)). Sin merge ni release.
 
-## Límites conocidos
-- Las horas erróneas de `CVDisplayLink` se han visto en la pantalla virtual del CI, al abrir la salida.
-  Falta saber si ocurre en hardware real: revisar entradas `display` en el diagnóstico exportado.
-- Sin probar con SoundGrid ni hardware de audio o HDMI real.
-- DMG firmado ad hoc, sin notarizar.
-- Frame rate seleccionado manualmente; 29,97 y drop-frame no soportados (29,97 NDF es casi
-  indistinguible de 30 en la adquisición: revisar «FPS medidos»).
-- La escritura de la biblioteca ocurre en el hilo principal; no medido su efecto con la salida activa.
+## Qué hace la app hoy
+- Lee LTC (25/30 fps NDF) por Core Audio y muestra las letras en la pantalla elegida (B01–B02).
+- Biblioteca en disco con respaldo, `.gordoletras` e importación de HiWire `.hwp` (B03–B04).
+- Lista de frases de la canción activa: un clic o ← → cambian de frase (modo Manual); ⌘R resincroniza.
+- Con señal que llega pero no se decodifica, sigue hasta 12 s; con silencio, Hold.
+- Log exportable (⌘E) y grabación del canal LTC alrededor de un fallo (`docs/LOG.md`).
 
-## B03 — biblioteca y persistencia
-Rama `feature/b03-library`, PR contra `feature/b01-b02-ltc-hdmi`. Alcance aprobado por el propietario.
-Uso, formato y archivos: `docs/LIBRARY.md`.
+## Validación
+| Nivel | Estado |
+|---|---|
+| Sintético | 71 pruebas en Linux (Swift 6.0.3) |
+| macOS | Ver checks del PR #2 |
+| Físico, MacBook Air M3 (macOS 26.0.1, SoundGrid) | unos 16 min sin fallos, build `45e59ff`, sin pantalla externa |
+| Físico, MacBook Pro (macOS 27.3, SoundGrid) | episodios de audio dañado ligados a sobrecargas de Core Audio |
+| P1–P8 y L1–L6 (`docs/VALIDATION.md`) | **sin registrar como superadas** |
 
-- Hecho: crear, renombrar, borrar y activar canciones; pegado `HH:MM:SS:FF texto`; guardado atómico con
-  respaldo y recuperación; exportar/importar; canción de prueba sintética (sustituye a las frases fijas).
-- Sintético: 50 pruebas en Linux (Swift 6.0.3).
-- macOS (`eff2662`): Intel compila y pasa las pruebas; DMG universal generado y arranque comprobado en
-  Intel. Apple Silicon en cola por falta de máquinas. Vigente: checks del PR #2.
-- Físico y manual de la interfaz (L1–L6): **no ejecutado**.
-
-### Decisiones tomadas al implementar (revisables)
-- Los TC de las frases son los del LTC (absolutos); el TC de inicio delimita la canción.
-- Guardar la canción activa no cambia la salida hasta volver a activarla.
-- No se puede borrar la canción activa.
-
-## Datos para B04 (HiWire)
-El propietario compartió una base de HiWire (no está en el repositorio). Observado en ese archivo:
-- `.hwp` es SQLite (Core Data): tablas `ZSONG`, `ZARTIST`, `ZSETLIST`, `ZSETLISTSONG`.
-- `ZTEXT` y `ZTIMELINE` son `bplist` de `NSKeyedArchiver`. La línea de tiempo es una cadena
-  `línea,tipo,segundos;…`; la línea cuenta desde 0 (incluidas las vacías) y los segundos son TC absoluto,
-  en ese archivo múltiplos de 1/30. El significado de `tipo` (0, 5, 9) está sin determinar.
-- La mayoría de canciones no tienen tiempos por línea, solo una entrada inicial o ninguna.
-- Segunda base (2026-12-26): 75 canciones, 44 con tiempos por línea, convertidas fuera del repositorio e
-  importadas sin avisos con `SongLibrary` en Linux. Vistos además `tipo` = 1, algún tiempo fuera de la
-  rejilla de 1/30 (redondeado) y `ZMARKERS` con índices de línea (sin usar). La biblioteca no tiene setlists.
-- Se convirtió una canción a `.gordoletras` fuera del repositorio; validada con `SongArchive` y LTC
-  sintético. Sin probar en Mac ni con Ableton.
+Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla externa y reconexiones.
 
 ## Siguiente acción
-Revisión del PR de B03 por el propietario y prueba L1–L6 en un Mac.
+1. El propietario prueba en el Air el DMG vigente: importar `.hwp`, lista de frases y una prueba del largo
+   de un concierto con la pantalla externa.
+2. Después, B05 (Song Timeline y Lyrics Editor, con formato de texto).
 
-Quedan aparcados:
-- Resultado oficial de las pruebas físicas P1–P8.
-- Pruebas en Apple Silicon posteriores a la corrección, si el CI del PR #1 no las muestra en verde.
-- Decisión sobre el merge del PR #1 (no autorizado todavía).
+## Pendiente de decisión
+- Merge de los PR.
+- Reloj del show: si lo inicia y detiene el operador (propuesto) y dónde se configura (`ROADMAP.md` B08 §9).
+- Licencia del código propio.
+
+## Límites conocidos
+- La causa de las sobrecargas del MacBook Pro no está aislada (ajustes del driver, macOS, adaptador o el uso
+  del equipo). Waves advierte de cortes con su driver en Apple Silicon.
+- Durante el aguante con señal dañada, una fuente que falle emitiendo ruido fuerte avanzaría las letras.
+- Frame rate manual o el de la canción activa; 29,97 y drop-frame no soportados.
+- La biblioteca escribe en disco en el hilo principal; sin medir con la salida activa.
+- Sin setlists, imágenes, indicaciones ni formato de texto.
+- DMG firmado ad hoc, sin notarizar.
+
+## Datos de HiWire (formato deducido)
+- `.hwp` es SQLite (Core Data): `ZSONG`, `ZARTIST`, `ZSETLIST`, `ZSETLISTSONG`.
+- `ZTEXT` y `ZTIMELINE` son `bplist` de `NSKeyedArchiver`. La línea de tiempo es `línea,tipo,segundos;…`;
+  la línea cuenta desde 0 (incluidas las vacías) y los segundos son TC absoluto. `tipo` (0, 1, 5, 9) y
+  `ZMARKERS` sin determinar y sin usar.
+- Bases del propietario: 75 canciones (44 con tiempos) y 66 (1 con tiempos).
 
 ## Bitácora
 ### 2026-12-23
@@ -138,3 +127,5 @@ Quedan aparcados:
 - B04 implementado (importador `.hwp`). Contra las dos bases del propietario, fuera del repositorio: 75 y 66
   canciones sin avisos; la actual coincide canción por canción con la conversión previa. Sin probar en Mac.
 - El propietario indica que las sobrecargas del Pro coincidieron con estar usándolo para conversar.
+- El propietario pide lista de frases con un clic (sin botones de anterior y siguiente) y documentación para
+  que Codex pueda continuar. Hecho; la lista está sin probar en Mac.

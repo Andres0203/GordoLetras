@@ -31,6 +31,8 @@ final class AppModel: ObservableObject {
     @Published var devices: [InputDeviceInfo] = []
     @Published var screens: [ScreenInfo] = []
     @Published var snapshot: ShowSnapshot
+    /// Phrases of the active song, for the list.
+    @Published var phrases: [Phrase] = []
     @Published var capturing = false
     @Published var outputStatus = OutputSupervisor.Status.closed
     @Published var overruns: UInt64 = 0
@@ -233,6 +235,7 @@ final class AppModel: ObservableObject {
 
     private func activate(_ song: Song?) {
         show.activate(song, at: HostClock.now())
+        phrases = show.phrases
         // Changing the rate restarts the capture.
         if let song, song.rate != rate { rate = song.rate }
     }
@@ -285,6 +288,7 @@ final class AppModel: ObservableObject {
 
     func previous() { show.previousPhrase(at: HostClock.now()) }
     func next() { show.nextPhrase(at: HostClock.now()) }
+    func select(phrase index: Int) { show.selectPhrase(index, at: HostClock.now()) }
     func toggleBlack() { show.setFullBlack(!snapshot.render.fullBlack, at: HostClock.now()) }
     func resync() {
         message = show.resync(at: HostClock.now()) ? "" : "Resincronización rechazada: sin LTC activo."

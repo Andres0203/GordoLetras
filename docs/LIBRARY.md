@@ -28,7 +28,9 @@ segunda línea de la misma frase
 - Activar vuelve a modo Auto y conserva Full Black. Si cambia el frame rate, se reinicia la
   sincronización y la captura.
 - La canción activa se recupera al reiniciar la app. No se puede borrar mientras está activa.
-- Con la ventana de biblioteca enfocada, los atajos de operación (⌘←, ⌘→, ⌘R, ⌘B) no actúan.
+- En la ventana de operador, la lista muestra todas las frases: un clic o ← → cambian de frase y pasan a
+  Manual; «Resincronizar» (⌘R) vuelve a Auto.
+- Con la ventana de biblioteca enfocada, los atajos de operación (←, →, ⌘R, ⌘B) no actúan.
 
 ## Importar de HiWire (B04)
 «Importar…» reconoce también un proyecto `.hwp` de HiWire. Antes de guardar muestra cuántas canciones son

@@ -354,6 +354,16 @@ public final class ShowController: @unchecked Sendable {
         locked { clock.seek(to: origin + seconds, at: time) }
     }
 
+    /// The operator picked a phrase from the list: same priority as stepping.
+    public func selectPhrase(_ index: Int, at time: Double) {
+        locked {
+            guard timeline.phrases.indices.contains(index) else { return }
+            manualIndex = index
+            mode = .manual
+            note(time, "operator", "manual phrase \(index + 1)")
+        }
+    }
+
     /// Manual navigation always wins over the time source until resync.
     public func nextPhrase(at time: Double) { step(1, at: time) }
     public func previousPhrase(at time: Double) { step(-1, at: time) }

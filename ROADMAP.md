@@ -7,7 +7,7 @@
 | B03 | Biblioteca y persistencia | Implementado; prueba en Mac pendiente |
 | B04 | Importador HiWire | Implementado; prueba en Mac pendiente |
 | B05 | Song Timeline y Lyrics Editor | Pendiente. Incluye formato de texto (B08 §9) |
-| B06 | Identificación automática y Lyrics Control | Pendiente |
+| B06 | Identificación automática y Lyrics Control | Adelantada la lista de frases (clic y flechas); resto pendiente |
 | B07 | Cues, imágenes, Blank, Triggers y Standby | Pendiente |
 | B08 | Workspace y Display Editor | Pendiente. Identidad conceptual aprobada; [maquetas pendientes](#b08--identidad-gráfica-y-maquetas-de-diseño) |
 | B09 | Estabilidad y recuperación | Pendiente |
@@ -221,4 +221,4 @@ Prevalecen sobre los puntos anteriores.
    calcula a partir de las canciones cargadas. Propuesta por confirmar: el operador lo inicia y lo detiene.
    Sin definir: posición y tamaño.
 3. **Cambio de frase:** sin botones «Anterior» y «Siguiente». Se usan las teclas de flecha y el clic sobre
-   la frase. Hoy la app usa ⌘← y ⌘→ y tiene botones; se cambia al implementar la interfaz.
+   la frase. Hecho en la interfaz técnica: lista de frases, un clic o ← →.
