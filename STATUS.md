@@ -151,3 +151,7 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 - El operador confirma que los clics ya no bloquean la app y que la interfaz responde con fluidez.
   Queda pendiente medir el consumo de CPU tras la corrección y completar las validaciones físicas
   previstas para B05 y los bloques anteriores.
+- Una segunda muestra en el mismo macOS (build `07d4c42`) no registró reconstrucción de marcas
+  del deslizador en ninguna de las 1387 muestras del hilo principal. La huella máxima reportada
+  bajó de 317,9 MB a 101,3 MB entre las dos sesiones. La muestra no mide el consumo global de CPU
+  ni sustituye las validaciones de LTC y HDMI.
