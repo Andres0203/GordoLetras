@@ -51,6 +51,8 @@ public struct RenderState: Equatable, Sendable {
     public var fullBlack: Bool
     public var stageMode: StageMode = .lyrics
     public var cueText = ""
+    public var cueID: UUID?
+    public var cueImage: Data?
     public var showsCue: Bool { !fullBlack && stageMode != .standby }
     public var showsLyrics: Bool { !fullBlack && stageMode == .lyrics }
     public var showsStandby: Bool { !fullBlack && stageMode == .standby }
@@ -64,7 +66,7 @@ public struct RenderState: Equatable, Sendable {
 
     /// The output is redrawn only when this changes.
     public func outputKey(includingTimecode: Bool) -> String {
-        "\(contentRevision)|\(fullBlack)|\(stageMode.rawValue)|\(phraseIndex ?? -1)|\(includingTimecode ? timecode : "")|\(showsCue ? cueText : "")"
+        "\(contentRevision)|\(fullBlack)|\(stageMode.rawValue)|\(phraseIndex ?? -1)|\(includingTimecode ? timecode : "")|\(showsCue ? cueID?.uuidString ?? "" : "")"
     }
 }
 
@@ -568,6 +570,8 @@ public final class ShowController: @unchecked Sendable {
             fullBlack: fullBlack,
             stageMode: stageMode,
             cueText: cue?.text ?? "",
+            cueID: cue?.id,
+            cueImage: cue?.image,
             timecode: position.map {
                 let rate = source == .simulation ? playback.song?.rate ?? engine.configuration.rate : engine.configuration.rate
                 return Timecode(seconds: $0, rate: rate).description

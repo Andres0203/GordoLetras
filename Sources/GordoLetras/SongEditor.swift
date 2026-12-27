@@ -125,12 +125,13 @@ struct SongEditor: View {
     private var preview: some View {
         let line = active.map { song.lines[$0] }
         let style = line?.style ?? LineStyle()
+        let cue = song.cue(atFrame: cursor)
         return StagePreview(text: style.uppercase ? (line?.text ?? "").uppercased() : line?.text ?? "",
-                            style: style)
+                            style: style, cueImage: cue?.image, cueText: cue?.text ?? "")
             .equatable()
             .frame(height: 160).frame(maxWidth: .infinity)
             .overlay(alignment: .bottom) {
-                if let cue = song.cue(atFrame: cursor) {
+                if let cue, !cue.text.isEmpty {
                     Text(cue.text).foregroundColor(.yellow).lineLimit(1).padding(.bottom, 8)
                 }
             }

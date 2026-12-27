@@ -51,6 +51,8 @@ enum StageText {
 struct StagePreview: View, Equatable {
     var text: String
     var style: LineStyle
+    var cueImage: Data? = nil
+    var cueText = ""
 
     var body: some View {
         GeometryReader { geometry in
@@ -62,6 +64,11 @@ struct StagePreview: View, Equatable {
                 .foregroundColor(style.color)
                 .frame(width: box.width, height: box.height, alignment: .top)
                 .offset(x: box.minX, y: stage.height - box.maxY)
+        }
+        .background {
+            if let cueImage {
+                CueImagePreview(data: cueImage, dimmed: !text.isEmpty || !cueText.isEmpty).equatable()
+            }
         }
         .background(Color.black)
         .aspectRatio(16 / 9, contentMode: .fit)

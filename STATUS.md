@@ -1,6 +1,6 @@
 # Estado
 
-B07 en curso en `feature/b07-stage-controls`. La prueba física de B06 se aplaza por indicación del operador.
+B07 en curso en `feature/b07-stage-controls`. Por indicación del operador, las pruebas físicas de B06, B07 y B08 se harán juntas al terminar B08.
 
 B06 en `feature/b06-song-identification`, desde `feature/b05-song-timeline` ([PR #3](https://github.com/Andres0203/GordoLetras/pull/3)). En fase 03 de ADF-Standard.
 
@@ -28,7 +28,7 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 ## Siguiente acción
 1. El propietario prueba en el Air el DMG vigente: importar `.hwp`, lista de frases y una prueba del largo
    de un concierto con la pantalla externa.
-2. Las validaciones físicas de B05 y B06 siguen pendientes. Continúa B07.
+2. Continúa B07. Reservar la sesión de pruebas físicas de B06–B08 para el cierre de B08.
 
 ## Pendiente de decisión
 - Merge de los PR.
@@ -174,6 +174,8 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 ### B07 — Controles de salida
 - Standby con imagen local y Blank Lyrics Only. Full Black tiene prioridad y al quitarlo vuelve
   el modo anterior. Lyrics Control y LTC siguen avanzando durante ambos modos.
-- Pendientes cues temporizados, imágenes por canción, disparadores por setlist y validación física.
+- Pendientes disparadores por setlist y validación física.
 - B07 añade una pista de indicaciones de texto por canción, con edición por frames, simulación,
   salida y archivos v3 cuando hay indicaciones. Los v1 y v2 siguen siendo legibles.
+- Las indicaciones pueden incluir una imagen por intervalo. Se guardan dentro de la canción y se muestran
+  en simulación y HDMI. Con texto visible, la imagen baja de intensidad para facilitar la lectura.

@@ -89,6 +89,8 @@ final class OutputWindow: NSWindow {
 
 final class OutputView: NSView {
     private let standby = CALayer()
+    private let cueImage = CALayer()
+    private var imageData: Data?
     var standbyImage: CGImage? {
         didSet {
             CATransaction.begin()
@@ -113,6 +115,9 @@ final class OutputView: NSView {
         standby.contentsGravity = .resizeAspect
         standby.isHidden = true
         layer?.addSublayer(standby)
+        cueImage.contentsGravity = .resizeAspect
+        cueImage.isHidden = true
+        layer?.addSublayer(cueImage)
         for text in [phrase, timecode, cue] {
             text.alignmentMode = .center
             text.isWrapped = true
@@ -134,6 +139,7 @@ final class OutputView: NSView {
         CATransaction.setDisableActions(true)
         let size = bounds.size
         standby.frame = bounds
+        cueImage.frame = bounds
         phrase.frame = StageText.box(in: size)
         updatePhrase()
         cue.fontSize = size.height / 32
@@ -157,6 +163,13 @@ final class OutputView: NSView {
         allowsTimecode = state.allowsTimecode
         standby.isHidden = !state.showsStandby
         phrase.isHidden = !state.showsLyrics
+        if state.cueImage != imageData {
+            imageData = state.cueImage
+            cueImage.contents = CueImage.decode(imageData)
+        }
+        cueImage.isHidden = !state.showsCue || state.cueImage == nil
+        let hasText = (state.showsLyrics && !state.text.isEmpty) || !state.cueText.isEmpty
+        cueImage.opacity = hasText ? Float(CueImage.opacityBehindText) : 1
         cue.isHidden = !state.showsCue || state.cueText.isEmpty
         cue.string = state.cueText
         timecode.isHidden = !showTimecode || !allowsTimecode

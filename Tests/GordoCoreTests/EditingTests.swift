@@ -28,6 +28,28 @@ final class EditingTests: XCTestCase {
         }
     }
 
+    func testImageOnlyCueRoundTripsAndRedrawsOnTransition() throws {
+        let asset = Data([1, 2, 3])
+        var song = Song(title: "Sintética")
+        song.cues = [
+            SongCue(startFrame: 0, endFrame: 2, text: "", image: asset),
+            SongCue(startFrame: 2, endFrame: 4, text: "", image: asset)
+        ]
+        XCTAssertEqual(try SongArchive.decode(SongArchive.encode([song])), [song])
+        let show = ShowController()
+        show.activate(song, at: 0)
+        show.setSource(.simulation, at: 0)
+        show.simulationStart(at: 0)
+        let first = show.render(at: 0)
+        let second = show.render(at: 2 * song.rate.frameDuration)
+        XCTAssertEqual(first.cueImage, asset)
+        XCTAssertNotEqual(first.outputKey(includingTimecode: false), second.outputKey(includingTimecode: false))
+        XCTAssertNil(show.render(at: 4 * song.rate.frameDuration).cueImage)
+
+        song.cues[0].image = Data(count: SongCue.maximumImageBytes + 1)
+        XCTAssertEqual(song.cueProblems, [.invalidCue(0)])
+    }
+
     func testMidnightAndStyle() throws {
         for rate in FrameRate.allCases {
             var s = Song(title: "Test", rate: rate, start: Timecode(frameNumber: -2, rate: rate))

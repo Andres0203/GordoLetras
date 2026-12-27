@@ -188,7 +188,9 @@ struct OperatorView: View {
     private var preview: some View {
         let render = model.snapshot.render
         return ZStack {
-            StagePreview(text: render.showsLyrics ? render.text : "", style: render.style)
+            StagePreview(text: render.showsLyrics ? render.text : "", style: render.style,
+                         cueImage: render.showsCue ? render.cueImage : nil,
+                         cueText: render.showsCue ? render.cueText : "")
                 .equatable()
             if render.showsStandby {
                 if let image = model.standbyImage {

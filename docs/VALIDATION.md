@@ -65,3 +65,9 @@ Los CSV pueden contener nombres de equipos: no los subas al repositorio público
   la salida y el regreso a la frase actual.
 - Activar Full Black desde Standby y comprobar que desaparece la imagen. Al quitar Full Black, debe volver.
 - Durante Live, comprobar que se pueden accionar los controles y que el selector de imagen queda bloqueado.
+
+### Sesión física B06–B08
+
+Las comprobaciones físicas de B06, B07 y B08 se ejecutarán juntas al finalizar B08.
+Para B07, comprobar también una transición entre dos indicaciones con imágenes distintas,
+la persistencia al exportar e importar una canción y la prioridad de texto durante la salida.

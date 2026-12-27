@@ -108,7 +108,7 @@ Los archivos exportados contienen las letras: no los subas al repositorio.
 ## Indicaciones temporizadas (B07)
 
 En el Lyrics Editor, abre «Indicaciones…» y añade una indicación en el cabezal. Cada una tiene
-texto de una línea (hasta 120 caracteres) y un intervalo en frames relativos al inicio de la
+texto de una línea (hasta 120 caracteres), una imagen o ambos, y un intervalo en frames relativos al inicio de la
 canción, con fin exclusivo. Los intervalos de una canción no pueden solaparse. Aplica los cambios
 al borrador y guarda la canción. Cambiar el inicio o los fps mantiene los números de frame
 relativos, por lo que cambia la posición SMPTE de las indicaciones.
@@ -120,3 +120,8 @@ que siguen la referencia temporal de la canción seleccionada cuando está dispo
 Las canciones con indicaciones se exportan en formato v3. Los archivos sin indicaciones se siguen
 escribiendo en v2. Se pueden leer v1 y v2. Las versiones anteriores de GordoLetras necesitan una
 actualización para abrir archivos v3.
+
+Adjunta la imagen desde el menú de la fila. La app crea una copia JPEG de hasta 500 kB y
+1280 píxeles en su lado mayor. El límite por canción es 5 MB de imágenes. La imagen forma
+parte del archivo de canción y sigue disponible si se mueve el original. Blank Lyrics Only
+conserva la imagen, igual que la indicación. Standby y Full Black la ocultan.
