@@ -19,6 +19,17 @@ struct SongDraft: Equatable {
     }
 }
 
+extension SongDraft {
+    func editKey(from old: SongDraft) -> String? {
+        if rate != old.rate { return nil }
+        if lines == old.lines {
+            if start == old.start { return "title" }
+            return title == old.title ? "start" : nil
+        }
+        return title == old.title && start == old.start ? lines.editKey(from: old.lines) : nil
+    }
+}
+
 /// Library and active song. The show keeps the version that was activated:
 /// saving never changes what is on stage until the operator activates again.
 @MainActor
@@ -29,28 +40,32 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var selection: UUID?
     @Published var live = false
     @Published var revision = UUID()
-    @Published var previous: [SongDraft] = []
-    @Published var next: [SongDraft] = []
+    @Published private var history = EditHistory<SongDraft>()
+    var canUndo: Bool { !history.previous.isEmpty }
+    var canRedo: Bool { !history.next.isEmpty }
     private var restoring = false
     @Published var draft = SongDraft() {
         didSet {
             guard !restoring, oldValue != draft else { return }
-            previous.append(oldValue)
-            if previous.count > 100 { previous.removeFirst() }
-            next.removeAll()
+            history.record(oldValue, key: draft.editKey(from: oldValue),
+                           at: ProcessInfo.processInfo.systemUptime)
             errors = []
             message = ""
         }
     }
 
     func restore(redo: Bool) {
-        guard !live, let value = redo ? next.popLast() : previous.popLast() else { return }
-        if redo { previous.append(draft) } else { next.append(draft) }
+        guard !live, let value = redo ? history.redo(from: draft) : history.undo(from: draft) else { return }
+        replaceDraft(value)
+        errors = []
+        message = ""
+    }
+
+    /// Changes the draft without creating an undo step.
+    private func replaceDraft(_ value: SongDraft) {
         restoring = true
         draft = value
         restoring = false
-        errors = []
-        message = ""
     }
     @Published private(set) var savedDraft = SongDraft()
     @Published var errors: [String] = []
@@ -102,8 +117,7 @@ final class LibraryModel: ObservableObject {
         selection = id
         savedDraft = id.flatMap { library.song($0) }.map(SongDraft.init) ?? SongDraft()
         draft = savedDraft
-        previous = []
-        next = []
+        history = EditHistory()
         revision = UUID()
         errors = []
         message = ""
@@ -128,23 +142,22 @@ final class LibraryModel: ObservableObject {
             errors = ["TC de inicio no válido: se espera HH:MM:SS:FF."]
             return
         }
-        var header = Song(id: id, title: draft.title.trimmingCharacters(in: .whitespacesAndNewlines),
-                          rate: draft.rate, start: start)
+        let song = Song(id: id, title: draft.title, rate: draft.rate, start: start, lines: draft.lines).normalized()
         do {
-            header.lines = draft.lines
-            errors = header.problems().map { problem in
-                (problem.line.map { "Frase \($0 + 1) · " } ?? "") + problem.reason
-            }
+            errors = song.problemDescriptions()
             guard errors.isEmpty else { return }
-            let song = header
             try library.save(song)
             songs = library.songs
-            savedDraft = draft
+            // Show exactly what was stored.
+            var stored = draft
+            stored.title = song.title
+            stored.lines = song.lines
+            replaceDraft(stored)
+            savedDraft = stored
+            history.breakGroup()
             message = activeIsStale && active?.id == id
                 ? "Guardada. La salida sigue con la versión anterior hasta que la vuelvas a activar."
                 : "Guardada."
-        } catch let failure as SongText.Failure {
-            errors = failure.problems.map { "Línea \($0.line): \($0.reason)" }
         } catch {
             errors = [error.localizedDescription]
         }

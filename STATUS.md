@@ -12,7 +12,7 @@ B05 en `feature/b05-song-timeline` ([PR #3](https://github.com/Andres0203/GordoL
 ## Validación
 | Nivel | Estado |
 |---|---|
-| Sintético | 74 pruebas en Linux (Swift 6.0.3) |
+| Sintético | 79 pruebas en Linux (Swift 6.0.3) |
 | macOS | Ver comprobaciones de CI del PR #3 |
 | Físico, MacBook Air M3 (macOS 26.0.1, SoundGrid) | unos 16 min sin fallos, build `45e59ff`, sin pantalla externa |
 | Físico, MacBook Pro (macOS 27.3, SoundGrid) | episodios de audio dañado ligados a sobrecargas de Core Audio |
@@ -136,3 +136,7 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 - Acceso restaurado tras el 403. PR #3 abierto. Pendiente validar físicamente el
   DMG en Mac con arrastre, selección, edición, guardado, reactivación y bloqueo Live.
   Siguen pendientes todas las validaciones físicas previas, incluidos P1–P8 y L1–L6.
+- Revisión de B05 y correcciones autorizadas por el propietario: la frase grande se reduce en vez de
+  cortarse (área de texto ampliada hacia abajo), las vistas previas usan la misma composición, los
+  espacios sobrantes ya no bloquean guardar ni editar, deshacer agrupa la escritura continua y «Dividir»
+  muestra el corte. 79 pruebas en Linux. Sin probar en pantalla.

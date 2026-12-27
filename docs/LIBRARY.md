@@ -81,12 +81,14 @@ Los archivos exportados contienen las letras: no los subas al repositorio.
   (dos segundos después para el último). Vaciar una frase crea un Blank. Eliminar quita la marca.
   Dividir usa el número de caracteres indicado y la mitad del intervalo temporal. Unir conserva el
   primer TC y requiere dos frases consecutivas con igual estilo. Deshacer y Rehacer conservan hasta
-  100 cambios del borrador. Cambiar de canción o descartar reinicia el historial.
+  100 cambios del borrador; escribir seguido en una frase o arrastrar el color cuenta como un cambio.
+  Los espacios sobrantes y líneas vacías se recortan al guardar o editar. Cambiar de canción o descartar reinicia el historial.
 - La captura o una salida abierta bloquean la edición. La activación de canciones guardadas sigue
   disponible. La selección del borrador es independiente del control manual de la canción en escena.
 - v2 añade a cada línea un objeto `style` con `bold`, `italic`, `uppercase`, `size` (8–200) y `rgb`
   (entero sRGB de 24 bits). Se lee v1 con blanco, negrita y tamaño base 28. Las versiones anteriores
   de la app no leen v2. Las mayúsculas son visuales. El tamaño se escala con la altura de salida.
+  Una frase que no quepa al tamaño elegido se reduce hasta caber, en la salida y en las vistas previas.
   Una frase admite un solo estilo. El pegado masivo se desactiva con estilos personalizados.
 - HiWire conserva el tratamiento de tiempos de B04. El lector extrae texto, sin interpretar los
   atributos internos de NSKeyedArchiver. El aviso de actualización permite importar solo las nuevas

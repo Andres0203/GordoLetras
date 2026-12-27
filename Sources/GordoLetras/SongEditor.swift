@@ -96,11 +96,9 @@ struct SongEditor: View {
     private var preview: some View {
         let line = active.map { song.lines[$0] }
         let style = line?.style ?? LineStyle()
-        return Text(style.uppercase ? (line?.text ?? "").uppercased() : line?.text ?? "")
-            .font(.system(size: CGFloat(style.size), weight: style.bold ? .bold : .regular))
-            .italic(style.italic).foregroundColor(style.color)
-            .minimumScaleFactor(0.2).frame(maxWidth: .infinity).frame(height: 90)
-            .background(Color.black).clipped()
+        return StagePreview(text: style.uppercase ? (line?.text ?? "").uppercased() : line?.text ?? "",
+                            style: style)
+            .frame(height: 160).frame(maxWidth: .infinity)
     }
 
     private var timeline: some View {
@@ -160,8 +158,8 @@ struct SongEditor: View {
 
     private var actions: some View {
         HStack {
-            Button("Deshacer") { history(false) }.disabled(model.previous.isEmpty)
-            Button("Rehacer") { history(true) }.disabled(model.next.isEmpty)
+            Button("Deshacer") { history(false) }.disabled(!model.canUndo)
+            Button("Rehacer") { history(true) }.disabled(!model.canRedo)
             Button("+ Frase") { insert("Frase") }
             Button("+ Blank") { insert("") }
             Button("Eliminar") {
@@ -187,7 +185,7 @@ struct SongEditor: View {
                     guard let n = Int(target), (0..<fps * 43200).contains(n) else { fail(); return }
                     move(selected, n - song.frame(i))
                 }
-                Stepper("Carácter \(cut)", value: $cut, in: 1...max(1, song.lines[i].text.count - 1))
+                Stepper("Carácter \(cut)", value: $cut, in: 1...max(1, cutText(i).count - 1))
                 Button("Dividir") {
                     var value = song
                     let stop = i + 1 < value.lines.count ? value.frame(i + 1) : end
@@ -197,8 +195,14 @@ struct SongEditor: View {
                 Button("Unir siguiente") {
                     var value = song
                     if value.join(i) { commit(value, [i]) }
-                    else { model.errors = ["Se necesitan dos frases seguidas con el mismo estilo."] }
+                    else { fail("Se necesitan dos frases seguidas con el mismo estilo.") }
                 }
+            }
+            if cutText(i).count > 1 {
+                let text = cutText(i)
+                Text("Corte: " + (String(text.prefix(cut)) + "  ✂︎  " + String(text.dropFirst(cut)))
+                    .replacingOccurrences(of: "\n", with: " / "))
+                    .foregroundColor(.secondary).lineLimit(2)
             }
             HStack {
                 Toggle("Negrita", isOn: field(\.bold, style))
@@ -212,6 +216,12 @@ struct SongEditor: View {
                 }), supportsOpacity: false)
             }
         }
+    }
+
+    /// The text "Dividir" will cut, as it will be once trimmed.
+    private func cutText(_ i: Int) -> String {
+        let lines = song.normalized().lines
+        return lines.indices.contains(i) ? lines[i].text : ""
     }
 
     private func field<T>(_ key: WritableKeyPath<LineStyle, T>, _ style: LineStyle) -> Binding<T> {
@@ -276,13 +286,7 @@ struct SongEditor: View {
 
     private func insert(_ text: String) {
         var value = song
-        let position = value.lines.indices.first { value.frame($0) > cursor } ?? value.lines.count
-        var frame = cursor
-        if position > 0 && value.frame(position - 1) == cursor {
-            frame = position == value.lines.count ? cursor + fps * 2 : (cursor + value.frame(position)) / 2
-        }
-        value.lines.insert(SongLine(time: value.absolute(frame), text: text), at: position)
-        if frame < fps * 43200 && value.problems().isEmpty { commit(value, [position]) } else { fail() }
+        if let position = value.insert(text, atFrame: cursor) { commit(value, [position]) } else { fail() }
     }
 
     private func commit(_ value: Song, _ group: Set<Int>) {
@@ -294,7 +298,8 @@ struct SongEditor: View {
         else { seek(cursor) }
     }
 
-    private func fail() {
-        model.errors = ["Revisa el texto, el punto de corte y el espacio entre frases. Los TC deben ser crecientes."]
+    private func fail(_ reason: String = "No hay sitio o el punto de corte no es válido. Los TC deben ser crecientes.") {
+        let problems = song.normalized().problemDescriptions()
+        model.errors = problems.isEmpty ? [reason] : problems
     }
 }
