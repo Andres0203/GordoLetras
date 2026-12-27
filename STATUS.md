@@ -104,3 +104,9 @@ Quedan aparcados:
   interfaces según macOS. Las pérdidas posteriores corresponden a cambios de canción del propietario. SoundGrid
   marcó dos errores al principio (texto no registrado) sin efecto visible en el log. Salida HDMI sin abrir.
   No sustituye a P1–P8.
+- Tercer registro con SoundGrid (build `a1d1e90`, unos 20 min): cuatro episodios iguales. Ráfaga de
+  sobrecargas de Core Audio y salto de tiempo, unos 7 s en Hold con señal presente y frames rechazados, y
+  cerca de 1 s de Freewheel/Locked; unos 9,5 s de afectación cada vez. Fuera de ellos, estable.
+  Simulación sintética (no versionada): un corte de 121 ms o 120 ms de señal basura se recuperan en ~0,15 s,
+  así que el corte solo no explica los 7 s. Hipótesis sin confirmar: el audio entregado tras la sobrecarga
+  no es decodificable durante ese tiempo. Pendiente capturar la entrada en el momento del fallo.
