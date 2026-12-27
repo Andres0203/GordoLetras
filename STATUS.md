@@ -1,19 +1,22 @@
 # Estado
 
-B05 en `feature/b05-song-timeline` ([PR #3](https://github.com/Andres0203/GordoLetras/pull/3)), desde `feature/b03-library` (PR #2). Sin merge ni release.
+B06 en `feature/b06-song-identification`, desde `feature/b05-song-timeline` ([PR #3](https://github.com/Andres0203/GordoLetras/pull/3)). En fase 03 de ADF-Standard.
 
 ## Qué hace la app hoy
 - Lee LTC (25/30 fps NDF) por Core Audio y muestra las letras en la pantalla elegida (B01–B02).
 - Biblioteca en disco con respaldo, `.gordoletras` e importación de HiWire `.hwp` (B03–B04).
-- Lista de frases de la canción activa: un clic o ← → cambian de frase (modo Manual); ⌘R resincroniza.
+- Auto identifica la canción y la frase por LTC absoluto, incluidos saltos de canción. Un solapamiento
+  muestra los candidatos y requiere una elección manual.
+- Lyrics Control destaca y centra la frase activa. Elegir canción, hacer clic en una frase o usar ← →
+  deja el control en Manual hasta ⌘R. La biblioteca protege la edición durante Live.
 - Con señal que llega pero no se decodifica, sigue hasta 12 s; con silencio, Hold.
 - Log exportable (⌘E) y grabación del canal LTC alrededor de un fallo (`docs/LOG.md`).
 
 ## Validación
 | Nivel | Estado |
 |---|---|
-| Sintético | 79 pruebas en Linux (Swift 6.0.3) |
-| macOS | Ver comprobaciones de CI del PR #3 |
+| Sintético | 87 pruebas en Linux (Swift 6.0.3) |
+| macOS | CI de B06 en GitHub Actions, en Intel y Apple Silicon |
 | Físico, MacBook Air M3 (macOS 26.0.1, SoundGrid) | unos 16 min sin fallos, build `45e59ff`, sin pantalla externa |
 | Físico, MacBook Pro (macOS 27.3, SoundGrid) | episodios de audio dañado ligados a sobrecargas de Core Audio |
 | P1–P8 y L1–L6 (`docs/VALIDATION.md`) | **sin registrar como superadas** |
@@ -23,7 +26,7 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 ## Siguiente acción
 1. El propietario prueba en el Air el DMG vigente: importar `.hwp`, lista de frases y una prueba del largo
    de un concierto con la pantalla externa.
-2. Validar B05 en equipo real antes de B06.
+2. Validar B05 y B06 en equipo real. B07 queda pendiente.
 
 ## Pendiente de decisión
 - Merge de los PR.
@@ -34,7 +37,9 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 - La causa de las sobrecargas del MacBook Pro no está aislada (ajustes del driver, macOS, adaptador o el uso
   del equipo). Waves advierte de cortes con su driver en Apple Silicon.
 - Durante el aguante con señal dañada, una fuente que falle emitiendo ruido fuerte avanzaría las letras.
-- Frame rate manual o el de la canción activa; 29,97 y drop-frame no soportados.
+- El frame rate de recepción se elige en el operador. Auto consulta las canciones guardadas a esos fps.
+  29,97 y drop-frame siguen fuera de alcance.
+- Auto requiere un Blank final para delimitar el rango. Las canciones sin cierre se pueden operar en Manual.
 - La biblioteca escribe en disco en el hilo principal; sin medir con la salida activa.
 - Sin setlists, imágenes, indicaciones.
 - DMG firmado ad hoc, sin notarizar.
@@ -140,3 +145,10 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   cortarse (área de texto ampliada hacia abajo), las vistas previas usan la misma composición, los
   espacios sobrantes ya no bloquean guardar ni editar, deshacer agrupa la escritura continua y «Dividir»
   muestra el corte. 79 pruebas en Linux. Sin probar en pantalla.
+
+### B06 — Identificación automática y Lyrics Control
+- Rangos por TC de inicio y Blank final, con fin exclusivo y soporte de medianoche. Se usa la posición
+  de SyncEngine a tiempo de presentación para seleccionar canción y frase. La biblioteca conserva su orden.
+- La lista y el preview muestran la misma versión que la salida. Manual se conserva tras cambios de
+  LTC, solapamientos, pérdida y recuperación de señal. Las pruebas físicas de este bloque y de los
+  anteriores siguen pendientes.

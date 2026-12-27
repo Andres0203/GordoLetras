@@ -31,13 +31,11 @@ final class AppModel: ObservableObject {
     @Published var devices: [InputDeviceInfo] = []
     @Published var screens: [ScreenInfo] = []
     @Published var snapshot: ShowSnapshot
-    /// Phrases of the active song, for the list.
-    @Published var phrases: [Phrase] = []
     @Published var capturing = false { didSet { updateLock() } }
     @Published var outputStatus = OutputSupervisor.Status.closed { didSet { updateLock() } }
     var captureRequested: Bool { captureSupervisor.isWanted }
     private func updateLock() {
-        let locked = capturing || (library.live && captureSupervisor.isWanted) || outputStatus != .closed
+        let locked = captureSupervisor.isWanted || outputStatus != .closed
         if library.live != locked { library.live = locked }
     }
     @Published var overruns: UInt64 = 0
@@ -50,8 +48,8 @@ final class AppModel: ObservableObject {
     @Published var rate: FrameRate {
         didSet {
             defaults.set(rate.rawValue, forKey: "rate")
-            // Activating a song has already reconfigured the engine.
-            if library.active?.rate != rate { show.configure(rate: rate, at: HostClock.now()) }
+            guard oldValue != rate else { return }
+            show.configure(rate: rate, at: HostClock.now())
             // Restart so the decoder is rebuilt for the new rate.
             restartCapture()
         }
@@ -87,8 +85,10 @@ final class AppModel: ObservableObject {
         show.configure(rate: rate, at: HostClock.now())
         show.setFreewheel(seconds: freewheelMs / 1000, at: HostClock.now())
         show.setDamagedSignal(seconds: damagedSeconds, at: HostClock.now())
-        library.onActivate = { [weak self] song in self?.activate(song) }
-        library.restoreActive()
+        library.onSongsChanged = { [weak self] songs in self?.show.setRepertoire(songs) }
+        library.onSelectSong = { [weak self] id in self?.selectSong(id) }
+        show.setRepertoire(library.songs)
+        library.restoreSelection()
         applyLatency()
         output.offset = outputOffsetMs / 1000
         output.onEscape = { [weak self] in self?.closeOutput() }
@@ -112,7 +112,7 @@ final class AppModel: ObservableObject {
     private func refresh() {
         let now = HostClock.now()
         show.tick(at: now)
-        snapshot = show.snapshot(at: now)
+        updatePlayback(at: now)
         overruns = capture?.overruns ?? 0
         for failure in show.takeCaptures() { save(failure) }
         if now - lastNetworkCheck >= 2 { checkNetwork(at: now) }
@@ -238,11 +238,17 @@ final class AppModel: ObservableObject {
 
     // MARK: Song
 
-    private func activate(_ song: Song?) {
-        show.activate(song, at: HostClock.now())
-        phrases = show.phrases
-        // Changing the rate restarts the capture.
-        if let song, song.rate != rate { rate = song.rate }
+    func selectSong(_ id: UUID?) {
+        let now = HostClock.now()
+        show.selectSong(id, at: now)
+        library.rememberSelection(id)
+        updatePlayback(at: now)
+    }
+
+    private func updatePlayback(at now: Double) {
+        let next = show.snapshot(at: now)
+        if library.active != next.song { library.setOnStage(next.song) }
+        snapshot = next
     }
 
     // MARK: Output
@@ -293,7 +299,9 @@ final class AppModel: ObservableObject {
 
     func previous() { show.previousPhrase(at: HostClock.now()) }
     func next() { show.nextPhrase(at: HostClock.now()) }
-    func select(phrase index: Int) { show.selectPhrase(index, at: HostClock.now()) }
+    func select(phrase index: Int, revision: Int) {
+        show.selectPhrase(index, revision: revision, at: HostClock.now())
+    }
     func toggleBlack() { show.setFullBlack(!snapshot.render.fullBlack, at: HostClock.now()) }
     func resync() {
         message = show.resync(at: HostClock.now()) ? "" : "Resincronización rechazada: sin LTC activo."

@@ -58,6 +58,10 @@ public struct RenderState: Equatable, Sendable {
 
 public struct ShowSnapshot: Equatable, Sendable {
     public var render: RenderState
+    public var song: Song?
+    public var phrases: [Phrase]
+    public var songMatch: SongMatch
+    public var songJumps: Int
     public var level: SignalLevel
     public var counters: SyncCounters
     public var residualMilliseconds: Double
@@ -79,9 +83,20 @@ public final class ShowController: @unchecked Sendable {
     private var mode = FollowMode.automatic
     private var manualIndex: Int?
     private var fullBlack = false
-    private var origin = 0.0
-    private var timeline: PhraseTimeline
-    private var contentRevision = 0
+    private struct Playback {
+        var song: Song?
+        var origin: Double
+        var timeline: PhraseTimeline
+        var revision: Int
+    }
+    private var selected: Playback
+    private var repertoire: [UUID: Playback]?
+    private var ranges: [(id: UUID, range: SongRange)] = []
+    private var nextRevision = 0
+    private var lastAcceptedPosition: Double?
+    private var songJumps = 0
+
+    private static let empty = Playback(song: nil, origin: 0, timeline: PhraseTimeline(phrases: []), revision: -1)
 
     private var level = SignalLevel()
     private var expectedSampleIndex: Int64?
@@ -89,7 +104,7 @@ public final class ShowController: @unchecked Sendable {
     private var frameInterval: Double?
     private var signalStartedAt: Double?
     private var lastAcquisition: Double?
-    private var lastPresented: Int?
+    private var lastPresented: (revision: Int, index: Int)?
 
     // Audio health, for the exported log.
     private var nextBlockTime: Double?
@@ -110,11 +125,11 @@ public final class ShowController: @unchecked Sendable {
     private var deviceInputLatency = 0.0
 
     public init(timeline: PhraseTimeline = .synthetic(), logCapacity: Int = 50_000) {
-        self.timeline = timeline
+        self.selected = Playback(song: nil, origin: 0, timeline: timeline, revision: 0)
         self.log = DiagnosticsLog(capacity: logCapacity)
     }
 
-    public var phrases: [Phrase] { locked { timeline.phrases } }
+    public var phrases: [Phrase] { locked { selected.timeline.phrases } }
 
     private func locked<T>(_ body: () -> T) -> T {
         lock.lock()
@@ -133,6 +148,7 @@ public final class ShowController: @unchecked Sendable {
         configuration.rate = rate
         engine.reset(configuration: configuration, at: time)
         resetInputLocked()
+        lastAcceptedPosition = nil
         note(time, "config", "frame rate \(rate.rawValue) NDF")
     }
 
@@ -143,17 +159,70 @@ public final class ShowController: @unchecked Sendable {
     public func activate(_ song: Song?, at time: Double) {
         locked {
             if let song, song.rate != engine.configuration.rate { configureLocked(rate: song.rate, at: time) }
-            timeline = song?.timeline() ?? PhraseTimeline(phrases: [])
-            origin = song?.startSeconds ?? 0
-            clock.pause(at: time)
-            clock.seek(to: origin, at: time)
-            contentRevision += 1
+            selectLocked(makePlayback(song), at: time)
             mode = .automatic
-            manualIndex = nil
-            lastPresented = nil
-            note(time, "operator", song == nil ? "song deactivated"
-                 : "song activated, \(timeline.phrases.count) phrases")
         }
+    }
+
+    /// Stages saved timelines. An active manual selection retains its loaded version.
+    public func setRepertoire(_ songs: [Song]) {
+        locked {
+            var playback: [UUID: Playback] = [:]
+            var entries: [(id: UUID, range: SongRange)] = []
+            for song in songs where playback[song.id] == nil {
+                if let previous = repertoire?[song.id], previous.song == song {
+                    playback[song.id] = previous
+                } else {
+                    playback[song.id] = makePlayback(song)
+                }
+                if let range = SongRange(song) { entries.append((song.id, range)) }
+            }
+            repertoire = playback
+            ranges = entries
+        }
+    }
+
+    /// Chooses a saved song without changing the decoder, even for a different fps.
+    public func selectSong(_ id: UUID?, at time: Double) {
+        locked {
+            guard let id else {
+                selectLocked(Self.empty, at: time)
+                mode = .manual
+                return
+            }
+            guard let playback = repertoire?[id] else { return }
+            selectLocked(playback, at: time)
+            let current = source == .ltc && playback.song?.rate == engine.configuration.rate
+                ? relativePosition(absolutePosition(at: time), in: playback)
+                    .flatMap { playback.timeline.index(at: $0) }
+                : nil
+            manualIndex = current ?? playback.timeline.phrases.indices.first
+            mode = .manual
+        }
+    }
+
+    private func makePlayback(_ song: Song?) -> Playback {
+        nextRevision += 1
+        // Validate timing before building even a manually selectable timeline.
+        guard let song, song.problems().allSatisfy({
+            switch $0 {
+            case .emptyTitle, .invalidText: return true
+            default: return false
+            }
+        }) else {
+            return Playback(song: song, origin: 0, timeline: Self.empty.timeline, revision: nextRevision)
+        }
+        return Playback(song: song, origin: song.startSeconds, timeline: song.timeline(), revision: nextRevision)
+    }
+
+    private func selectLocked(_ playback: Playback, at time: Double) {
+        selected = playback
+        clock.pause(at: time)
+        clock.seek(to: playback.origin, at: time)
+        manualIndex = nil
+        lastPresented = nil
+        note(time, "operator", playback.song == nil ? "song deactivated"
+             : "song selected, \(playback.timeline.phrases.count) phrases")
     }
 
     public func setFreewheel(seconds: Double, at time: Double) {
@@ -178,7 +247,7 @@ public final class ShowController: @unchecked Sendable {
     }
 
     public func setOrigin(_ timecode: Timecode) {
-        locked { origin = Double(timecode.frameNumber(at: engine.configuration.rate)) * engine.configuration.rate.frameDuration }
+        locked { selected.origin = Double(timecode.frameNumber(at: engine.configuration.rate)) * engine.configuration.rate.frameDuration }
     }
 
     // MARK: Audio input
@@ -257,8 +326,19 @@ public final class ShowController: @unchecked Sendable {
                     }
                 }
                 previousFrameEnd = end
+                let before = engine.counters
                 engine.ingest(LTCFrameEvent(timecode: timecode, endTime: end,
                                             dropFrame: dropFrame, reverse: reverse))
+                if engine.counters.accepted != before.accepted {
+                    let position = engine.position(at: end)
+                    if engine.counters.jumps != before.jumps,
+                       let previous = match(at: lastAcceptedPosition).uniqueID,
+                       let next = match(at: position).uniqueID, previous != next {
+                        songJumps += 1
+                        note(end, "song", "LTC jump between songs")
+                    }
+                    lastAcceptedPosition = position
+                }
                 recordTransitions()
             }
             level = decoder.level
@@ -340,8 +420,12 @@ public final class ShowController: @unchecked Sendable {
 
     public func setSource(_ new: TimeSource, at time: Double) {
         locked {
+            if new == .ltc {
+                clock.pause(at: time)
+            } else if source != new, repertoire != nil {
+                clock.seek(to: selected.origin, at: time)
+            }
             source = new
-            if new == .ltc { clock.pause(at: time) }
             lastPresented = nil
             note(time, "operator", "source \(new.rawValue)")
         }
@@ -352,13 +436,16 @@ public final class ShowController: @unchecked Sendable {
 
     /// Seeks relative to the timeline origin.
     public func simulationSeek(to seconds: Double, at time: Double) {
-        locked { clock.seek(to: origin + seconds, at: time) }
+        locked { clock.seek(to: selected.origin + seconds, at: time) }
     }
 
     /// The operator picked a phrase from the list: same priority as stepping.
-    public func selectPhrase(_ index: Int, at time: Double) {
+    public func selectPhrase(_ index: Int, revision: Int? = nil, at time: Double) {
         locked {
-            guard timeline.phrases.indices.contains(index) else { return }
+            let playback = playback(for: match(at: absolutePosition(at: time)))
+            guard revision == nil || revision == playback.revision,
+                  playback.timeline.phrases.indices.contains(index) else { return }
+            selected = playback
             manualIndex = index
             mode = .manual
             note(time, "operator", "manual phrase \(index + 1)")
@@ -371,16 +458,20 @@ public final class ShowController: @unchecked Sendable {
 
     private func step(_ delta: Int, at time: Double) {
         locked {
+            let absolute = absolutePosition(at: time)
+            let playback = playback(for: match(at: absolute))
+            let timeline = playback.timeline
             guard !timeline.phrases.isEmpty else { return }
             let current: Int
             if mode == .manual {
                 current = manualIndex ?? -1
-            } else if let position = relativePosition(at: time), let i = timeline.lastStarted(at: position) {
+            } else if let position = relativePosition(absolute, in: playback), let i = timeline.lastStarted(at: position) {
                 // In a gap "previous" returns to the phrase just heard.
                 current = delta < 0 && timeline.index(at: position) == nil ? i + 1 : i
             } else {
                 current = -1
             }
+            selected = playback
             manualIndex = min(max(current + delta, 0), timeline.phrases.count - 1)
             mode = .manual
             note(time, "operator", "manual phrase \(manualIndex! + 1)")
@@ -417,28 +508,58 @@ public final class ShowController: @unchecked Sendable {
         source == .simulation ? clock.position(at: time) : engine.position(at: time)
     }
 
-    private func relativePosition(at time: Double) -> Double? {
-        absolutePosition(at: time).map { SyncEngine.difference($0, origin) }
+    private func match(at position: Double?) -> SongMatch {
+        guard repertoire != nil, source == .ltc else { return .inactive }
+        guard let position else { return .waiting }
+        let rate = engine.configuration.rate
+        let frame = Timecode(seconds: position, rate: rate).frameNumber(at: rate)
+        var first: UUID?
+        var overlaps: [UUID] = []
+        for entry in ranges where entry.range.rate == rate && entry.range.contains(frame: frame) {
+            if let first {
+                if overlaps.isEmpty { overlaps.append(first) }
+                overlaps.append(entry.id)
+            } else {
+                first = entry.id
+            }
+        }
+        if !overlaps.isEmpty { return .ambiguous(overlaps) }
+        return first.map(SongMatch.unique) ?? .outsideRanges
     }
 
-    private func renderLocked(at time: Double) -> RenderState {
-        let position = relativePosition(at: time)
-        let index = mode == .manual ? manualIndex : position.flatMap { timeline.index(at: $0) }
+    private func playback(for match: SongMatch) -> Playback {
+        if mode == .manual || match == .inactive { return selected }
+        return match.uniqueID.flatMap { repertoire?[$0] } ?? Self.empty
+    }
+
+    private func relativePosition(_ position: Double?, in playback: Playback) -> Double? {
+        position.map { SyncEngine.difference($0, playback.origin) }
+    }
+
+    private func renderLocked(position: Double?, playback: Playback) -> RenderState {
+        let timeline = playback.timeline
+        let relative = relativePosition(position, in: playback)
+        let index = mode == .manual ? manualIndex : relative.flatMap { timeline.index(at: $0) }
         return RenderState(
             phraseIndex: index,
             text: index.map { timeline.phrases[$0].text } ?? "",
             style: index.map { timeline.phrases[$0].style } ?? LineStyle(),
             fullBlack: fullBlack,
-            timecode: absolutePosition(at: time)
-                .map { Timecode(seconds: $0, rate: engine.configuration.rate).description } ?? "--:--:--:--",
+            timecode: position.map {
+                let rate = source == .simulation ? playback.song?.rate ?? engine.configuration.rate : engine.configuration.rate
+                return Timecode(seconds: $0, rate: rate).description
+            } ?? "--:--:--:--",
             mode: mode,
             syncState: engine.state,
             source: source,
-            contentRevision: contentRevision)
+            contentRevision: playback.revision)
     }
 
     public func render(at time: Double) -> RenderState {
-        locked { renderLocked(at: time) }
+        locked {
+            let position = absolutePosition(at: time)
+            return renderLocked(position: position, playback: playback(for: match(at: position)))
+        }
     }
 
     /// Call when the output has been given a new frame to present at `time`.
@@ -449,11 +570,16 @@ public final class ShowController: @unchecked Sendable {
                 lastPresented = nil
                 return
             }
-            defer { lastPresented = index }
+            let absolute = absolutePosition(at: time)
+            let playback = playback(for: match(at: absolute))
+            guard state.contentRevision == playback.revision,
+                  playback.timeline.phrases.indices.contains(index) else { return }
+            defer { lastPresented = (playback.revision, index) }
             // Only natural advances: not the first frame after a seek, jump or resync.
-            guard lastPresented != index, index > 0,
-                  let position = relativePosition(at: time) else { return }
-            let error = position - timeline.phrases[index].start
+            guard lastPresented?.index != index, index > 0,
+                  lastPresented == nil || lastPresented?.revision == playback.revision,
+                  let position = relativePosition(absolute, in: playback) else { return }
+            let error = position - playback.timeline.phrases[index].start
             guard error >= 0, error < 0.5 else { return }
             log.append(.init(time: time, kind: "onset", state: state.syncState.rawValue,
                              timecode: state.timecode, errorMilliseconds: error * 1000,
@@ -474,7 +600,12 @@ public final class ShowController: @unchecked Sendable {
 
     public func snapshot(at time: Double) -> ShowSnapshot {
         locked {
-            ShowSnapshot(render: renderLocked(at: time), level: level, counters: engine.counters,
+            let position = absolutePosition(at: time)
+            let songMatch = match(at: position)
+            let playback = playback(for: songMatch)
+            return ShowSnapshot(render: renderLocked(position: position, playback: playback),
+                         song: playback.song, phrases: playback.timeline.phrases, songMatch: songMatch,
+                         songJumps: songJumps, level: level, counters: engine.counters,
                          residualMilliseconds: engine.lastResidual * 1000,
                          measuredFPS: frameInterval.map { 1 / $0 },
                          lastAcquisitionMilliseconds: lastAcquisition.map { $0 * 1000 },

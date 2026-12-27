@@ -21,9 +21,9 @@ Mac:
 | L1 | Crear, pegar, guardar, renombrar y borrar canciones sintéticas | sin errores; cambios visibles |
 | L2 | Cerrar y reabrir la app | mismas canciones y misma canción activa |
 | L3 | Dañar un `.json` a mano y abrir | abre, avisa y recupera el respaldo |
-| L4 | Con la salida abierta, editar, guardar e importar | la salida no cambia hasta «Activar» |
+| L4 | Con la salida abierta, intentar editar, guardar e importar | operaciones bloqueadas |
 | L5 | Exportar e importar en otro Mac | mismo contenido |
-| L6 | Activar una canción de otro frame rate capturando | readquiere sin reiniciar la app |
+| L6 | Elegir en Manual una canción de otro frame rate durante captura | mantiene Locked a la tasa configurada |
 
 ## Observaciones de campo (no sustituyen al protocolo)
 | Equipo | Resultado |
@@ -44,7 +44,17 @@ Mac:
 | P7 | Mac Intel y Apple Silicon; macOS 13 | P1–P3 en ambos |
 | P8 | Buffers de 64 a 2048 muestras | Locked estable |
 
-Para P2–P3, activa antes la canción de prueba sintética del frame rate que midas.
+Para P2–P3, guarda la canción sintética al frame rate que midas y usa Auto con el mismo ajuste de fps.
 
 Anota para cada prueba: commit, modelo de Mac, macOS, dispositivo, buffer, pantalla y CSV exportado.
 Los CSV pueden contener nombres de equipos: no los subas al repositorio público.
+
+## B06 en equipo real (pendiente)
+- Cargar canciones de prueba en orden de biblioteca distinto del SMPTE. Saltar hacia delante y atrás
+  con LTC y verificar canción, frase, preview y salida HDMI.
+- Reproducir un TC válido fuera de los rangos y otro en una zona superpuesta. Verificar Locked en ambos,
+  salida Auto en negro y candidatos solo en el segundo. Elegir un candidato en Manual.
+- Usar clic y flechas, saltar de canción, cortar y recuperar LTC. Verificar que Manual conserva la
+  frase, que ⌘R se rechaza en Hold y que vuelve a la coincidencia actual cuando se recupera la señal.
+- Abrir la biblioteca durante captura y con la salida abierta. Verificar bloqueo de edición, importación,
+  guardado y borrado. Elegir una canción guardada sin timeline y comprobar que no aparece texto residual.

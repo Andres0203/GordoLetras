@@ -1,9 +1,9 @@
-# Biblioteca de canciones (B03–B05)
+# Biblioteca de canciones (B03–B06)
 
 ## Uso
 1. En la ventana de operador, «Biblioteca…» (⌘L).
 2. «Nueva», escribe título, TC de inicio y frame rate, pega las frases y «Guardar» (⌘S).
-3. «Activar». Sin canción activa la salida queda en negro.
+3. Añade un Blank final para usar Auto, o usa «Seleccionar en Manual» para operar la canción a mano.
 
 Para ensayar o medir sin letras, «Canción de prueba sintética» crea una canción de 900 frases, una cada
 4 s desde `00:00:02:00`.
@@ -22,15 +22,26 @@ segunda línea de la misma frase
   medianoche). Drop-frame (`;`) no está soportado.
 - Una línea que parezca un TC mal escrito da error con su número: nunca se muestra como letra.
 
-## Activación
-- Solo «Activar» cambia la canción en pantalla; seleccionar, guardar o importar no lo hacen.
-- Guardar la canción activa no altera la salida hasta «Volver a activar».
-- Activar vuelve a modo Auto y conserva Full Black. Si cambia el frame rate, se reinicia la
-  sincronización y la captura.
-- La canción activa se recupera al reiniciar la app. No se puede borrar mientras está activa.
-- En la ventana de operador, la lista muestra todas las frases: un clic o ← → cambian de frase y pasan a
-  Manual; «Resincronizar» (⌘R) vuelve a Auto.
-- Con la ventana de biblioteca enfocada, los atajos de operación (←, →, ⌘R, ⌘B) no actúan.
+## Identificación y selección (B06)
+- Configura en el operador los fps de la señal LTC (25 o 30 NDF). En Auto, cada canción guardada de
+  esa tasa se identifica desde su TC de inicio hasta el Blank final, con el fin excluido. El inicio
+  puede preceder a la primera frase. Los Blank intermedios dejan la salida vacía dentro de la canción.
+- Si hay dos o más rangos en el mismo TC, la salida Auto queda en negro y el operador ofrece las
+  canciones coincidentes. Elige una para continuar en Manual. Un TC fuera de los rangos deja negro y
+  se indica aparte del estado de señal. Se puede recibir LTC en Locked entre canciones.
+- Las canciones sin frases o sin cierre explícito se pueden elegir a mano. Para usar Auto, guarda un
+  timeline con tiempos definitivos y añade un Blank final. En HiWire, sustituye primero los tiempos
+  provisionales de las canciones «(sin tiempos)».
+- Selecciona cualquier canción guardada desde el operador o desde Biblioteca. Se muestra la frase
+  correspondiente al LTC si existe y es de la misma tasa, o la primera frase si está disponible. En
+  Lyrics Control, un clic o ← → cambian de frase. La lista centra la frase activa y conserva las
+  anteriores y siguientes para navegar.
+- El modo Manual mantiene la canción y la frase ante saltos, pérdida y recuperación de LTC. ⌘R
+  vuelve a Auto si hay una referencia activa (Locked o Freewheel). Full Black se conserva al cambiar
+  de canción o modo. En Biblioteca enfocada, los atajos de operación no actúan.
+- Guardar mantiene la versión que está en Manual hasta elegirla de nuevo. Seleccionar un borrador en
+  la lista no activa la canción. Al reabrir, se recupera la última elección manual en el editor y el
+  operador empieza en Auto. La canción en escena está protegida contra el borrado.
 
 ## Importar de HiWire (B04)
 «Importar…» reconoce también un proyecto `.hwp` de HiWire. Antes de guardar muestra cuántas canciones son
@@ -76,7 +87,7 @@ Los archivos exportados contienen las letras: no los subas al repositorio.
   conserva las etiquetas SMPTE y exige que sean válidas a la nueva tasa. No convierte automáticamente
   los tiempos. Se admiten 25 y 30 fps NDF.
 - «Simular» recorre el borrador sin audio. El visor sigue al cabezal. Hay diez segundos de margen
-  después del último bloque para editar. La última frase sigue vigente en directo hasta un Blank.
+  después del último bloque para editar. El Blank final también delimita el rango de Auto.
 - Escribe debajo de la regla. Añadir inserta en el cabezal o, si ya está ocupado, a mitad del intervalo
   (dos segundos después para el último). Vaciar una frase crea un Blank. Eliminar quita la marca.
   Dividir usa el número de caracteres indicado y la mitad del intervalo temporal. Unir conserva el

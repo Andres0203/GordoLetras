@@ -4,6 +4,7 @@ import SwiftUI
 /// Technical interface only; the visual design belongs to a later block.
 struct OperatorView: View {
     @ObservedObject var model: AppModel
+    @ObservedObject var library: LibraryModel
     @State private var seek = 0.0
     @Environment(\.openWindow) private var openWindow
 
@@ -30,8 +31,10 @@ struct OperatorView: View {
             }
             .frame(minWidth: 460)
 
-            PhraseListView(phrases: model.phrases, current: model.snapshot.render.phraseIndex,
-                           song: model.library.active, select: { model.select(phrase: $0) })
+            let snapshot = model.snapshot
+            PhraseListView(phrases: snapshot.phrases, current: snapshot.render.phraseIndex,
+                           song: snapshot.song, revision: snapshot.render.contentRevision,
+                           select: { model.select(phrase: $0, revision: snapshot.render.contentRevision) })
                 .equatable()
                 .frame(minWidth: 280)
         }
@@ -41,16 +44,38 @@ struct OperatorView: View {
 
     private var songSection: some View {
         Section("Canción") {
-            if let song = model.library.active {
+            if let song = model.snapshot.song {
                 LabeledContent("Activa", value: song.title)
                 LabeledContent("Inicio", value: "\(song.start.description) · \(song.rate.rawValue) fps")
             } else {
                 Text("Sin canción activa: la salida queda en negro.").foregroundColor(.orange)
             }
+            switch model.snapshot.songMatch {
+            case .waiting:
+                Text("Esperando una referencia LTC.").foregroundColor(.secondary)
+            case .outsideRanges:
+                Text("TC fuera de los rangos guardados para estos fps.").foregroundColor(.orange)
+            case .ambiguous(let ids):
+                Text("Rangos SMPTE superpuestos. Elige la canción correcta.").foregroundColor(.orange)
+                ForEach(library.songs.filter { ids.contains($0.id) }) { song in
+                    Button(songLabel(song)) { model.selectSong(song.id) }
+                }
+            case .unique, .inactive:
+                EmptyView()
+            }
+            Menu("Seleccionar en Manual") {
+                ForEach(library.songs) { song in
+                    Button(songLabel(song)) { model.selectSong(song.id) }
+                }
+            }.disabled(library.songs.isEmpty)
             Button("Biblioteca… (⌘L)") { openWindow(id: "library") }
                 .keyboardShortcut("l", modifiers: .command)
-            ForEach(model.library.warnings, id: \.self) { Text($0).foregroundColor(.orange) }
+            ForEach(library.warnings, id: \.self) { Text($0).foregroundColor(.orange) }
         }
+    }
+
+    private func songLabel(_ song: Song) -> String {
+        "\(song.title) · \(song.start.description) · \(song.rate.rawValue) fps"
     }
 
     private var inputSection: some View {
@@ -93,7 +118,7 @@ struct OperatorView: View {
             Picker("Frame rate", selection: $model.rate) {
                 ForEach(FrameRate.allCases) { Text("\($0.rawValue) fps NDF").tag($0) }
             }
-            .disabled(model.library.active != nil) // the active song decides
+            .disabled(library.live)
             Stepper("Freewheel: \(Int(model.freewheelMs)) ms", value: $model.freewheelMs,
                     in: 0...2000, step: 50)
             Stepper("Aguante con señal dañada: \(Int(model.damagedSeconds)) s", value: $model.damagedSeconds,
@@ -187,7 +212,7 @@ struct OperatorView: View {
         return GroupBox("Diagnóstico") {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Frames aceptados \(c.accepted) · rechazados \(c.rejected) · perdidos \(c.missed)")
-                Text("Saltos \(c.jumps) · pérdidas de señal \(c.dropouts) · recortes \(s.level.clippedSamples)")
+                Text("Saltos \(c.jumps) · entre canciones \(s.songJumps) · pérdidas de señal \(c.dropouts) · recortes \(s.level.clippedSamples)")
                 Text(String(format: "FPS medidos %@ · residuo %.2f ms · adquisición %@",
                             s.measuredFPS.map { String(format: "%.3f", $0) } ?? "—",
                             s.residualMilliseconds,
