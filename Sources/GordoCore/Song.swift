@@ -6,6 +6,8 @@ public struct SongLine: Equatable, Sendable {
     public var time: Timecode
     /// Lines separated by "\n"; empty for a blank.
     public var text: String
+    public var style = LineStyle()
+    public var isBlank: Bool { text.isEmpty }
 
     public init(time: Timecode, text: String) {
         self.time = time

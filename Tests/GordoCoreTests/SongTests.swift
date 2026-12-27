@@ -182,7 +182,7 @@ final class SongLibraryTests: XCTestCase {
         var library = SongLibrary(directory: directory)
         let future = try song()
         try library.save(future)
-        let text = #"{"format":"gordoletras.songs","version":2,"songs":[]}"#
+        let text = #"{"format":"gordoletras.songs","version":3,"songs":[]}"#
         try Data(text.utf8).write(to: file(future))
 
         let reopened = SongLibrary(directory: directory)
