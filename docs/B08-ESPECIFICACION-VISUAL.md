@@ -21,7 +21,7 @@ Estado: avance de diseño, 2026-12-27. No certifica implementación ni autoriza 
 - Control de letras continuo, toda la canción, TC absoluto a izquierda, texto completo con ajuste de línea, flecha y resaltado activo. Clic en frase activa salida Manual aunque timeline bloqueado. Preview HDMI coincide con salida efectiva. Desplazamiento visual no cambia salida; retorno visual automático tras inactividad (5 s y rango 2–30 s propuestos).
 - Atajos Live fuera de campos de edición: arriba/anterior, abajo y espacio/siguiente, Inicio/título, Fin/cierre, Cmd+R/retorno a LTC. Navegación manual limitada a canción activa; avanzar tras última frase muestra cierre, nunca activa otra canción.
 - Reloj independiente de LTC y canción, controles agrupados en Reloj, Remain/Elapsed, ocultarlo no lo detiene.
-- Pendiente de aprobación explícita: recuperación LTC automática solo en Auto; Manual permanece hasta Cmd+R; estados LOCKED/FREEWHEEL/HOLD/NO LTC y política exacta según motor existente.
+- Aprobado: recuperación LTC automática solo en Auto; Manual permanece hasta Cmd+R. Pérdida breve: Freewheel; prolongada: Hold. Estados LOCKED/FREEWHEEL/HOLD/NO LTC; verificar política exacta y duración contra motor existente.
 
 ## Triggers
 - Ocho globales de show, texto o imagen, clips estilo Resolume con nombre, miniatura y estado activo. Un activo a la vez; clic activa, segundo clic desactiva, otro reemplaza. Manual o duración configurable; restaurar composición al retirar. Sin integraciones externas.
@@ -47,4 +47,4 @@ Estado: avance de diseño, 2026-12-27. No certifica implementación ni autoriza 
 ## Validación y pendientes
 - Verificar build B08 real y clasificar implementado/parcial/pendiente/diferido/no verificado antes de implementar. No se ha auditado código en este avance.
 - Validar selección y formato entre frases, herencia, filas vacías, captura offline/externa, offsets sin alterar identificación, límites temporales, títulos y cierres, triggers persistentes, navegación manual y coherencia HDMI, cambios preparados durante Live, pérdida/recuperación LTC y atajos sin interferencia con edición.
-- Revisar maquetas completas claro/oscuro, menús y conflictos de prioridad; cerrar política de recuperación LTC y demás propuestas explícitas. Las funcionalidades nuevas respecto al build deben identificarse y planificarse, no asumirse implementadas.
+- Revisar maquetas completas claro/oscuro, menús y conflictos de prioridad; verificar política de recuperación LTC aprobada y cerrar demás propuestas explícitas. Las funcionalidades nuevas respecto al build deben identificarse y planificarse, no asumirse implementadas.
