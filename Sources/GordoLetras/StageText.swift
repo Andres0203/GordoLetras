@@ -48,7 +48,7 @@ enum StageText {
 }
 
 /// Scaled model of the external screen.
-struct StagePreview: View {
+struct StagePreview: View, Equatable {
     var text: String
     var style: LineStyle
 

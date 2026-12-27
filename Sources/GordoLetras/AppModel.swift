@@ -113,7 +113,8 @@ final class AppModel: ObservableObject {
         let now = HostClock.now()
         show.tick(at: now)
         updatePlayback(at: now)
-        overruns = capture?.overruns ?? 0
+        let updatedOverruns = capture?.overruns ?? 0
+        if overruns != updatedOverruns { overruns = updatedOverruns }
         for failure in show.takeCaptures() { save(failure) }
         if now - lastNetworkCheck >= 2 { checkNetwork(at: now) }
     }
@@ -248,7 +249,7 @@ final class AppModel: ObservableObject {
     private func updatePlayback(at now: Double) {
         let next = show.snapshot(at: now)
         if library.active != next.song { library.setOnStage(next.song) }
-        snapshot = next
+        if snapshot != next { snapshot = next }
     }
 
     // MARK: Output

@@ -146,9 +146,25 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   espacios sobrantes ya no bloquean guardar ni editar, deshacer agrupa la escritura continua y «Dividir»
   muestra el corte. 79 pruebas en Linux. Sin probar en pantalla.
 
+### Rendimiento del editor B05
+- Tras el aviso de clics lentos, la regla ajusta la densidad de marcas al zoom y conserva la escala
+  por frames. Arrastrar el cabezal en la regla deja fijo el desplazamiento. La simulación actualiza
+  el cabezal solo mientras reproduce y busca la frase activa por orden temporal.
+- Una muestra del proceso en macOS 27.3 (build `65a5141`) registró en 548 de 1091 muestras del hilo
+  principal la reconstrucción de marcas de `NSSlider`. El deslizador del cabezal ahora es continuo
+  y redondea su valor al frame más cercano, sin solicitar una marca nativa por frame.
+- El operador confirma que los clics ya no bloquean la app y que la interfaz responde con fluidez.
+  Queda pendiente medir el consumo de CPU tras la corrección y completar las validaciones físicas
+  previstas para B05 y los bloques anteriores.
+- Una segunda muestra en el mismo macOS (build `07d4c42`) no registró reconstrucción de marcas
+  del deslizador en ninguna de las 1387 muestras del hilo principal. La huella máxima reportada
+  bajó de 317,9 MB a 101,3 MB entre las dos sesiones. La muestra no mide el consumo global de CPU
+  ni sustituye las validaciones de LTC y HDMI.
+
 ### B06 — Identificación automática y Lyrics Control
 - Rangos por TC de inicio y Blank final, con fin exclusivo y soporte de medianoche. Se usa la posición
   de SyncEngine a tiempo de presentación para seleccionar canción y frase. La biblioteca conserva su orden.
 - La lista y el preview muestran la misma versión que la salida. Manual se conserva tras cambios de
   LTC, solapamientos, pérdida y recuperación de señal. Las pruebas físicas de este bloque y de los
   anteriores siguen pendientes.
+- La rama B06 incorpora la corrección del deslizador validada por el operador en B05.
