@@ -1,0 +1,50 @@
+# Especificación visual B08
+
+Estado: avance de diseño, 2026-12-27. No certifica implementación ni autoriza merge. Las propuestas pendientes no son requisitos cerrados. Ejemplos ficticios exclusivamente.
+
+## Edit
+- Setlist único (biblioteca y repertorio), ocultable desde Ventana, búsqueda incremental mediante lupa junto a +.
+- Editor continuo estilo TextEdit: selección parcial y entre frases, formato enriquecido simultáneo, copiar/pegar, deshacer/rehacer, búsqueda y reemplazo. TC absoluto separado y legible. Los atributos locales explícitos prevalecen sobre el perfil global; los demás se heredan. Restablecer formato recupera herencia.
+- Enter crea frase independiente; Shift+Enter salto interno en la misma frase. Filas sin TC ni texto (incluidos espacios/tabulaciones) no generan eventos, bloques, filas Live ni huecos HDMI. Texto sin TC queda pendiente de sincronización. TC sin texto: tratamiento como evento incompleto sin apagado accidental, propuesta pendiente.
+- Timeline horizontal estilo DAW por canción, zoom y cabezal, pistas Letras, Indicaciones, Imágenes y Marcadores según disponibilidad real. Marcadores y Blank programados: conservar si ya implementados; si no, candidatos a v1.2. Inspector para configuración de eventos y triggers.
+- Edición durante show: preparar cambios, confirmar mediante Aplicar a salida; descartar sin afectar salida activa. 
+
+## Sincronización y desplazamiento
+- Captura en Edit mediante espacio en modo explícito de captura: registrar TC y avanzar a siguiente frase con texto. Fuente LTC externa o referencia temporal interna para trabajo offline con reproducción en otro dispositivo. No incorporar audio interno ni exigir emisión de LTC audible.
+- TC inicial editable, 25/30 fps, transporte interno; repetir captura. Propuesta técnica: reloj monotónico y cálculo entero por frames; verificar precisión.
+- Desplazamiento positivo/negativo HH:MM:SS:FF de todos los eventos internos de canción (letras, indicaciones, imágenes y otros eventos temporales), o selección. Mantener distancias relativas; vista previa y deshacer recomendados. Rango de identificación independiente; no desplazarlo implícitamente al compensar conteo.
+- Inicio, primera frase, fin de letras y fin de canción independientes. Identificar por rango, no por coincidencia exclusiva con primer frame. Activar al primer TC válido dentro del rango; sin demora artificial. Latencia real de adquisición/render no certificada.
+
+## Live
+- Barra superior compacta: nombre app, Edit/Live, TC monoespaciado, modo y estado de señal diferenciados. Timeline amplio siempre consultable; bloqueado por defecto. Autorizar edición permite ajustar bloques por frames y aplicar cambios explícitamente, sin alterar otros controles.
+- Setlist: clic consulta sin alterar HDMI; doble clic o Activar canción entra en Manual y presenta título. No confundir canción consultada con activa.
+- Control de letras continuo, toda la canción, TC absoluto a izquierda, texto completo con ajuste de línea, flecha y resaltado activo. Clic en frase activa salida Manual aunque timeline bloqueado. Preview HDMI coincide con salida efectiva. Desplazamiento visual no cambia salida; retorno visual automático tras inactividad (5 s y rango 2–30 s propuestos).
+- Atajos Live fuera de campos de edición: arriba/anterior, abajo y espacio/siguiente, Inicio/título, Fin/cierre, Cmd+R/retorno a LTC. Navegación manual limitada a canción activa; avanzar tras última frase muestra cierre, nunca activa otra canción.
+- Reloj independiente de LTC y canción, controles agrupados en Reloj, Remain/Elapsed, ocultarlo no lo detiene.
+- Pendiente de aprobación explícita: recuperación LTC automática solo en Auto; Manual permanece hasta Cmd+R; estados LOCKED/FREEWHEEL/HOLD/NO LTC y política exacta según motor existente.
+
+## Triggers
+- Ocho globales de show, texto o imagen, clips estilo Resolume con nombre, miniatura y estado activo. Un activo a la vez; clic activa, segundo clic desactiva, otro reemplaza. Manual o duración configurable; restaurar composición al retirar. Sin integraciones externas.
+- Composiciones: pantalla completa, pie, encabezado, desplazar letras arriba/abajo/izquierda/derecha para contenido complementario; respetar zonas permanentes salvo reemplazo explícito a pantalla completa. Ajuste de desplazamiento y transición propuestos.
+- Mantener al cambiar de canción: opción individual, desactivada por defecto. Al identificar nueva canción retirar triggers no persistentes; persistentes hasta desactivación o expiración.
+- Controles fijos separados: Standby, Blank Lyrics Only, Full Black. Standby y Full Black desactivan trigger sin resurrección automática y ocultan letras/reloj; reloj y LTC internos continúan. Blank Lyrics Only conserva reloj, información y trigger, oculta letras. Prioridad exacta en conflictos con trigger pantalla completa pendiente.
+- Configuración desde Edit; Live dispara sin editar. Gestos de edición/reordenación y menús contextuales propuestos, pendientes.
+
+## Editor de pantalla
+- Preview HDMI 16:9 independiente; perfil global o excepción por canción visible. Prueba de salida separada de salida real: Letras, Blank Lyrics Only, Standby, Full Black.
+- Letras: fuente, tamaño, alineación, márgenes, espaciado, colores activo/secundario, opacidad, fondo, indicaciones, corte/fundido/desplazamiento.
+- Composición: encabezado y pie como componentes independientes, altura y fondo/transparencia ajustables; reloj relocatable y texto adicional, letras adaptadas al espacio restante. Tres zonas y formato independiente propuestos.
+- Reloj: color, tamaño, ubicación; imagen Standby configurable. Organización exacta de pestañas pendiente.
+- Título de canción en HDMI al inicio (sustituye decisión anterior de no mostrar título). Dos modalidades: hasta primera frase (predeterminada) o duración fija. Letras siempre prioritarias; título anclado al inicio de identificación, no al offset interno. Configuración global/excepción por canción. No repetir título por recuperación de LTC dentro de canción ni salto a mitad; selección manual de frase lo retira. Reglas de casos límite propuestas para validar.
+- Fin de letras independiente de fin de canción. Tres modalidades: mantener última frase, ocultar letras, línea horizontal de cierre. Sin TC de cierre, mantener última frase hasta fin de canción. Personalización de línea (longitud, grosor, color) propuesta; línea es estado de presentación, no frase ficticia.
+- Entre canciones: ocultar letras y mantener reloj/información permanente; usar triggers para intervenciones. No Standby automático. Retirar línea de cierre al finalizar rango.
+
+## Focus y estilo
+- Conservar Focus accesible desde Ventana, no en selector principal; plegar paneles para ampliar edición. Edit/Live como modos principales.
+- Controles macOS nativos, contraste de escenario, TC monoespaciado, temas claro/oscuro, paneles compactos. Paleta definitiva y menús pendientes. NSTextView/AppKit integrado en SwiftUI recomendado, no verificado.
+- Sin forma de onda, audio interno, remoto iPad ni Show Timeline.
+
+## Validación y pendientes
+- Verificar build B08 real y clasificar implementado/parcial/pendiente/diferido/no verificado antes de implementar. No se ha auditado código en este avance.
+- Validar selección y formato entre frases, herencia, filas vacías, captura offline/externa, offsets sin alterar identificación, límites temporales, títulos y cierres, triggers persistentes, navegación manual y coherencia HDMI, cambios preparados durante Live, pérdida/recuperación LTC y atajos sin interferencia con edición.
+- Revisar maquetas completas claro/oscuro, menús y conflictos de prioridad; cerrar política de recuperación LTC y demás propuestas explícitas. Las funcionalidades nuevas respecto al build deben identificarse y planificarse, no asumirse implementadas.
