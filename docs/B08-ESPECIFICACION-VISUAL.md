@@ -42,12 +42,17 @@ Estado: avance de diseño, 2026-12-27. No certifica implementación ni autoriza 
 - Fin de letras independiente de fin de canción. Tres modalidades: mantener última frase, ocultar letras, línea horizontal de cierre. Sin TC de cierre, mantener última frase hasta fin de canción. Personalización de línea (longitud, grosor, color) propuesta; línea es estado de presentación, no frase ficticia.
 - Entre canciones: ocultar letras y mantener reloj/información permanente; usar triggers para intervenciones. No Standby automático. Retirar línea de cierre al finalizar rango.
 
+## Perfiles y menús aprobados
+- Crear, guardar, duplicar y reutilizar perfiles de pantalla personalizados sin duplicar canciones ni alterar TC. Perfil global, excepción por canción y formato local selectivo. Guardar composición, tipografía, colores, márgenes, transiciones, reloj y títulos.
+- Menús nativos Archivo, Edición, Canción, Show, Configuración y Ventana. Archivo: proyecto, importación HiWire y copia de seguridad según capacidades existentes. Edición: operaciones de texto. Canción: información, captura y offset TC, título/cierre. Show: activación, retorno LTC, reloj y controles fijos. Configuración: audio/SMPTE, pantalla externa, editor, perfiles, triggers, apariencia y atajos. Ventana: modos, visibilidad de paneles y restauración. Comandos no implementados no amplían automáticamente alcance.
+
 ## Focus y estilo
+- Distribución estructural Edit/Live/Focus aprobada. Todos los módulos redimensionables mediante divisores arrastrables horizontales y verticales, con mínimos funcionales, contenido adaptable y paneles ocultables. Preview conserva 16:9. Redimensionar Live no altera HDMI. Persistencia automática e independiente de tamaños y visibilidad para Edit, Live y Focus, y tamaño/posición del Editor de pantalla. Restaurar distribución desde Ventana. NSSplitView o equivalente recomendado; implementación actual no verificada.
 - Conservar Focus accesible desde Ventana, no en selector principal; plegar paneles para ampliar edición. Edit/Live como modos principales.
-- Controles macOS nativos, contraste de escenario, TC monoespaciado, temas claro/oscuro, paneles compactos. Paleta definitiva y menús pendientes. NSTextView/AppKit integrado en SwiftUI recomendado, no verificado.
+- Controles macOS nativos, contraste de escenario, TC monoespaciado, temas claro/oscuro, paneles compactos. Paleta definitiva pendiente; distribución de menús aprobada. NSTextView/AppKit integrado en SwiftUI recomendado, no verificado.
 - Sin forma de onda, audio interno, remoto iPad ni Show Timeline.
 
 ## Validación y pendientes
 - Verificar build B08 real y clasificar implementado/parcial/pendiente/diferido/no verificado antes de implementar. No se ha auditado código en este avance.
 - Validar selección y formato entre frases, herencia, filas vacías, captura offline/externa, offsets sin alterar identificación, límites temporales, títulos y cierres, triggers persistentes, navegación manual y coherencia HDMI, cambios preparados durante Live, pérdida/recuperación LTC y atajos sin interferencia con edición.
-- Revisar maquetas completas claro/oscuro, menús y conflictos de prioridad; verificar política de recuperación LTC aprobada y cerrar demás propuestas explícitas. Las funcionalidades nuevas respecto al build deben identificarse y planificarse, no asumirse implementadas.
+- Revisar acabado claro/oscuro, funcionamiento de menús, persistencia de distribuciones y conflictos de prioridad; verificar política de recuperación LTC aprobada y cerrar demás propuestas explícitas. Las funcionalidades nuevas respecto al build deben identificarse y planificarse, no asumirse implementadas.
