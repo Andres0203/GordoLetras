@@ -13,6 +13,7 @@ struct SongEditor: View {
     @GestureState private var drag: (index: Int, dx: CGFloat)?
     @State private var selected = Set<Int>()
     @State private var cursor = 0
+    @State private var followFrame = 0
     @State private var zoom = 2.0
     @State private var cut = 1
     @State private var anchor: TimeInterval?
@@ -30,9 +31,16 @@ struct SongEditor: View {
     private var end: Int { min(43200 * fps - 1, (song.lines.indices.last.map(song.frame) ?? 0) + fps * 10) }
     private var active: Int? {
         let value = song
-        return value.lines.indices.last { value.frame($0) <= cursor }
+        var lower = 0
+        var upper = value.lines.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if value.frame(middle) <= cursor { lower = middle + 1 }
+            else { upper = middle }
+        }
+        return lower > 0 ? lower - 1 : nil
     }
-    private var first: Int? { selected.filter { song.lines.indices.contains($0) }.min() }
+    private var first: Int? { selected.filter(model.draft.lines.indices.contains).min() }
 
     var body: some View {
         VStack(alignment: .leading) {
@@ -49,11 +57,19 @@ struct SongEditor: View {
         .onChange(of: model.draft.rate) { _ in anchor = nil; seek(cursor) }
         .onChange(of: model.draft.start) { _ in anchor = nil; seek(cursor) }
         .onDisappear { anchor = nil }
-        .onReceive(Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()) { _ in
-            guard let anchor, !model.live else { return }
-            let now = ProcessInfo.processInfo.systemUptime
-            seek(min(end, Int((now - anchor) * Double(fps))))
-            if cursor >= end { self.anchor = nil }
+        .task(id: anchor) {
+            guard let anchor else { return }
+            while !Task.isCancelled, !model.live {
+                do { try await Task.sleep(nanoseconds: 33_333_333) }
+                catch { return }
+                guard !Task.isCancelled, self.anchor == anchor, !model.live else { return }
+                let now = ProcessInfo.processInfo.systemUptime
+                seek(min(end, Int((now - anchor) * Double(fps))))
+                if cursor >= end {
+                    self.anchor = nil
+                    return
+                }
+            }
         }
         .sheet(isPresented: $importing) {
             VStack {
@@ -102,19 +118,25 @@ struct SongEditor: View {
     }
 
     private var timeline: some View {
-        ScrollViewReader { reader in
+        let lastFrame = end
+        let duration = lastFrame + 1
+        let tickFrames = fps * max(1, Int(ceil(64 / (zoom * Double(fps)))))
+        let tickCount = (duration - 1) / tickFrames + 1
+        return ScrollViewReader { reader in
             ScrollView(.horizontal) {
                 ZStack(alignment: .topLeading) {
                     LazyHStack(spacing: 0) {
-                        ForEach(0...end / fps, id: \.self) { second in
-                            Text("+\(second)s").font(.caption.monospaced()).lineLimit(1)
-                                .frame(width: zoom * Double(fps), height: 24, alignment: .leading)
-                                .border(Color.secondary.opacity(0.3)).id(second)
+                        ForEach(0..<tickCount, id: \.self) { tick in
+                            let frame = tick * tickFrames
+                            Text("+\(frame / fps)s").font(.caption.monospaced()).lineLimit(1)
+                                .frame(width: zoom * Double(min(tickFrames, duration - frame)),
+                                       height: 24, alignment: .leading)
+                                .clipped().border(Color.secondary.opacity(0.3)).id(tick)
                         }
                     }
                     .gesture(DragGesture(minimumDistance: 0).onChanged {
                         anchor = nil
-                        seek(Int(($0.location.x / zoom).rounded()))
+                        seek(Int(($0.location.x / zoom).rounded()), follow: false)
                     })
                     LazyHStack(spacing: 0) {
                         Color.clear.frame(width: Double(song.lines.isEmpty ? 0 : song.frame(0)) * zoom)
@@ -124,7 +146,7 @@ struct SongEditor: View {
                         .allowsHitTesting(false)
                 }.frame(height: 80)
             }
-            .onChange(of: cursor / fps) { reader.scrollTo($0, anchor: .center) }
+            .onChange(of: followFrame / tickFrames) { reader.scrollTo($0, anchor: .center) }
         }.frame(height: 86)
     }
 
@@ -262,14 +284,19 @@ struct SongEditor: View {
         anchor = nil
         if additive { selected.formSymmetricDifference([i]) } else { selected = [i] }
         cursor = song.frame(selected.contains(i) ? i : first ?? i)
+        followFrame = cursor
         target = first.map { String(song.frame($0)) } ?? ""
         cut = max(1, song.lines[i].text.count / 2)
     }
 
-    private func seek(_ frame: Int) {
-        cursor = min(end, max(0, frame))
-        selected = active.map { Set([$0]) } ?? []
-        target = first.map { String(song.frame($0)) } ?? ""
+    private func seek(_ frame: Int, follow: Bool = true) {
+        let position = min(end, max(0, frame))
+        if cursor != position { cursor = position }
+        if follow, followFrame != position { followFrame = position }
+        let selection = active.map { Set([$0]) } ?? []
+        if selected != selection { selected = selection }
+        let selectedFrame = first.map { String(song.frame($0)) } ?? ""
+        if target != selectedFrame { target = selectedFrame }
     }
 
     private func history(_ redo: Bool) {

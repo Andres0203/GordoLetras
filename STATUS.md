@@ -140,3 +140,9 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   cortarse (área de texto ampliada hacia abajo), las vistas previas usan la misma composición, los
   espacios sobrantes ya no bloquean guardar ni editar, deshacer agrupa la escritura continua y «Dividir»
   muestra el corte. 79 pruebas en Linux. Sin probar en pantalla.
+
+### Rendimiento del editor B05
+- Tras el aviso de clics lentos, la regla ajusta la densidad de marcas al zoom y conserva la escala
+  por frames. Arrastrar el cabezal en la regla deja fijo el desplazamiento. La simulación actualiza
+  el cabezal solo mientras reproduce y busca la frase activa por orden temporal.
+- La latencia de interacción queda pendiente de medir en el Mac donde se observó el problema.
