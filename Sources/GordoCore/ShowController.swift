@@ -50,6 +50,8 @@ public struct RenderState: Equatable, Sendable {
     public var style = LineStyle()
     public var fullBlack: Bool
     public var stageMode: StageMode = .lyrics
+    public var cueText = ""
+    public var showsCue: Bool { !fullBlack && stageMode != .standby }
     public var showsLyrics: Bool { !fullBlack && stageMode == .lyrics }
     public var showsStandby: Bool { !fullBlack && stageMode == .standby }
     public var allowsTimecode: Bool { !fullBlack && stageMode != .standby }
@@ -62,7 +64,7 @@ public struct RenderState: Equatable, Sendable {
 
     /// The output is redrawn only when this changes.
     public func outputKey(includingTimecode: Bool) -> String {
-        "\(contentRevision)|\(fullBlack)|\(stageMode.rawValue)|\(phraseIndex ?? -1)|\(includingTimecode ? timecode : "")"
+        "\(contentRevision)|\(fullBlack)|\(stageMode.rawValue)|\(phraseIndex ?? -1)|\(includingTimecode ? timecode : "")|\(showsCue ? cueText : "")"
     }
 }
 
@@ -554,12 +556,18 @@ public final class ShowController: @unchecked Sendable {
         let timeline = playback.timeline
         let relative = relativePosition(position, in: playback)
         let index = mode == .manual ? manualIndex : relative.flatMap { timeline.index(at: $0) }
+        let cue = relative.flatMap { offset -> SongCue? in
+            guard let song = playback.song, !song.cues.isEmpty,
+                  offset >= 0, offset < Song.maximumLength else { return nil }
+            return song.cue(atFrame: Timecode(seconds: offset, rate: song.rate).frameNumber(at: song.rate))
+        }
         return RenderState(
             phraseIndex: index,
             text: index.map { timeline.phrases[$0].text } ?? "",
             style: index.map { timeline.phrases[$0].style } ?? LineStyle(),
             fullBlack: fullBlack,
             stageMode: stageMode,
+            cueText: cue?.text ?? "",
             timecode: position.map {
                 let rate = source == .simulation ? playback.song?.rate ?? engine.configuration.rate : engine.configuration.rate
                 return Timecode(seconds: $0, rate: rate).description

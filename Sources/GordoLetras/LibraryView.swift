@@ -83,7 +83,7 @@ struct LibraryView: View {
     private var hiWireMessage: String {
         guard let plan = model.pendingHiWire?.plan else { return "" }
         return "Nuevas: \(plan.new.count). Distintas de las guardadas: \(plan.changed.count). "
-            + "Iguales: \(plan.unchanged). HiWire se lee como texto plano sin atributos. Actualizar reemplaza texto, tiempos y estilos de las canciones distintas."
+            + "Iguales: \(plan.unchanged). HiWire se lee como texto plano sin atributos. Actualizar reemplaza texto, tiempos, estilos e indicaciones de las canciones distintas."
     }
 
     private func request(_ action: Pending) {

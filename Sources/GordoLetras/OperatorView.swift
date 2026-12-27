@@ -202,6 +202,11 @@ struct OperatorView: View {
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
+        .overlay(alignment: .bottom) {
+            if render.showsCue && !render.cueText.isEmpty {
+                Text(render.cueText).foregroundColor(.yellow).lineLimit(1).padding(.bottom, 8)
+            }
+        }
     }
 
     private var controls: some View {

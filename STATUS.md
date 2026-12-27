@@ -175,3 +175,5 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 - Standby con imagen local y Blank Lyrics Only. Full Black tiene prioridad y al quitarlo vuelve
   el modo anterior. Lyrics Control y LTC siguen avanzando durante ambos modos.
 - Pendientes cues temporizados, imágenes por canción, disparadores por setlist y validación física.
+- B07 añade una pista de indicaciones de texto por canción, con edición por frames, simulación,
+  salida y archivos v3 cuando hay indicaciones. Los v1 y v2 siguen siendo legibles.

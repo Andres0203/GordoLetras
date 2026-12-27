@@ -8,6 +8,7 @@ struct SongDraft: Equatable {
     var start = ""
     var rate = FrameRate.fps25
     var lines: [SongLine] = []
+    var cues: [SongCue] = []
 
     init() {}
 
@@ -16,12 +17,13 @@ struct SongDraft: Equatable {
         start = song.start.description
         rate = song.rate
         lines = song.lines
+        cues = song.cues
     }
 }
 
 extension SongDraft {
     func editKey(from old: SongDraft) -> String? {
-        if rate != old.rate { return nil }
+        if rate != old.rate || cues != old.cues { return nil }
         if lines == old.lines {
             if start == old.start { return "title" }
             return title == old.title ? "start" : nil
@@ -145,7 +147,7 @@ final class LibraryModel: ObservableObject {
             errors = ["TC de inicio no válido: se espera HH:MM:SS:FF."]
             return
         }
-        let song = Song(id: id, title: draft.title, rate: draft.rate, start: start, lines: draft.lines).normalized()
+        let song = Song(id: id, title: draft.title, rate: draft.rate, start: start, lines: draft.lines, cues: draft.cues).normalized()
         do {
             errors = song.problemDescriptions()
             guard errors.isEmpty else { return }

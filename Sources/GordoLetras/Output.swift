@@ -98,10 +98,11 @@ final class OutputView: NSView {
         }
     }
     private let phrase = CATextLayer()
+    private let cue = CATextLayer()
     private var style = LineStyle()
     private var text = ""
     private let timecode = CATextLayer()
-    var scale: CGFloat = 2 { didSet { phrase.contentsScale = scale; timecode.contentsScale = scale; needsLayout = true } }
+    var scale: CGFloat = 2 { didSet { phrase.contentsScale = scale; timecode.contentsScale = scale; cue.contentsScale = scale; needsLayout = true } }
     var showTimecode = false { didSet { timecode.isHidden = !showTimecode || !allowsTimecode } }
     private var allowsTimecode = true
 
@@ -112,7 +113,7 @@ final class OutputView: NSView {
         standby.contentsGravity = .resizeAspect
         standby.isHidden = true
         layer?.addSublayer(standby)
-        for text in [phrase, timecode] {
+        for text in [phrase, timecode, cue] {
             text.alignmentMode = .center
             text.isWrapped = true
             text.foregroundColor = NSColor.white.cgColor
@@ -120,6 +121,8 @@ final class OutputView: NSView {
         }
         timecode.font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
         timecode.isHidden = true
+        cue.isHidden = true
+        cue.foregroundColor = NSColor.systemYellow.cgColor
     }
 
     @available(*, unavailable)
@@ -133,8 +136,13 @@ final class OutputView: NSView {
         standby.frame = bounds
         phrase.frame = StageText.box(in: size)
         updatePhrase()
+        cue.fontSize = size.height / 32
+        cue.isWrapped = false
+        cue.truncationMode = .end
+        cue.frame = CGRect(x: size.width * 0.05, y: size.height * 0.08,
+                           width: size.width * 0.9, height: size.height * 0.05)
         timecode.fontSize = size.height / 24
-        timecode.frame = CGRect(x: 0, y: size.height * 0.05, width: size.width, height: size.height / 16)
+        timecode.frame = CGRect(x: 0, y: size.height * 0.01, width: size.width, height: size.height / 16)
         CATransaction.commit()
     }
 
@@ -149,6 +157,8 @@ final class OutputView: NSView {
         allowsTimecode = state.allowsTimecode
         standby.isHidden = !state.showsStandby
         phrase.isHidden = !state.showsLyrics
+        cue.isHidden = !state.showsCue || state.cueText.isEmpty
+        cue.string = state.cueText
         timecode.isHidden = !showTimecode || !allowsTimecode
         if state.text != text || state.style != style {
             text = state.text
