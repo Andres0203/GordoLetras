@@ -103,8 +103,11 @@ struct SongEditor: View {
                 } else { anchor = nil }
             }
             Text("\(song.absolute(cursor).description)  +\(cursor) f").monospacedDigit()
-            Slider(value: Binding(get: { Double(cursor) }, set: { anchor = nil; seek(Int($0)) }),
-                   in: 0...Double(end), step: 1)
+            // A native stepped slider can lay out one tick for every frame.
+            Slider(value: Binding(get: { Double(cursor) }, set: {
+                anchor = nil
+                seek(Int($0.rounded()))
+            }), in: 0...Double(end)) { Text("Cabezal") }
             Slider(value: $zoom, in: 0.2...10) { Text("Zoom") }.frame(width: 140)
         }
     }

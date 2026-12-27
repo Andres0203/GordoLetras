@@ -146,3 +146,7 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   por frames. Arrastrar el cabezal en la regla deja fijo el desplazamiento. La simulación actualiza
   el cabezal solo mientras reproduce y busca la frase activa por orden temporal.
 - La latencia de interacción queda pendiente de medir en el Mac donde se observó el problema.
+- Una muestra del proceso en macOS 27.3 (build `65a5141`) registró en 548 de 1091 muestras del hilo
+  principal la reconstrucción de marcas de `NSSlider`. El deslizador del cabezal ahora es continuo
+  y redondea su valor al frame más cercano, sin solicitar una marca nativa por frame. Falta
+  comparar la respuesta y el consumo de CPU en el Mac del operador.
