@@ -99,3 +99,8 @@ Quedan aparcados:
   posición; un hueco de unos 7 s en Hold con el TC avanzando, ráfagas Freewheel/Locked cada ~0,25 s y
   5 sobrecargas de Core Audio en un mismo instante. Causa sin determinar (el log de esa versión no registra
   red ni audio). No cuenta como P1 superada.
+- Segundo registro con SoundGrid (build `a1d1e90`, 48 kHz, buffer 512, 30 fps): 2 min 16 s de reproducción
+  continua en Locked, sin frames rechazados ni perdidos, sin saltos de audio, sobrecargas ni errores en las
+  interfaces según macOS. Las pérdidas posteriores corresponden a cambios de canción del propietario. SoundGrid
+  marcó dos errores al principio (texto no registrado) sin efecto visible en el log. Salida HDMI sin abrir.
+  No sustituye a P1–P8.
