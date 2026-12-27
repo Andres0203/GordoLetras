@@ -18,7 +18,10 @@ final class OutputController {
     var onUpdate: ((RenderState, _ target: Double, _ lead: Double) -> Void)?
 
     var standbyImage: CGImage? { didSet { view.standbyImage = standbyImage } }
-    var appearance = DisplayAppearance() { didSet { view.displayAppearance = appearance } }
+    var appearance = DisplayAppearance()
+    var songAppearances: [UUID: DisplayAppearance] = [:]
+    var clockText = "" { didSet { view.clockText = clockText } }
+    var clockAppearance = ClockAppearance() { didSet { view.clockAppearance = clockAppearance } }
     var onEscape: () -> Void = {}
     var offset = 0.0 { didSet { link?.offset = offset } }
     var showTimecode = false {
@@ -57,6 +60,12 @@ final class OutputController {
     }
 
     private func apply(_ state: RenderState, target: Double) {
+        let settings = (state.songID.flatMap { songAppearances[$0] } ?? appearance)
+            .reservingSecondarySpace(state.showsLyrics && !state.nextText.isEmpty)
+        if settings != view.displayAppearance {
+            view.displayAppearance = settings
+            view.layoutSubtreeIfNeeded()
+        }
         view.apply(state)
         appliedUpdates += 1
         let late = HostClock.now() - target
@@ -102,11 +111,27 @@ final class OutputView: NSView {
         }
     }
     private let phrase = CATextLayer()
+    private let nextPhrase = CATextLayer()
+    private let clock = CATextLayer()
+    var clockText = "" {
+        didSet {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            clock.string = clockText
+            clock.isHidden = !clockAllowed || clockText.isEmpty
+            CATransaction.commit()
+        }
+    }
+    var clockAppearance = ClockAppearance() { didSet { needsLayout = true } }
+    private var clockAllowed = true
+    private var phraseWasVisible = false
+    private var previousPhraseIndex: Int?
+    private var previousRevision: Int?
     private let cue = CATextLayer()
     private var style = LineStyle()
     private var text = ""
     private let timecode = CATextLayer()
-    var scale: CGFloat = 2 { didSet { phrase.contentsScale = scale; timecode.contentsScale = scale; cue.contentsScale = scale; needsLayout = true } }
+    var scale: CGFloat = 2 { didSet { phrase.contentsScale = scale; timecode.contentsScale = scale; cue.contentsScale = scale; nextPhrase.contentsScale = scale; clock.contentsScale = scale; needsLayout = true } }
     var showTimecode = false { didSet { timecode.isHidden = !showTimecode || !allowsTimecode } }
     private var allowsTimecode = true
 
@@ -120,7 +145,7 @@ final class OutputView: NSView {
         cueImage.contentsGravity = .resizeAspect
         cueImage.isHidden = true
         layer?.addSublayer(cueImage)
-        for text in [phrase, timecode, cue] {
+        for text in [phrase, timecode, cue, nextPhrase, clock] {
             text.alignmentMode = .center
             text.isWrapped = true
             text.foregroundColor = NSColor.white.cgColor
@@ -129,6 +154,10 @@ final class OutputView: NSView {
         timecode.font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
         timecode.isHidden = true
         cue.isHidden = true
+        clock.isHidden = true
+        nextPhrase.isHidden = true
+        nextPhrase.truncationMode = .end
+        clock.font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
         cue.foregroundColor = NSColor.systemYellow.cgColor
     }
 
@@ -142,7 +171,25 @@ final class OutputView: NSView {
         let size = bounds.size
         standby.frame = bounds
         cueImage.frame = bounds
-        phrase.frame = StageText.box(in: size, appearance: displayAppearance)
+        let box = StageText.box(in: size, appearance: displayAppearance)
+        phrase.frame = box
+        let secondaryHeight = StageText.secondaryHeight(in: size, appearance: displayAppearance)
+        nextPhrase.frame = CGRect(x: box.minX, y: box.minY - secondaryHeight, width: box.width, height: secondaryHeight)
+        nextPhrase.fontSize = size.height / 32
+        nextPhrase.foregroundColor = DisplayAppearance.color(displayAppearance.type.secondaryRGB).cgColor
+        nextPhrase.opacity = Float(displayAppearance.type.secondaryOpacity) / 100
+        switch displayAppearance.type.alignment {
+        case .left: nextPhrase.alignmentMode = .left
+        case .center: nextPhrase.alignmentMode = .center
+        case .right: nextPhrase.alignmentMode = .right
+        }
+        let clockSize = size.height * CGFloat(clockAppearance.size) / 100
+        clock.fontSize = clockSize
+        clock.foregroundColor = DisplayAppearance.color(clockAppearance.rgb).cgColor
+        clock.frame = CGRect(x: clockAppearance.right ? size.width * 0.65 : size.width * 0.05,
+                             y: clockAppearance.top ? size.height - clockSize * 2 : size.height * 0.02,
+                             width: size.width * 0.30, height: clockSize * 1.35)
+        clock.alignmentMode = clockAppearance.right ? .right : .left
         updatePhrase()
         cue.fontSize = size.height / 32
         cue.isWrapped = false
@@ -156,7 +203,8 @@ final class OutputView: NSView {
 
     private func updatePhrase() {
         phrase.string = StageText.attributed(text, style: style,
-                                             size: StageText.fittedSize(text, style: style, stage: bounds.size, appearance: displayAppearance))
+                                             size: StageText.fittedSize(text, style: style, stage: bounds.size, appearance: displayAppearance),
+                                             appearance: displayAppearance)
     }
 
     func apply(_ state: RenderState) {
@@ -165,7 +213,35 @@ final class OutputView: NSView {
         allowsTimecode = state.allowsTimecode
         standby.isHidden = !state.showsStandby
         layer?.backgroundColor = (state.fullBlack || state.showsStandby ? NSColor.black : displayAppearance.backgroundColor).cgColor
-        phrase.isHidden = !state.showsLyrics
+        let hasPhrase = state.showsLyrics && state.phraseIndex != nil
+        if !hasPhrase {
+            phrase.removeAllAnimations()
+            nextPhrase.removeAllAnimations()
+        } else if phraseWasVisible,
+                  state.phraseIndex != previousPhraseIndex || state.contentRevision != previousRevision {
+            if displayAppearance.type.smoothScroll {
+                let transition = CATransition()
+                transition.type = .push
+                transition.subtype = .fromTop
+                transition.duration = 0.18
+                phrase.add(transition, forKey: "phraseTransition")
+            } else if displayAppearance.type.fade {
+                let transition = CATransition()
+                transition.type = .fade
+                transition.duration = 0.18
+                phrase.add(transition, forKey: "phraseTransition")
+            }
+        }
+        phraseWasVisible = hasPhrase
+        previousPhraseIndex = state.phraseIndex
+        previousRevision = state.contentRevision
+        phrase.isHidden = !hasPhrase
+        nextPhrase.isHidden = !hasPhrase || state.nextText.isEmpty || displayAppearance.type.secondaryLines == 0
+        nextPhrase.string = state.nextText
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .prefix(max(0, displayAppearance.type.secondaryLines)).joined(separator: "\n")
+        clockAllowed = state.allowsTimecode
+        clock.isHidden = !clockAllowed || clockText.isEmpty
         if state.cueImage != imageData {
             imageData = state.cueImage
             cueImage.contents = CueImage.decode(imageData)

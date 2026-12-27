@@ -81,3 +81,7 @@ la canción en Manual y que ⌘R devuelve el control al LTC.
   Comparar el preview de Live con HDMI y verificar la persistencia tras reiniciar.
 - Comprobar que Full Black se mantiene negro con un fondo personalizado y que el editor de pantalla
   queda bloqueado durante la captura o la salida.
+- Preparar Remain con un tiempo corto y comprobar inicio, pausa, reanudación y detención al llegar a cero.
+  Probar Elapsed al cambiar de canción y con LTC desconectado. Comprobar visibilidad, posición y color en HDMI.
+- Cambiar con LTC entre una canción con perfil propio y otra con perfil global. Comparar el preview y HDMI
+  con las transiciones de corte, fundido y desplazamiento fluido. Verificar Full Black durante cada transición.

@@ -10,7 +10,7 @@ struct OperatorView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
+        HSplitView {
             Form {
                 songSection
                 setlistSection
@@ -19,27 +19,31 @@ struct OperatorView: View {
                 outputSection
             }
             .formStyle(.grouped)
-            .frame(width: 420)
+            .frame(minWidth: 350, idealWidth: 410, maxWidth: 490)
 
-            VStack(alignment: .leading, spacing: 12) {
-                status
-                preview
-                controls
-                HStack {
-                    Button(model.snapshot.render.stageMode == .standby ? "Salir de Standby" : "Standby") {
-                        model.toggleStageMode(.standby)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    status
+                    preview
+                    controls
+                    clockControls
+                    HStack {
+                        Button(model.snapshot.render.stageMode == .standby ? "Salir de Standby" : "Standby") {
+                            model.toggleStageMode(.standby)
+                        }
+                        Button(model.snapshot.render.stageMode == .blankLyrics ? "Mostrar letras" : "Blank Lyrics Only") {
+                            model.toggleStageMode(.blankLyrics)
+                        }
                     }
-                    Button(model.snapshot.render.stageMode == .blankLyrics ? "Mostrar letras" : "Blank Lyrics Only") {
-                        model.toggleStageMode(.blankLyrics)
+                    diagnostics
+                    if !model.message.isEmpty {
+                        Text(model.message).foregroundColor(.orange)
                     }
                 }
-                diagnostics
-                if !model.message.isEmpty {
-                    Text(model.message).foregroundColor(.orange)
-                }
-                Spacer()
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(minWidth: 460)
+            .frame(minWidth: 440)
 
             let snapshot = model.snapshot
             PhraseListView(phrases: snapshot.phrases, current: snapshot.render.phraseIndex,
@@ -116,10 +120,12 @@ struct OperatorView: View {
                     Text("(desconectado)").tag(model.deviceUID)
                 }
             }
+            .disabled(library.live)
             Picker("Canal", selection: $model.channel) {
                 let count = max(model.selectedDevice?.inputChannels ?? 1, model.channel + 1)
                 ForEach(0..<count, id: \.self) { Text("\($0 + 1)").tag($0) }
             }
+            .disabled(library.live)
             if let device = model.selectedDevice {
                 LabeledContent("Muestreo / buffer",
                                value: "\(Int(device.sampleRate)) Hz / \(device.bufferFrames)")
@@ -144,18 +150,23 @@ struct OperatorView: View {
             Picker("Fuente", selection: $model.source) {
                 ForEach(TimeSource.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
+            .disabled(library.live)
             Picker("Frame rate", selection: $model.rate) {
                 ForEach(FrameRate.allCases) { Text("\($0.rawValue) fps NDF").tag($0) }
             }
             .disabled(library.live)
             Stepper("Freewheel: \(Int(model.freewheelMs)) ms", value: $model.freewheelMs,
                     in: 0...2000, step: 50)
+                .disabled(library.live)
             Stepper("Aguante con señal dañada: \(Int(model.damagedSeconds)) s", value: $model.damagedSeconds,
                     in: 0...20, step: 1)
+                .disabled(library.live)
             Stepper("Ajuste de entrada: \(Int(model.inputTrimMs)) ms", value: $model.inputTrimMs,
                     in: -200...200, step: 1)
+                .disabled(library.live)
             Stepper("Compensación de salida: \(Int(model.outputOffsetMs)) ms", value: $model.outputOffsetMs,
                     in: -200...200, step: 1)
+                .disabled(library.live)
             if model.source == .simulation {
                 HStack {
                     Button(model.snapshot.simulationRunning ? "Pausar" : "Simular") { model.toggleSimulation() }
@@ -180,6 +191,7 @@ struct OperatorView: View {
                     Text("(desconectada)").tag(model.screenID)
                 }
             }
+            .disabled(library.live)
             HStack {
                 Button("Abrir salida") { model.openOutput() }.disabled(model.screenID.isEmpty)
                 Button("Cerrar salida") { model.closeOutput() }.disabled(model.outputStatus == .closed)
@@ -206,13 +218,36 @@ struct OperatorView: View {
         }
     }
 
+    private var clockControls: some View {
+        DisclosureGroup("Reloj del show · \(model.clockLabel)") {
+            HStack {
+                Picker("Modo", selection: $model.clockMode) {
+                    ForEach(ShowClock.Mode.allCases) { Text($0.rawValue).tag($0) }
+                }.onChange(of: model.clockMode) { _ in model.resetClock() }
+                if model.clockMode == .remain {
+                    TextField("Minutos", value: $model.clockMinutes, format: .number)
+                        .frame(width: 55).accessibilityLabel("Minutos")
+                    Text(":")
+                    TextField("Segundos", value: $model.clockSeconds, format: .number)
+                        .frame(width: 45).accessibilityLabel("Segundos")
+                }
+                Button(model.clockRunning ? "Pausar" : "Iniciar") { model.toggleClock() }
+                Button("Preparar") { model.resetClock() }
+            }
+        }
+        .onChange(of: model.clockMinutes) { _ in if !model.clockRunning { model.resetClock() } }
+        .onChange(of: model.clockSeconds) { _ in if !model.clockRunning { model.resetClock() } }
+    }
+
     private var preview: some View {
         let render = model.snapshot.render
+        let appearance = model.appearance(for: render.songID)
         return ZStack {
             StagePreview(text: render.showsLyrics ? render.text : "", style: render.style,
                          cueImage: render.showsCue ? render.cueImage : nil,
-                         cueText: render.showsCue && model.displayAppearance.showsDirections ? render.cueText : "",
-                         appearance: render.fullBlack || render.showsStandby ? DisplayAppearance() : model.displayAppearance)
+                         cueText: render.showsCue && appearance.showsDirections ? render.cueText : "",
+                         appearance: render.fullBlack || render.showsStandby ? DisplayAppearance() : appearance,
+                         nextText: render.showsLyrics ? render.nextText : "")
                 .equatable()
             if render.showsStandby {
                 if let image = model.standbyImage {
@@ -226,8 +261,13 @@ struct OperatorView: View {
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
+        .overlay {
+            if render.allowsTimecode && model.clockAppearance.visible {
+                ClockPreview(text: model.clockLabel, appearance: model.clockAppearance)
+            }
+        }
         .overlay(alignment: .bottom) {
-            if render.showsCue && model.displayAppearance.showsDirections && !render.cueText.isEmpty {
+            if render.showsCue && appearance.showsDirections && !render.cueText.isEmpty {
                 Text(render.cueText).foregroundColor(.yellow).lineLimit(1).padding(.bottom, 8)
             }
         }

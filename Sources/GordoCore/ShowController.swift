@@ -53,6 +53,8 @@ public struct RenderState: Equatable, Sendable {
     public var cueText = ""
     public var cueID: UUID?
     public var cueImage: Data?
+    public var songID: UUID?
+    public var nextText = ""
     public var showsCue: Bool { !fullBlack && stageMode != .standby }
     public var showsLyrics: Bool { !fullBlack && stageMode == .lyrics }
     public var showsStandby: Bool { !fullBlack && stageMode == .standby }
@@ -572,6 +574,11 @@ public final class ShowController: @unchecked Sendable {
             cueText: cue?.text ?? "",
             cueID: cue?.id,
             cueImage: cue?.image,
+            songID: playback.song?.id,
+            nextText: index.flatMap { current in
+                let next = current + 1
+                return timeline.phrases.indices.contains(next) ? timeline.phrases[next].text : nil
+            } ?? "",
             timecode: position.map {
                 let rate = source == .simulation ? playback.song?.rate ?? engine.configuration.rate : engine.configuration.rate
                 return Timecode(seconds: $0, rate: rate).description

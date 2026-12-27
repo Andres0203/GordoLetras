@@ -186,4 +186,6 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   Focus permite ocultar la biblioteca para ampliar el timeline. Live conserva los controles de operación.
 - El editor de pantalla tiene preview independiente, escala de texto, margen lateral, fondo y visibilidad
   de indicaciones. Guarda ajustes globales locales y bloquea cambios mientras la salida o la captura están activas.
-- Pendientes el resto de ajustes del Display Editor, el reloj del show y el refinamiento visual.
+- Añadidos tipografía, alineación, espaciado, colores, frase siguiente, transición y perfiles por canción.
+  El reloj del show ofrece Elapsed y Remain, inicio y pausa manuales y ajustes globales de posición, tamaño y color.
+  Sigue pendiente la aprobación gráfica definitiva de las maquetas y la sesión física conjunta B06–B08.

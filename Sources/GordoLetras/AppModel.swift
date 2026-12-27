@@ -44,12 +44,61 @@ final class AppModel: ObservableObject {
     @Published var message = ""
     @Published private(set) var standbyImage: CGImage?
     @Published private(set) var displayAppearance = DisplayAppearance()
+    @Published private(set) var songAppearances: [UUID: DisplayAppearance] = [:]
+    @Published private(set) var clockAppearance = ClockAppearance()
+    @Published private(set) var clockLabel = "00:00:00"
+    @Published private(set) var clockRunning = false
+    @Published var clockMode = ShowClock.Mode.elapsed
+    @Published var clockMinutes = 10
+    @Published var clockSeconds = 0
+    private var showClock = ShowClock()
+    private var displayedClockSeconds = 0
 
-    func saveDisplayAppearance(_ appearance: DisplayAppearance) {
-        guard !library.live, let data = try? JSONEncoder().encode(appearance) else { return }
-        defaults.set(data, forKey: "displayAppearance")
-        displayAppearance = appearance
-        output.appearance = appearance
+    func appearance(for songID: UUID?) -> DisplayAppearance {
+        songID.flatMap { songAppearances[$0] } ?? displayAppearance
+    }
+
+    func saveDisplayAppearance(_ appearance: DisplayAppearance?, songID: UUID?, clock: ClockAppearance?) {
+        guard !library.live else { return }
+        if let songID {
+            songAppearances[songID] = appearance
+            defaults.set(try? JSONEncoder().encode(songAppearances), forKey: "songAppearances")
+            output.songAppearances = songAppearances
+        } else if let appearance {
+            defaults.set(try? JSONEncoder().encode(appearance), forKey: "displayAppearance")
+            displayAppearance = appearance
+            output.appearance = appearance
+        }
+        if let clock {
+            clockAppearance = clock
+            defaults.set(try? JSONEncoder().encode(clock), forKey: "clockAppearance")
+            output.clockAppearance = clock
+            updateClock(at: HostClock.now())
+        }
+    }
+
+    func resetClock() {
+        let duration = min(5999, max(0, clockMinutes)) * 60 + min(59, max(0, clockSeconds))
+        showClock.reset(mode: clockMode, seconds: duration)
+        updateClock(at: HostClock.now())
+    }
+
+    func toggleClock() {
+        let now = HostClock.now()
+        showClock.toggle(at: now)
+        updateClock(at: now)
+    }
+
+    private func updateClock(at now: Double) {
+        showClock.stopAtEnd(at: now)
+        let seconds = showClock.seconds(at: now)
+        if seconds != displayedClockSeconds {
+            displayedClockSeconds = seconds
+            clockLabel = ShowClock.label(seconds)
+        }
+        if clockRunning != showClock.isRunning { clockRunning = showClock.isRunning }
+        let visibleLabel = clockAppearance.visible ? clockLabel : ""
+        if output.clockText != visibleLabel { output.clockText = visibleLabel }
     }
 
     @Published var deviceUID: String { didSet { defaults.set(deviceUID, forKey: "device"); selectionChanged() } }
@@ -106,6 +155,17 @@ final class AppModel: ObservableObject {
             displayAppearance = appearance
             output.appearance = appearance
         }
+        if let data = defaults.data(forKey: "songAppearances"),
+           let values = try? JSONDecoder().decode([UUID: DisplayAppearance].self, from: data) {
+            songAppearances = values
+            output.songAppearances = values
+        }
+        if let data = defaults.data(forKey: "clockAppearance"),
+           let value = try? JSONDecoder().decode(ClockAppearance.self, from: data) {
+            clockAppearance = value
+            output.clockAppearance = value
+        }
+        updateClock(at: HostClock.now())
         if let source = CGImageSourceCreateWithURL(Self.standbyURL as CFURL, nil) {
             standbyImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
             output.standbyImage = standbyImage
@@ -132,6 +192,7 @@ final class AppModel: ObservableObject {
         let now = HostClock.now()
         show.tick(at: now)
         updatePlayback(at: now)
+        updateClock(at: now)
         let updatedOverruns = capture?.overruns ?? 0
         if overruns != updatedOverruns { overruns = updatedOverruns }
         for failure in show.takeCaptures() { save(failure) }
