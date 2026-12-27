@@ -115,3 +115,10 @@ Quedan aparcados:
   antes de seguir con bloques nuevos.
 - La prueba de arranque falló en CI con una hora de presentación 218 ms adelantada, que provocó un retroceso
   de frase. El margen aceptado pasa de +250 a +100 ms.
+- Grabaciones de dos fallos (build `725067f`, no versionadas): el audio entregado a la app trae empalmes,
+  sobre todo en fronteras de 128 muestras, durante unos 9 s tras la sobrecarga; libltc baja a 0–7 frames/s.
+  Reproducido con el código de la app en Linux (Hold 6,7 y 7,1 s), también con marcas de tiempo ideales.
+  Waves advierte de cortes intermitentes al grabar o reproducir con su driver en Apple Silicon
+  (https://www.waves.com/support/tech-specs/system-requirements); falta saber qué Mac es. Sin confirmar con
+  una grabación independiente. Propuesta pendiente de decisión: seguir corriendo hasta ~12 s cuando hay
+  señal pero no se decodifica.
