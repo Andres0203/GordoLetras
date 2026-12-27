@@ -126,3 +126,5 @@ Quedan aparcados:
   por SoundGrid (sin detalle de si en el mismo Mac ni con el mismo LTC). Implementado; sin probar en su Mac.
 - Con las dos grabaciones reales reproducidas en Linux, el código nuevo no pasa a Hold ni salta (antes
   6,7 y 7,1 s en Hold y dos saltos de ~0,2 s por audio repetido).
+- HiWire recibe el mismo LTC en otro Mac (MacBook Air M3) sin problemas. Los fallos se han visto en el
+  MacBook Pro con GordoLetras; falta cruzar equipo y programa para saber cuál de los dos influye.
