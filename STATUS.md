@@ -133,3 +133,5 @@ Quedan aparcados:
   48 canales, latencia 32): un episodio de 6 sobrecargas y audio dañado unos 10 s, con la misma firma de
   empalmes; la app aguantó en Freewheel sin Hold ni saltos y el TC coincidió con el del Air. El daño es local
   del Pro. Candidatos sin aislar: ajustes del driver, versión de macOS, adaptador de red.
+- El propietario confirma que el MacBook Air M3 es el equipo de show; el MacBook Pro es de pruebas y uso
+  personal. Los fallos del Pro dejan de bloquear. Pendiente en el Air: prueba larga con pantalla externa.
