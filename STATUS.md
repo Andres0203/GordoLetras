@@ -94,3 +94,8 @@ Quedan aparcados:
 - El propietario pide importar de más de una vez: el panel admite varios archivos. Pendiente en su Mac.
 - El propietario pide un log exportable para conflictos de SoundGrid: ampliado el diagnóstico (`docs/LOG.md`).
   Sin probar en un Mac ni con SoundGrid.
+- Primer registro del propietario con SoundGrid (48 kHz, buffer 512, 30 fps, build `53a2f43`, macOS 27.3):
+  importa, activa canción y engancha LTC. Unos 4,5 min con 20 pérdidas, casi todas breves o ante cambios de
+  posición; un hueco de unos 7 s en Hold con el TC avanzando, ráfagas Freewheel/Locked cada ~0,25 s y
+  5 sobrecargas de Core Audio en un mismo instante. Causa sin determinar (el log de esa versión no registra
+  red ni audio). No cuenta como P1 superada.
