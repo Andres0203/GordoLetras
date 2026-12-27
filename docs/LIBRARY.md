@@ -104,3 +104,34 @@ Los archivos exportados contienen las letras: no los subas al repositorio.
 - HiWire conserva el tratamiento de tiempos de B04. El lector extrae texto, sin interpretar los
   atributos internos de NSKeyedArchiver. El aviso de actualización permite importar solo las nuevas
   para proteger ediciones y estilos. Conserva el original para recuperar atributos no compatibles.
+
+## Indicaciones temporizadas (B07)
+
+En el Lyrics Editor, abre «Indicaciones…» y añade una indicación en el cabezal. Cada una tiene
+texto de una línea (hasta 120 caracteres), una imagen o ambos, y un intervalo en frames relativos al inicio de la
+canción, con fin exclusivo. Los intervalos de una canción no pueden solaparse. Aplica los cambios
+al borrador y guarda la canción. Cambiar el inicio o los fps mantiene los números de frame
+relativos, por lo que cambia la posición SMPTE de las indicaciones.
+
+La simulación y la salida muestran la indicación al pie. Blank Lyrics Only conserva la
+indicación. Standby y Full Black la ocultan. El control manual de letras no mueve las indicaciones,
+que siguen la referencia temporal de la canción seleccionada cuando está disponible.
+
+Las canciones con indicaciones se exportan en formato v3. Los archivos sin indicaciones se siguen
+escribiendo en v2. Se pueden leer v1 y v2. Las versiones anteriores de GordoLetras necesitan una
+actualización para abrir archivos v3.
+
+Adjunta la imagen desde el menú de la fila. La app crea una copia JPEG de hasta 500 kB y
+1280 píxeles en su lado mayor. El límite por canción es 5 MB de imágenes. La imagen forma
+parte del archivo de canción y sigue disponible si se mueve el original. Blank Lyrics Only
+conserva la imagen, igual que la indicación. Standby y Full Black la ocultan.
+
+## Disparadores del setlist (B07)
+
+En la ventana de operador, abre «Editar setlists…». Crea una lista, añade canciones guardadas
+y ordénalas con las flechas. Los setlists se guardan en este Mac. Seleccionar uno cambia el grupo
+de disparadores visible. Al pulsar una canción se pone en escena en Manual. Usa ⌘R para devolver
+el control al LTC. Auto sigue consultando toda la biblioteca.
+
+Los disparadores globales Standby, Blank Lyrics Only y Full Black están disponibles con cualquier
+setlist. Durante Live puedes usar los disparadores y cambiar de setlist. Su edición queda bloqueada.

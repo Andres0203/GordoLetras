@@ -20,15 +20,19 @@ struct SongEditor: View {
     @State private var target = ""
     @State private var paste = ""
     @State private var importing = false
+    @State private var editingCues = false
     @FocusState private var editing: Int?
 
     private var song: Song {
         let draft = model.draft
         return Song(id: model.selection ?? UUID(), title: draft.title, rate: draft.rate,
-                    start: SongText.timecode(draft.start, rate: draft.rate) ?? Timecode(), lines: draft.lines)
+                    start: SongText.timecode(draft.start, rate: draft.rate) ?? Timecode(), lines: draft.lines, cues: draft.cues)
     }
     private var fps: Int { model.draft.rate.rawValue }
-    private var end: Int { min(43200 * fps - 1, (song.lines.indices.last.map(song.frame) ?? 0) + fps * 10) }
+    private var end: Int {
+        let last = max(song.lines.indices.last.map(song.frame) ?? 0, model.draft.cues.last?.endFrame ?? 0)
+        return min(43200 * fps - 1, last + fps * 10)
+    }
     private var active: Int? {
         let value = song
         var lower = 0
@@ -53,7 +57,13 @@ struct SongEditor: View {
         }
         .controlSize(.small)
         .onChange(of: editing) { if let i = $0 { pick(i, additive: false) } }
-        .onChange(of: model.live) { if $0 { anchor = nil; editing = nil; importing = false } }
+        .onChange(of: model.live) { if $0 { anchor = nil; editing = nil; importing = false; editingCues = false } }
+        .sheet(isPresented: $editingCues) {
+            CueEditor(song: song, cursor: cursor) { cues in
+                guard !model.live else { return }
+                model.draft.cues = cues
+            }
+        }
         .onChange(of: model.draft.rate) { _ in anchor = nil; seek(cursor) }
         .onChange(of: model.draft.start) { _ in anchor = nil; seek(cursor) }
         .onDisappear { anchor = nil }
@@ -115,10 +125,16 @@ struct SongEditor: View {
     private var preview: some View {
         let line = active.map { song.lines[$0] }
         let style = line?.style ?? LineStyle()
+        let cue = song.cue(atFrame: cursor)
         return StagePreview(text: style.uppercase ? (line?.text ?? "").uppercased() : line?.text ?? "",
-                            style: style)
+                            style: style, cueImage: cue?.image, cueText: cue?.text ?? "")
             .equatable()
             .frame(height: 160).frame(maxWidth: .infinity)
+            .overlay(alignment: .bottom) {
+                if let cue, !cue.text.isEmpty {
+                    Text(cue.text).foregroundColor(.yellow).lineLimit(1).padding(.bottom, 8)
+                }
+            }
     }
 
     private var timeline: some View {
@@ -187,6 +203,7 @@ struct SongEditor: View {
             Button("Deshacer") { history(false) }.disabled(!model.canUndo)
             Button("Rehacer") { history(true) }.disabled(!model.canRedo)
             Button("+ Frase") { insert("Frase") }
+            Button("Indicaciones…") { anchor = nil; editingCues = true }
             Button("+ Blank") { insert("") }
             Button("Eliminar") {
                 var value = song

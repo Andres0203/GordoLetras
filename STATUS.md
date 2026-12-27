@@ -1,5 +1,7 @@
 # Estado
 
+B07 en curso en `feature/b07-stage-controls`. Por indicación del operador, las pruebas físicas de B06, B07 y B08 se harán juntas al terminar B08.
+
 B06 en `feature/b06-song-identification`, desde `feature/b05-song-timeline` ([PR #3](https://github.com/Andres0203/GordoLetras/pull/3)). En fase 03 de ADF-Standard.
 
 ## Qué hace la app hoy
@@ -26,7 +28,7 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 ## Siguiente acción
 1. El propietario prueba en el Air el DMG vigente: importar `.hwp`, lista de frases y una prueba del largo
    de un concierto con la pantalla externa.
-2. Validar B05 y B06 en equipo real. B07 queda pendiente.
+2. Continúa B07. Reservar la sesión de pruebas físicas de B06–B08 para el cierre de B08.
 
 ## Pendiente de decisión
 - Merge de los PR.
@@ -41,7 +43,6 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   29,97 y drop-frame siguen fuera de alcance.
 - Auto requiere un Blank final para delimitar el rango. Las canciones sin cierre se pueden operar en Manual.
 - La biblioteca escribe en disco en el hilo principal; sin medir con la salida activa.
-- Sin setlists, imágenes, indicaciones.
 - DMG firmado ad hoc, sin notarizar.
 
 ## Datos de HiWire (formato deducido)
@@ -168,3 +169,14 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   LTC, solapamientos, pérdida y recuperación de señal. Las pruebas físicas de este bloque y de los
   anteriores siguen pendientes.
 - La rama B06 incorpora la corrección del deslizador validada por el operador en B05.
+
+### B07 — Controles de salida
+- Standby con imagen local y Blank Lyrics Only. Full Black tiene prioridad y al quitarlo vuelve
+  el modo anterior. Lyrics Control y LTC siguen avanzando durante ambos modos.
+- Pendiente la validación física de B07.
+- B07 añade una pista de indicaciones de texto por canción, con edición por frames, simulación,
+  salida y archivos v3 cuando hay indicaciones. Los v1 y v2 siguen siendo legibles.
+- Las indicaciones pueden incluir una imagen por intervalo. Se guardan dentro de la canción y se muestran
+  en simulación y HDMI. Con texto visible, la imagen baja de intensidad para facilitar la lectura.
+- Los setlists se guardan localmente y presentan disparadores de canción en el orden definido por
+  el operador. Se pueden accionar durante Live. La edición de los setlists queda protegida durante Live.

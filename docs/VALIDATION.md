@@ -58,3 +58,18 @@ Los CSV pueden contener nombres de equipos: no los subas al repositorio público
   frase, que ⌘R se rechaza en Hold y que vuelve a la coincidencia actual cuando se recupera la señal.
 - Abrir la biblioteca durante captura y con la salida abierta. Verificar bloqueo de edición, importación,
   guardado y borrado. Elegir una canción guardada sin timeline y comprobar que no aparece texto residual.
+
+### B07 — Controles de salida (pendiente)
+- Cargar una imagen de Standby antes de Live, reiniciar la aplicación y comprobar que sigue disponible.
+- Con HDMI abierto, conmutar Standby y Blank Lyrics Only mientras avanza el LTC. Comprobar el preview,
+  la salida y el regreso a la frase actual.
+- Activar Full Black desde Standby y comprobar que desaparece la imagen. Al quitar Full Black, debe volver.
+- Durante Live, comprobar que se pueden accionar los controles y que el selector de imagen queda bloqueado.
+
+### Sesión física B06–B08
+
+Las comprobaciones físicas de B06, B07 y B08 se ejecutarán juntas al finalizar B08.
+Para B07, comprobar también una transición entre dos indicaciones con imágenes distintas,
+la persistencia al exportar e importar una canción y la prioridad de texto durante la salida.
+Comprobar también que el orden del setlist persiste al reiniciar, que un disparador selecciona
+la canción en Manual y que ⌘R devuelve el control al LTC.

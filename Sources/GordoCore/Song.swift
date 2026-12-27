@@ -15,6 +15,24 @@ public struct SongLine: Equatable, Sendable {
     }
 }
 
+/// Stage direction on a separate track, relative to the song's start.
+public struct SongCue: Codable, Equatable, Identifiable, Sendable {
+    public static let maximumImageBytes = 500_000
+    public var id: UUID
+    public var startFrame: Int
+    public var endFrame: Int
+    public var text: String
+    public var image: Data?
+
+    public init(id: UUID = UUID(), startFrame: Int, endFrame: Int, text: String, image: Data? = nil) {
+        self.id = id
+        self.startFrame = startFrame
+        self.endFrame = endFrame
+        self.text = text
+        self.image = image
+    }
+}
+
 /// Why a song cannot be saved or loaded. `line` is the index into `Song.lines`.
 public enum SongProblem: Equatable, Sendable {
     case emptyTitle
@@ -24,10 +42,11 @@ public enum SongProblem: Equatable, Sendable {
     case beforeStart(line: Int)
     case notAscending(line: Int)
     case invalidText(line: Int)
+    case invalidCue(Int)
 
     public var line: Int? {
         switch self {
-        case .emptyTitle, .invalidStart: return nil
+        case .emptyTitle, .invalidStart, .invalidCue: return nil
         case .invalidTime(let line), .beforeStart(let line), .notAscending(let line), .invalidText(let line):
             return line
         }
@@ -40,6 +59,7 @@ public enum SongProblem: Equatable, Sendable {
         case .invalidTime: return "TC no válido para este frame rate"
         case .beforeStart: return "TC anterior al de inicio (o a 12 horas o más de él)"
         case .notAscending: return "TC igual o anterior al de la línea previa"
+        case .invalidCue(let index): return "indicación \(index + 1) inválida: revisa el intervalo, el texto y el tamaño de las imágenes"
         case .invalidText: return "texto con líneas vacías, espacios sobrantes o que parecen un TC"
         }
     }
@@ -52,14 +72,16 @@ public struct Song: Equatable, Identifiable, Sendable {
     /// Where the song begins. Nothing is shown before it.
     public var start: Timecode
     public var lines: [SongLine]
+    public var cues: [SongCue]
 
     public init(id: UUID = UUID(), title: String, rate: FrameRate = .fps25,
-                start: Timecode = Timecode(), lines: [SongLine] = []) {
+                start: Timecode = Timecode(), lines: [SongLine] = [], cues: [SongCue] = []) {
         self.id = id
         self.title = title
         self.rate = rate
         self.start = start
         self.lines = lines
+        self.cues = cues
     }
 
     /// Phrases are limited to half a day after the start so that "before" and
@@ -94,7 +116,41 @@ public struct Song: Equatable, Identifiable, Sendable {
             if let previous, offset <= previous { found.append(.notAscending(line: index)) }
             previous = offset
         }
-        return found
+        return found + cueProblems
+    }
+
+    public var cueProblems: [SongProblem] {
+        var previousEnd = 0
+        var ids = Set<UUID>()
+        var imageBytes = 0
+        return cues.enumerated().compactMap { index, cue in
+            defer { previousEnd = max(previousEnd, cue.endFrame) }
+            if let image = cue.image {
+                guard (1...SongCue.maximumImageBytes).contains(image.count),
+                      imageBytes <= 5_000_000 - image.count else { return .invalidCue(index) }
+                imageBytes += image.count
+            }
+            guard ids.insert(cue.id).inserted,
+                  cue.startFrame >= previousEnd,
+                  cue.endFrame > cue.startFrame,
+                  cue.endFrame <= rate.framesPerDay / 2,
+                  cue.image != nil || !cue.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !cue.text.contains(where: \.isNewline),
+                  cue.text.count <= 120 else { return .invalidCue(index) }
+            return nil
+        }
+    }
+
+    public func cue(atFrame frame: Int) -> SongCue? {
+        var low = 0
+        var high = cues.count
+        while low < high {
+            let middle = low + (high - low) / 2
+            if cues[middle].endFrame <= frame { low = middle + 1 }
+            else { high = middle }
+        }
+        guard low < cues.count, cues[low].startFrame <= frame else { return nil }
+        return cues[low]
     }
 
     /// Positions are relative to `start`. Each phrase lasts until the next line;

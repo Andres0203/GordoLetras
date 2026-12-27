@@ -8,6 +8,7 @@ struct SongDraft: Equatable {
     var start = ""
     var rate = FrameRate.fps25
     var lines: [SongLine] = []
+    var cues: [SongCue] = []
 
     init() {}
 
@@ -16,12 +17,13 @@ struct SongDraft: Equatable {
         start = song.start.description
         rate = song.rate
         lines = song.lines
+        cues = song.cues
     }
 }
 
 extension SongDraft {
     func editKey(from old: SongDraft) -> String? {
-        if rate != old.rate { return nil }
+        if rate != old.rate || cues != old.cues { return nil }
         if lines == old.lines {
             if start == old.start { return "title" }
             return title == old.title ? "start" : nil
@@ -37,6 +39,26 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var songs: [Song] = [] {
         didSet { onSongsChanged(songs) }
     }
+    @Published private(set) var setlists: [ShowSetlist] = []
+    @Published private(set) var selectedSetlist: UUID?
+
+    var setlistSongs: [Song] {
+        guard let setlist = setlists.first(where: { $0.id == selectedSetlist }) else { return [] }
+        return setlist.songs.compactMap { library.song($0) }
+    }
+
+    func selectSetlist(_ id: UUID?) {
+        selectedSetlist = setlists.contains { $0.id == id } ? id : nil
+        defaults.set(selectedSetlist?.uuidString, forKey: "selectedSetlist")
+    }
+
+    func saveSetlists(_ values: [ShowSetlist]) {
+        guard !live, let data = try? JSONEncoder().encode(values) else { return }
+        setlists = values
+        defaults.set(data, forKey: "showSetlists")
+        selectSetlist(selectedSetlist ?? values.first?.id)
+    }
+
     @Published private(set) var warnings: [String] = []
     @Published private(set) var active: Song?
     @Published private(set) var selection: UUID?
@@ -95,6 +117,14 @@ final class LibraryModel: ObservableObject {
         library = SongLibrary(directory: support.appendingPathComponent("GordoLetras/Songs", isDirectory: true))
         songs = library.songs
         warnings = library.warnings
+        if let data = defaults.data(forKey: "showSetlists") {
+            do { setlists = try JSONDecoder().decode([ShowSetlist].self, from: data) }
+            catch { warnings.append("No se pudieron cargar los setlists guardados.") }
+        }
+        if let raw = defaults.string(forKey: "selectedSetlist"), let id = UUID(uuidString: raw),
+           setlists.contains(where: { $0.id == id }) {
+            selectedSetlist = id
+        }
     }
 
     var isDirty: Bool { draft != savedDraft }
@@ -145,7 +175,7 @@ final class LibraryModel: ObservableObject {
             errors = ["TC de inicio no válido: se espera HH:MM:SS:FF."]
             return
         }
-        let song = Song(id: id, title: draft.title, rate: draft.rate, start: start, lines: draft.lines).normalized()
+        let song = Song(id: id, title: draft.title, rate: draft.rate, start: start, lines: draft.lines, cues: draft.cues).normalized()
         do {
             errors = song.problemDescriptions()
             guard errors.isEmpty else { return }

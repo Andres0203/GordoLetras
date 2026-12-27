@@ -6,12 +6,14 @@ struct OperatorView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var library: LibraryModel
     @State private var seek = 0.0
+    @State private var editingSetlists = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             Form {
                 songSection
+                setlistSection
                 inputSection
                 timingSection
                 outputSection
@@ -23,6 +25,14 @@ struct OperatorView: View {
                 status
                 preview
                 controls
+                HStack {
+                    Button(model.snapshot.render.stageMode == .standby ? "Salir de Standby" : "Standby") {
+                        model.toggleStageMode(.standby)
+                    }
+                    Button(model.snapshot.render.stageMode == .blankLyrics ? "Mostrar letras" : "Blank Lyrics Only") {
+                        model.toggleStageMode(.blankLyrics)
+                    }
+                }
                 diagnostics
                 if !model.message.isEmpty {
                     Text(model.message).foregroundColor(.orange)
@@ -40,6 +50,10 @@ struct OperatorView: View {
         }
         .padding(12)
         .frame(minWidth: 1220, minHeight: 640)
+        .onChange(of: library.live) { if $0 { editingSetlists = false } }
+        .sheet(isPresented: $editingSetlists) {
+            SetlistEditor(setlists: library.setlists, songs: library.songs, save: library.saveSetlists)
+        }
     }
 
     private var songSection: some View {
@@ -71,6 +85,21 @@ struct OperatorView: View {
             Button("Biblioteca… (⌘L)") { openWindow(id: "library") }
                 .keyboardShortcut("l", modifiers: .command)
             ForEach(library.warnings, id: \.self) { Text($0).foregroundColor(.orange) }
+        }
+    }
+
+    private var setlistSection: some View {
+        Section("Disparadores por setlist") {
+            Picker("Setlist", selection: Binding(get: { library.selectedSetlist }, set: library.selectSetlist)) {
+                Text("—").tag(UUID?.none)
+                ForEach(library.setlists) { setlist in
+                    Text(setlist.title).tag(Optional(setlist.id))
+                }
+            }
+            ForEach(library.setlistSongs) { song in
+                Button(songLabel(song)) { model.selectSong(song.id) }
+            }
+            Button("Editar setlists…") { editingSetlists = true }.disabled(library.live)
         }
     }
 
@@ -157,6 +186,9 @@ struct OperatorView: View {
                 Text(model.outputStatus.rawValue)
                     .foregroundColor(model.outputStatus == .disconnected ? .red : .secondary)
             }
+            Button(model.standbyImage == nil ? "Elegir imagen de Standby…" : "Cambiar imagen de Standby…") {
+                model.chooseStandbyImage()
+            }.disabled(library.live)
             Toggle("Mostrar timecode en la salida (pruebas)", isOn: $model.showOutputTimecode)
         }
     }
@@ -177,13 +209,27 @@ struct OperatorView: View {
     private var preview: some View {
         let render = model.snapshot.render
         return ZStack {
-            StagePreview(text: render.fullBlack ? "" : render.text, style: render.style)
+            StagePreview(text: render.showsLyrics ? render.text : "", style: render.style,
+                         cueImage: render.showsCue ? render.cueImage : nil,
+                         cueText: render.showsCue ? render.cueText : "")
                 .equatable()
+            if render.showsStandby {
+                if let image = model.standbyImage {
+                    Image(decorative: image, scale: 1).resizable().scaledToFit()
+                } else {
+                    Text("STANDBY").font(.caption).foregroundColor(.white)
+                }
+            }
             if render.fullBlack {
                 Text("FULL BLACK").font(.caption).foregroundColor(.red)
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
+        .overlay(alignment: .bottom) {
+            if render.showsCue && !render.cueText.isEmpty {
+                Text(render.cueText).foregroundColor(.yellow).lineLimit(1).padding(.bottom, 8)
+            }
+        }
     }
 
     private var controls: some View {

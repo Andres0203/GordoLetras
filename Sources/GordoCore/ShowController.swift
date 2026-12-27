@@ -37,12 +37,26 @@ public struct SimulationClock: Equatable, Sendable {
     }
 }
 
+public enum StageMode: String, Equatable, Sendable {
+    case lyrics
+    case blankLyrics
+    case standby
+}
+
 /// What the output must show for a given presentation time.
 public struct RenderState: Equatable, Sendable {
     public var phraseIndex: Int?
     public var text: String
     public var style = LineStyle()
     public var fullBlack: Bool
+    public var stageMode: StageMode = .lyrics
+    public var cueText = ""
+    public var cueID: UUID?
+    public var cueImage: Data?
+    public var showsCue: Bool { !fullBlack && stageMode != .standby }
+    public var showsLyrics: Bool { !fullBlack && stageMode == .lyrics }
+    public var showsStandby: Bool { !fullBlack && stageMode == .standby }
+    public var allowsTimecode: Bool { !fullBlack && stageMode != .standby }
     public var timecode: String
     public var mode: FollowMode
     public var syncState: SyncState
@@ -52,7 +66,7 @@ public struct RenderState: Equatable, Sendable {
 
     /// The output is redrawn only when this changes.
     public func outputKey(includingTimecode: Bool) -> String {
-        "\(contentRevision)|\(fullBlack)|\(phraseIndex ?? -1)|\(includingTimecode ? timecode : "")"
+        "\(contentRevision)|\(fullBlack)|\(stageMode.rawValue)|\(phraseIndex ?? -1)|\(includingTimecode ? timecode : "")|\(showsCue ? cueID?.uuidString ?? "" : "")"
     }
 }
 
@@ -83,6 +97,7 @@ public final class ShowController: @unchecked Sendable {
     private var mode = FollowMode.automatic
     private var manualIndex: Int?
     private var fullBlack = false
+    private var stageMode: StageMode = .lyrics
     private struct Playback {
         var song: Song?
         var origin: Double
@@ -497,6 +512,14 @@ public final class ShowController: @unchecked Sendable {
         }
     }
 
+    public func setStageMode(_ mode: StageMode, at time: Double) {
+        locked {
+            guard stageMode != mode else { return }
+            stageMode = mode
+            note(time, "operator", "stage mode: \(mode.rawValue)")
+        }
+    }
+
     // MARK: Output
 
     private func absolutePosition(at time: Double) -> Double? {
@@ -535,11 +558,20 @@ public final class ShowController: @unchecked Sendable {
         let timeline = playback.timeline
         let relative = relativePosition(position, in: playback)
         let index = mode == .manual ? manualIndex : relative.flatMap { timeline.index(at: $0) }
+        let cue = relative.flatMap { offset -> SongCue? in
+            guard let song = playback.song, !song.cues.isEmpty,
+                  offset >= 0, offset < Song.maximumLength else { return nil }
+            return song.cue(atFrame: Timecode(seconds: offset, rate: song.rate).frameNumber(at: song.rate))
+        }
         return RenderState(
             phraseIndex: index,
             text: index.map { timeline.phrases[$0].text } ?? "",
             style: index.map { timeline.phrases[$0].style } ?? LineStyle(),
             fullBlack: fullBlack,
+            stageMode: stageMode,
+            cueText: cue?.text ?? "",
+            cueID: cue?.id,
+            cueImage: cue?.image,
             timecode: position.map {
                 let rate = source == .simulation ? playback.song?.rate ?? engine.configuration.rate : engine.configuration.rate
                 return Timecode(seconds: $0, rate: rate).description
@@ -561,7 +593,7 @@ public final class ShowController: @unchecked Sendable {
     /// Records the software scheduling error of each automatic phrase onset.
     public func presented(_ state: RenderState, at time: Double) {
         locked {
-            guard state.mode == .automatic, !state.fullBlack, let index = state.phraseIndex else {
+            guard state.mode == .automatic, state.showsLyrics, let index = state.phraseIndex else {
                 lastPresented = nil
                 return
             }

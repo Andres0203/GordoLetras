@@ -98,6 +98,36 @@ final class ShowControllerTests: XCTestCase {
         XCTAssertFalse(show.render(at: 3).fullBlack)
     }
 
+    func testStageModesKeepTheCurrentPhraseAndRespectFullBlack() {
+        let show = ShowController()
+        show.setSource(.simulation, at: 0)
+        show.nextPhrase(at: 0)
+        let lyrics = show.render(at: 0)
+        XCTAssertTrue(lyrics.showsLyrics)
+
+        show.setStageMode(.blankLyrics, at: 1)
+        let blank = show.render(at: 1)
+        XCTAssertFalse(blank.showsLyrics)
+        XCTAssertTrue(blank.allowsTimecode)
+        XCTAssertEqual(blank.phraseIndex, lyrics.phraseIndex)
+        XCTAssertNotEqual(blank.outputKey(includingTimecode: false), lyrics.outputKey(includingTimecode: false))
+
+        show.setStageMode(.standby, at: 2)
+        let standby = show.render(at: 2)
+        XCTAssertTrue(standby.showsStandby)
+        XCTAssertFalse(standby.allowsTimecode)
+        show.setFullBlack(true, at: 3)
+        let black = show.render(at: 3)
+        XCTAssertFalse(black.showsStandby)
+        XCTAssertFalse(black.showsLyrics)
+        XCTAssertFalse(black.allowsTimecode)
+
+        show.setFullBlack(false, at: 4)
+        XCTAssertTrue(show.render(at: 4).showsStandby)
+        show.setStageMode(.lyrics, at: 5)
+        XCTAssertEqual(show.render(at: 5).phraseIndex, lyrics.phraseIndex)
+    }
+
     func testOnsetErrorIsRecordedAndExported() {
         let show = ShowController()
         show.setSource(.simulation, at: 0)

@@ -4,7 +4,7 @@ import Foundation
 public enum SongArchive {
     public static let fileExtension = "gordoletras"
     static let format = "gordoletras.songs"
-    static let version = 2
+    static let version = 3
 
     public enum Failure: Error, Equatable, LocalizedError {
         case unrecognized
@@ -37,6 +37,7 @@ public enum SongArchive {
         var frameRate: Int
         var start: String
         var lines: [Line]
+        var cues: [SongCue]?
     }
 
     private struct Line: Codable {
@@ -49,11 +50,12 @@ public enum SongArchive {
         let records = songs.map { song in
             Record(id: song.id, title: song.title, frameRate: song.rate.rawValue,
                    start: song.start.description,
-                   lines: song.lines.map { Line(tc: $0.time.description, text: $0.text, style: $0.style) })
+                   lines: song.lines.map { Line(tc: $0.time.description, text: $0.text, style: $0.style) },
+                   cues: song.cues.isEmpty ? nil : song.cues)
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(Document(format: format, version: version, songs: records))
+        return try encoder.encode(Document(format: format, version: records.contains { $0.cues != nil } ? version : 2, songs: records))
     }
 
     /// All or nothing: one invalid song rejects the whole document.
@@ -75,7 +77,7 @@ public enum SongArchive {
                 guard (8...200).contains(result.style.size), (0...0xffffff).contains(result.style.rgb) else { throw Failure.invalidSong("Estilo no válido") }
                 return result
             }
-            let song = Song(id: record.id, title: record.title, rate: rate, start: start, lines: lines)
+            let song = Song(id: record.id, title: record.title, rate: rate, start: start, lines: lines, cues: record.cues ?? [])
             if let problem = song.problems().first {
                 throw Failure.invalidSong("«\(record.title)»: \(problem.reason)")
             }
