@@ -153,6 +153,7 @@ struct OperatorView: View {
         let render = model.snapshot.render
         return ZStack {
             StagePreview(text: render.fullBlack ? "" : render.text, style: render.style)
+                .equatable()
             if render.fullBlack {
                 Text("FULL BLACK").font(.caption).foregroundColor(.red)
             }

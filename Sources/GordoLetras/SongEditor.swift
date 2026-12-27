@@ -114,6 +114,7 @@ struct SongEditor: View {
         let style = line?.style ?? LineStyle()
         return StagePreview(text: style.uppercase ? (line?.text ?? "").uppercased() : line?.text ?? "",
                             style: style)
+            .equatable()
             .frame(height: 160).frame(maxWidth: .infinity)
     }
 

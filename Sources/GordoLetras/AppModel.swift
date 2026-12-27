@@ -112,8 +112,10 @@ final class AppModel: ObservableObject {
     private func refresh() {
         let now = HostClock.now()
         show.tick(at: now)
-        snapshot = show.snapshot(at: now)
-        overruns = capture?.overruns ?? 0
+        let updatedSnapshot = show.snapshot(at: now)
+        if snapshot != updatedSnapshot { snapshot = updatedSnapshot }
+        let updatedOverruns = capture?.overruns ?? 0
+        if overruns != updatedOverruns { overruns = updatedOverruns }
         for failure in show.takeCaptures() { save(failure) }
         if now - lastNetworkCheck >= 2 { checkNetwork(at: now) }
     }
