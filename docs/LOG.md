@@ -12,6 +12,7 @@ forma inesperada, lo no exportado se pierde.
 | `overrun`, `overload` | bloques perdidos en la app o sobrecarga de Core Audio |
 | `signal` | la entrada se queda muda y cuándo vuelve |
 | `sync` | cambios de estado del LTC |
+| `song` | salto LTC confirmado entre dos canciones identificadas, sin títulos ni letras |
 | `status` | resumen cada 10 s de captura |
 
 La app solo ve lo que llega al Mac: no conoce el estado interno de la red SoundGrid ni de otros equipos.

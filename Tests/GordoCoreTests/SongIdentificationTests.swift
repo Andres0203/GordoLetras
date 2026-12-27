@@ -10,6 +10,10 @@ final class SongIdentificationTests: XCTestCase {
         ])
     }
 
+    private func damagedSignal(_ seconds: Int) -> [Float] {
+        (0..<(seconds * 48_000)).map { ($0 / 700) % 2 == 0 ? 0.4 : -0.4 }
+    }
+
     private func play(_ seconds: Int, into player: inout Player, rate: FrameRate = .fps25) {
         player.play(ltcSignal(from: Timecode(seconds: Double(seconds), rate: rate), frames: rate.rawValue, rate: rate))
     }
@@ -135,14 +139,28 @@ final class SongIdentificationTests: XCTestCase {
         play(63, into: &player)
         XCTAssertEqual(show.render(at: player.time).text, "A dos")
 
-        let damagedAudio: [Float] = (0..<(5 * 48_000)).map { ($0 / 700) % 2 == 0 ? 0.4 : -0.4 }
-        player.play(damagedAudio)
+        player.play(damagedSignal(5))
         XCTAssertEqual(player.state, .freewheel)
         XCTAssertEqual(show.render(at: player.time).text, "B dos")
         play(69, into: &player)
         XCTAssertEqual(player.state, .locked)
         XCTAssertEqual(show.render(at: player.time).text, "B dos")
         XCTAssertEqual(show.snapshot(at: player.time).songJumps, 0, "continuous boundary crossing")
+    }
+
+    func testJumpBackAfterFreewheelUsesTheSongActuallyOnStage() {
+        let a = song("A", from: 60, to: 65)
+        let b = song("B", from: 65, to: 76)
+        let show = ShowController()
+        show.setRepertoire([b, a])
+        var player = Player(show: show)
+        play(63, into: &player)
+        player.play(damagedSignal(5))
+        XCTAssertEqual(show.snapshot(at: player.time).song?.id, b.id)
+
+        play(61, into: &player)
+        XCTAssertEqual(show.snapshot(at: player.time).song?.id, a.id)
+        XCTAssertEqual(show.snapshot(at: player.time).songJumps, 1)
     }
 
     func testIncompleteOrEmptySongIsOnlyManuallySelectable() {

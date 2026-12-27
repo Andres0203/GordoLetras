@@ -93,7 +93,6 @@ public final class ShowController: @unchecked Sendable {
     private var repertoire: [UUID: Playback]?
     private var ranges: [(id: UUID, range: SongRange)] = []
     private var nextRevision = 0
-    private var lastAcceptedPosition: Double?
     private var songJumps = 0
 
     private static let empty = Playback(song: nil, origin: 0, timeline: PhraseTimeline(phrases: []), revision: -1)
@@ -148,7 +147,6 @@ public final class ShowController: @unchecked Sendable {
         configuration.rate = rate
         engine.reset(configuration: configuration, at: time)
         resetInputLocked()
-        lastAcceptedPosition = nil
         note(time, "config", "frame rate \(rate.rawValue) NDF")
     }
 
@@ -326,18 +324,15 @@ public final class ShowController: @unchecked Sendable {
                     }
                 }
                 previousFrameEnd = end
-                let before = engine.counters
+                let jumps = engine.counters.jumps
+                let previousPosition = engine.position(at: end)
                 engine.ingest(LTCFrameEvent(timecode: timecode, endTime: end,
                                             dropFrame: dropFrame, reverse: reverse))
-                if engine.counters.accepted != before.accepted {
-                    let position = engine.position(at: end)
-                    if engine.counters.jumps != before.jumps,
-                       let previous = match(at: lastAcceptedPosition).uniqueID,
-                       let next = match(at: position).uniqueID, previous != next {
-                        songJumps += 1
-                        note(end, "song", "LTC jump between songs")
-                    }
-                    lastAcceptedPosition = position
+                if engine.counters.jumps != jumps,
+                   let previous = match(at: previousPosition).uniqueID,
+                   let next = match(at: engine.position(at: end)).uniqueID, previous != next {
+                    songJumps += 1
+                    note(end, "song", "LTC jump between songs")
                 }
                 recordTransitions()
             }

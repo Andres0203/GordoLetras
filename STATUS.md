@@ -15,7 +15,7 @@ B06 en `feature/b06-song-identification`, desde `feature/b05-song-timeline` ([PR
 ## Validación
 | Nivel | Estado |
 |---|---|
-| Sintético | 87 pruebas en Linux (Swift 6.0.3) |
+| Sintético | 88 pruebas en Linux (Swift 6.0.3) |
 | macOS | CI de B06 en GitHub Actions, en Intel y Apple Silicon |
 | Físico, MacBook Air M3 (macOS 26.0.1, SoundGrid) | unos 16 min sin fallos, build `45e59ff`, sin pantalla externa |
 | Físico, MacBook Pro (macOS 27.3, SoundGrid) | episodios de audio dañado ligados a sobrecargas de Core Audio |
