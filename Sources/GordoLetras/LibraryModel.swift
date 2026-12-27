@@ -39,6 +39,26 @@ final class LibraryModel: ObservableObject {
     @Published private(set) var songs: [Song] = [] {
         didSet { onSongsChanged(songs) }
     }
+    @Published private(set) var setlists: [ShowSetlist] = []
+    @Published private(set) var selectedSetlist: UUID?
+
+    var setlistSongs: [Song] {
+        guard let setlist = setlists.first(where: { $0.id == selectedSetlist }) else { return [] }
+        return setlist.songs.compactMap { library.song($0) }
+    }
+
+    func selectSetlist(_ id: UUID?) {
+        selectedSetlist = setlists.contains { $0.id == id } ? id : nil
+        defaults.set(selectedSetlist?.uuidString, forKey: "selectedSetlist")
+    }
+
+    func saveSetlists(_ values: [ShowSetlist]) {
+        guard !live, let data = try? JSONEncoder().encode(values) else { return }
+        setlists = values
+        defaults.set(data, forKey: "showSetlists")
+        selectSetlist(selectedSetlist ?? values.first?.id)
+    }
+
     @Published private(set) var warnings: [String] = []
     @Published private(set) var active: Song?
     @Published private(set) var selection: UUID?
@@ -97,6 +117,14 @@ final class LibraryModel: ObservableObject {
         library = SongLibrary(directory: support.appendingPathComponent("GordoLetras/Songs", isDirectory: true))
         songs = library.songs
         warnings = library.warnings
+        if let data = defaults.data(forKey: "showSetlists") {
+            do { setlists = try JSONDecoder().decode([ShowSetlist].self, from: data) }
+            catch { warnings.append("No se pudieron cargar los setlists guardados.") }
+        }
+        if let raw = defaults.string(forKey: "selectedSetlist"), let id = UUID(uuidString: raw),
+           setlists.contains(where: { $0.id == id }) {
+            selectedSetlist = id
+        }
     }
 
     var isDirty: Bool { draft != savedDraft }

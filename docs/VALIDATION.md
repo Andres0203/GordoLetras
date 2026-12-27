@@ -71,3 +71,5 @@ Los CSV pueden contener nombres de equipos: no los subas al repositorio público
 Las comprobaciones físicas de B06, B07 y B08 se ejecutarán juntas al finalizar B08.
 Para B07, comprobar también una transición entre dos indicaciones con imágenes distintas,
 la persistencia al exportar e importar una canción y la prioridad de texto durante la salida.
+Comprobar también que el orden del setlist persiste al reiniciar, que un disparador selecciona
+la canción en Manual y que ⌘R devuelve el control al LTC.

@@ -43,7 +43,6 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   29,97 y drop-frame siguen fuera de alcance.
 - Auto requiere un Blank final para delimitar el rango. Las canciones sin cierre se pueden operar en Manual.
 - La biblioteca escribe en disco en el hilo principal; sin medir con la salida activa.
-- Sin setlists, imágenes, indicaciones.
 - DMG firmado ad hoc, sin notarizar.
 
 ## Datos de HiWire (formato deducido)
@@ -174,8 +173,10 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 ### B07 — Controles de salida
 - Standby con imagen local y Blank Lyrics Only. Full Black tiene prioridad y al quitarlo vuelve
   el modo anterior. Lyrics Control y LTC siguen avanzando durante ambos modos.
-- Pendientes disparadores por setlist y validación física.
+- Pendiente la validación física de B07.
 - B07 añade una pista de indicaciones de texto por canción, con edición por frames, simulación,
   salida y archivos v3 cuando hay indicaciones. Los v1 y v2 siguen siendo legibles.
 - Las indicaciones pueden incluir una imagen por intervalo. Se guardan dentro de la canción y se muestran
   en simulación y HDMI. Con texto visible, la imagen baja de intensidad para facilitar la lectura.
+- Los setlists se guardan localmente y presentan disparadores de canción en el orden definido por
+  el operador. Se pueden accionar durante Live. La edición de los setlists queda protegida durante Live.
