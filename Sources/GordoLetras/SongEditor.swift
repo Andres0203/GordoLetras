@@ -525,12 +525,11 @@ struct SongEditor: View {
                 }.labelsHidden().fixedSize().help("Espacio marca el TC de la frase")
             }
             Spacer(minLength: 0)
-            Button { anchor = nil; editingTiming = true }
-                        .help("TC y rango · identificación, fin de letras y desfase de eventos") label: {
+            Button { anchor = nil; editingTiming = true } label: {
                 Label("Compensar TC…", systemImage: "arrow.left.arrow.right")
             }
             .buttonStyle(StudioButtonStyle()).fixedSize()
-            .help("Desplazar tiempos y ajustar el rango de identificación")
+            .help("TC y rango · identificación, fin de letras y desfase de eventos")
         }
     }
 

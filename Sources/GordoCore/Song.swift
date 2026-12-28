@@ -205,9 +205,12 @@ public struct Song: Equatable, Identifiable, Sendable {
     public mutating func moveCue(_ id: UUID, by frames: Int) -> Bool {
         guard let index = cues.firstIndex(where: { $0.id == id }),
               abs(Double(frames)) <= Double(rate.framesPerDay / 2) else { return false }
+        let (start, startOverflow) = cues[index].startFrame.addingReportingOverflow(frames)
+        let (end, endOverflow) = cues[index].endFrame.addingReportingOverflow(frames)
+        guard !startOverflow, !endOverflow else { return false }
         var moved = cues
-        moved[index].startFrame += frames
-        moved[index].endFrame += frames
+        moved[index].startFrame = start
+        moved[index].endFrame = end
         moved.sort { $0.startFrame < $1.startFrame }
         var candidate = self
         candidate.cues = moved
