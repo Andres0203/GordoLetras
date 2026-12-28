@@ -5,15 +5,43 @@ import SwiftUI
 struct OperatorView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var library: LibraryModel
+    var showsSongList = true
     @State private var seek = 0.0
     @State private var editingSetlists = false
+    @State private var clockOpen = false
+    @State private var consultedSong: UUID?
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
+        VStack(spacing: 4) {
+          VSplitView {
+            mainPanels
+            if let song = library.songs.first(where: { $0.id == consultedSong }) ?? model.snapshot.song {
+                LiveTimeline(song: song, timecode: model.snapshot.render.timecode,
+                             canEdit: song.id == model.snapshot.song?.id,
+                             apply: library.applyTimeline)
+                    .frame(minHeight: 150, idealHeight: 195)
+            }
+          }
+          HStack {
+              ForEach(model.triggers.indices, id: \.self) { i in
+                  let clip = model.triggers[i]
+                  Button("\(i + 1) · \(clip.name.isEmpty ? "Clip" : clip.name)") { model.fireTrigger(i) }
+                      .tint(model.snapshot.render.triggerSlot == i ? .blue : .secondary)
+                      .disabled(!clip.hasContent || model.snapshot.render.fullBlack || model.snapshot.render.showsStandby)
+              }
+          }.controlSize(.small).padding(6)
+        }
+        .frame(minWidth: 1120, minHeight: 670)
+    }
+
+    private var mainPanels: some View {
         HSplitView {
             Form {
-                songSection
-                setlistSection
+                if showsSongList {
+                    songSection
+                    setlistSection
+                }
                 inputSection
                 timingSection
                 outputSection
@@ -23,10 +51,14 @@ struct OperatorView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    status
+                    HStack {
+                        status
+                        Spacer()
+                        Button { clockOpen.toggle() } label: { Label("Reloj", systemImage: "clock") }
+                            .popover(isPresented: $clockOpen) { clockControls.padding().frame(width: 420) }
+                    }
                     preview
                     controls
-                    clockControls
                     HStack {
                         Button(model.snapshot.render.stageMode == .standby ? "Salir de Standby" : "Standby") {
                             model.toggleStageMode(.standby)
@@ -53,7 +85,7 @@ struct OperatorView: View {
                 .frame(minWidth: 280)
         }
         .padding(12)
-        .frame(minWidth: 1220, minHeight: 640)
+        .frame(minHeight: 430)
         .onChange(of: library.live) { if $0 { editingSetlists = false } }
         .sheet(isPresented: $editingSetlists) {
             SetlistEditor(setlists: library.setlists, songs: library.songs, save: library.saveSetlists)
@@ -80,6 +112,16 @@ struct OperatorView: View {
                 }
             case .unique, .inactive:
                 EmptyView()
+            }
+            Picker("Consultar canción", selection: $consultedSong) {
+                Text("Canción activa").tag(UUID?.none)
+                ForEach(library.songs) { song in Text(songLabel(song)).tag(Optional(song.id)) }
+            }
+            if let consultedSong {
+                Button("Activar canción") {
+                    model.selectSong(consultedSong)
+                    self.consultedSong = nil
+                }
             }
             Menu("Seleccionar en Manual") {
                 ForEach(library.songs) { song in
@@ -209,11 +251,11 @@ struct OperatorView: View {
         let render = model.snapshot.render
         return HStack(spacing: 16) {
             Text(render.syncState.rawValue)
-                .font(.title2.bold())
+                .font(.callout.bold())
                 .foregroundColor(color(render.syncState))
-            Text(render.timecode).font(.system(.title, design: .monospaced))
+            Text(render.timecode).font(.system(.callout, design: .monospaced))
             Text(render.mode.rawValue)
-                .font(.title2)
+                .font(.callout)
                 .foregroundColor(render.mode == .manual ? .orange : .secondary)
         }
     }
@@ -243,12 +285,26 @@ struct OperatorView: View {
         let render = model.snapshot.render
         let appearance = model.appearance(for: render.songID)
         return ZStack {
-            StagePreview(text: render.showsLyrics ? render.text : "", style: render.style,
-                         cueImage: render.showsCue ? render.cueImage : nil,
-                         cueText: render.showsCue && appearance.showsDirections ? render.cueText : "",
-                         appearance: render.fullBlack || render.showsStandby ? DisplayAppearance() : appearance,
-                         nextText: render.showsLyrics ? render.nextText : "")
-                .equatable()
+            GeometryReader { proxy in
+                let stage = CGRect(origin: .zero, size: proxy.size)
+                let composition = render.trigger?.layout(in: stage)
+                let lyrics = composition?.lyrics ?? stage
+                if !lyrics.isEmpty {
+                    StagePreview(text: render.showsLyrics ? render.text : "", style: render.style,
+                                 cueImage: render.showsCue ? render.cueImage : nil,
+                                 cueText: render.showsCue && appearance.showsDirections ? render.cueText : "",
+                                 appearance: render.fullBlack || render.showsStandby ? DisplayAppearance() : appearance,
+                                 nextText: render.showsLyrics ? render.nextText : "")
+                        .equatable()
+                        .frame(width: lyrics.width, height: lyrics.height)
+                        .position(x: lyrics.midX, y: stage.height - lyrics.midY)
+                }
+                if let clip = render.trigger, let region = composition?.clip {
+                    TriggerPreview(clip: clip).equatable()
+                        .frame(width: region.width, height: region.height)
+                        .clipped().position(x: region.midX, y: stage.height - region.midY)
+                }
+            }
             if render.showsStandby {
                 if let image = model.standbyImage {
                     Image(decorative: image, scale: 1).resizable().scaledToFit()
@@ -256,18 +312,16 @@ struct OperatorView: View {
                     Text("STANDBY").font(.caption).foregroundColor(.white)
                 }
             }
-            if render.fullBlack {
-                Text("FULL BLACK").font(.caption).foregroundColor(.red)
-            }
+
         }
         .aspectRatio(16 / 9, contentMode: .fit)
         .overlay {
-            if render.allowsTimecode && model.clockAppearance.visible {
+            if render.trigger?.placement != .full && render.allowsTimecode && model.clockAppearance.visible {
                 ClockPreview(text: model.clockLabel, appearance: model.clockAppearance)
             }
         }
         .overlay(alignment: .bottom) {
-            if render.showsCue && appearance.showsDirections && !render.cueText.isEmpty {
+            if render.trigger?.placement != .full && render.showsCue && appearance.showsDirections && !render.cueText.isEmpty {
                 Text(render.cueText).foregroundColor(.yellow).lineLimit(1).padding(.bottom, 8)
             }
         }

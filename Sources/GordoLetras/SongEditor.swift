@@ -60,7 +60,6 @@ struct SongEditor: View {
         .onChange(of: model.live) { if $0 { anchor = nil; editing = nil; importing = false; editingCues = false } }
         .sheet(isPresented: $editingCues) {
             CueEditor(song: song, cursor: cursor) { cues in
-                guard !model.live else { return }
                 model.draft.cues = cues
             }
         }
@@ -96,7 +95,7 @@ struct SongEditor: View {
                             model.errors = failure.problems.map { "Línea \($0.line) · \($0.reason)" }
                             importing = false
                         } catch { model.errors = [error.localizedDescription] }
-                    }.disabled(model.live)
+                    }
                 }
             }.padding()
         }
@@ -290,7 +289,7 @@ struct SongEditor: View {
                             TextField("Blank", text: Binding(get: {
                                 song.lines.indices.contains(i) ? song.lines[i].text : ""
                             }, set: { text in
-                                guard !model.live, model.draft.lines.indices.contains(i) else { return }
+                                guard model.draft.lines.indices.contains(i) else { return }
                                 model.draft.lines[i].text = text
                             }), axis: .vertical).focused($editing, equals: i)
                         }.padding(3).background(selected.contains(i) ? Color.accentColor.opacity(0.4) : .clear).id(i)
@@ -338,7 +337,6 @@ struct SongEditor: View {
     }
 
     private func commit(_ value: Song, _ group: Set<Int>) {
-        guard !model.live else { return }
         anchor = nil
         editing = nil
         model.draft.lines = value.lines

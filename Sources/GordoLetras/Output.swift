@@ -18,8 +18,9 @@ final class OutputController {
     var onUpdate: ((RenderState, _ target: Double, _ lead: Double) -> Void)?
 
     var standbyImage: CGImage? { didSet { view.standbyImage = standbyImage } }
-    var appearance = DisplayAppearance()
-    var songAppearances: [UUID: DisplayAppearance] = [:]
+    private var lastAppliedState: RenderState?
+    var appearance = DisplayAppearance() { didSet { refreshAppearance() } }
+    var songAppearances: [UUID: DisplayAppearance] = [:] { didSet { refreshAppearance() } }
     var clockText = "" { didSet { view.clockText = clockText } }
     var clockAppearance = ClockAppearance() { didSet { view.clockAppearance = clockAppearance } }
     var onEscape: () -> Void = {}
@@ -59,13 +60,24 @@ final class OutputController {
         window?.orderOut(nil)
     }
 
-    private func apply(_ state: RenderState, target: Double) {
+    private func refreshAppearance() {
+        guard let state = lastAppliedState else { return }
+        updateAppearance(for: state)
+        view.apply(state)
+    }
+
+    private func updateAppearance(for state: RenderState) {
         let settings = (state.songID.flatMap { songAppearances[$0] } ?? appearance)
             .reservingSecondarySpace(state.showsLyrics && !state.nextText.isEmpty)
         if settings != view.displayAppearance {
             view.displayAppearance = settings
             view.layoutSubtreeIfNeeded()
         }
+    }
+
+    private func apply(_ state: RenderState, target: Double) {
+        lastAppliedState = state
+        updateAppearance(for: state)
         view.apply(state)
         appliedUpdates += 1
         let late = HostClock.now() - target
@@ -100,6 +112,13 @@ final class OutputWindow: NSWindow {
 final class OutputView: NSView {
     var displayAppearance = DisplayAppearance() { didSet { needsLayout = true } }
     private let standby = CALayer()
+    private let triggerLayer = CALayer()
+    private let triggerImage = CALayer()
+    private let triggerText = CATextLayer()
+    private var trigger: StageTrigger?
+
+    private var lyricRegion: CGRect { trigger?.layout(in: bounds).lyrics ?? bounds }
+
     private let cueImage = CALayer()
     private var imageData: Data?
     var standbyImage: CGImage? {
@@ -145,6 +164,15 @@ final class OutputView: NSView {
         cueImage.contentsGravity = .resizeAspect
         cueImage.isHidden = true
         layer?.addSublayer(cueImage)
+        layer?.addSublayer(triggerLayer)
+        triggerLayer.addSublayer(triggerImage)
+        triggerLayer.addSublayer(triggerText)
+        triggerLayer.isHidden = true
+        triggerLayer.masksToBounds = true
+        triggerImage.contentsGravity = .resizeAspect
+        triggerText.isWrapped = true
+        triggerText.alignmentMode = .center
+        triggerText.foregroundColor = NSColor.white.cgColor
         for text in [phrase, timecode, cue, nextPhrase, clock] {
             text.alignmentMode = .center
             text.isWrapped = true
@@ -171,7 +199,17 @@ final class OutputView: NSView {
         let size = bounds.size
         standby.frame = bounds
         cueImage.frame = bounds
-        let box = StageText.box(in: size, appearance: displayAppearance)
+        let region = lyricRegion
+        let box = StageText.box(in: region.size, appearance: displayAppearance)
+            .offsetBy(dx: region.minX, dy: region.minY)
+        if let trigger {
+            triggerLayer.frame = trigger.layout(in: bounds).clip
+            triggerImage.frame = triggerLayer.bounds
+            let padding = triggerLayer.bounds.width * 0.05
+            triggerText.frame = triggerLayer.bounds.insetBy(dx: padding, dy: triggerLayer.bounds.height * 0.10)
+            triggerText.fontSize = max(1, min(triggerLayer.bounds.width / 18, triggerLayer.bounds.height / 5))
+            triggerText.contentsScale = scale
+        }
         phrase.frame = box
         let secondaryHeight = StageText.secondaryHeight(in: size, appearance: displayAppearance)
         nextPhrase.frame = CGRect(x: box.minX, y: box.minY - secondaryHeight, width: box.width, height: secondaryHeight)
@@ -203,17 +241,28 @@ final class OutputView: NSView {
 
     private func updatePhrase() {
         phrase.string = StageText.attributed(text, style: style,
-                                             size: StageText.fittedSize(text, style: style, stage: bounds.size, appearance: displayAppearance),
+                                             size: StageText.fittedSize(text, style: style, stage: lyricRegion.size, appearance: displayAppearance),
                                              appearance: displayAppearance)
     }
 
     func apply(_ state: RenderState) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        allowsTimecode = state.allowsTimecode
+        if trigger != state.trigger {
+            trigger = state.trigger
+            triggerLayer.isHidden = trigger == nil
+            triggerLayer.opacity = Float(max(0, min(100, trigger?.opacity ?? 100))) / 100
+            triggerLayer.backgroundColor = DisplayAppearance.color(trigger?.backgroundRGB ?? 0).cgColor
+            triggerImage.contents = CueImage.decode(trigger?.image)
+            triggerText.string = trigger?.text
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+        let replaced = trigger?.placement == .full
+        allowsTimecode = state.allowsTimecode && !replaced
         standby.isHidden = !state.showsStandby
         layer?.backgroundColor = (state.fullBlack || state.showsStandby ? NSColor.black : displayAppearance.backgroundColor).cgColor
-        let hasPhrase = state.showsLyrics && state.phraseIndex != nil
+        let hasPhrase = !replaced && state.showsLyrics && state.phraseIndex != nil
         if !hasPhrase {
             phrase.removeAllAnimations()
             nextPhrase.removeAllAnimations()
@@ -240,16 +289,16 @@ final class OutputView: NSView {
         nextPhrase.string = state.nextText
             .split(separator: "\n", omittingEmptySubsequences: false)
             .prefix(max(0, displayAppearance.type.secondaryLines)).joined(separator: "\n")
-        clockAllowed = state.allowsTimecode
+        clockAllowed = allowsTimecode
         clock.isHidden = !clockAllowed || clockText.isEmpty
         if state.cueImage != imageData {
             imageData = state.cueImage
             cueImage.contents = CueImage.decode(imageData)
         }
-        cueImage.isHidden = !state.showsCue || state.cueImage == nil
+        cueImage.isHidden = replaced || !state.showsCue || state.cueImage == nil
         let hasText = (state.showsLyrics && !state.text.isEmpty) || (displayAppearance.showsDirections && !state.cueText.isEmpty)
         cueImage.opacity = hasText ? Float(CueImage.opacityBehindText) : 1
-        cue.isHidden = !state.showsCue || !displayAppearance.showsDirections || state.cueText.isEmpty
+        cue.isHidden = replaced || !state.showsCue || !displayAppearance.showsDirections || state.cueText.isEmpty
         cue.string = state.cueText
         timecode.isHidden = !showTimecode || !allowsTimecode
         if state.text != text || state.style != style {

@@ -5,7 +5,9 @@ import SwiftUI
 struct LibraryView: View {
     @ObservedObject var model: LibraryModel
     var focusMode = false
-    @State private var focusSidebarVisible = false
+    var showsSetlist = true
+    @State private var search = ""
+    @State private var searching = false
     /// Selection waiting for the operator to accept losing the draft.
     @State private var pending: Pending?
     @State private var confirmingDelete = false
@@ -17,22 +19,17 @@ struct LibraryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if focusMode {
-                Button(focusSidebarVisible ? "Ocultar biblioteca" : "Mostrar biblioteca") {
-                    focusSidebarVisible.toggle()
-                }
-            }
             HSplitView {
-                if !focusMode || focusSidebarVisible {
+                if showsSetlist {
                     sidebar
                 }
                 editor.frame(minWidth: 670, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
         .padding(12)
-        .frame(minWidth: focusMode && !focusSidebarVisible ? 710 : 1030, minHeight: 610)
+        .frame(minWidth: showsSetlist ? 1030 : 710, minHeight: 610)
         .overlay(alignment: .top) {
-            if model.live { Text("LIVE · Edición bloqueada durante captura o salida").padding(6).background(.regularMaterial) }
+            if model.live { Text("LIVE · HDMI conserva los cambios anteriores hasta aplicar").padding(6).background(.regularMaterial) }
         }
         .confirmationDialog(hiWireTitle,
                             isPresented: Binding(get: { model.pendingHiWire != nil },
@@ -63,8 +60,20 @@ struct LibraryView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading) {
+            HStack {
+                Text("Setlist").font(.headline)
+                Spacer()
+                Button { request(.create(Song(title: "Canción nueva"))) } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Añadir canción").disabled(model.live)
+                Button {
+                    searching.toggle()
+                    if !searching { search = "" }
+                } label: { Image(systemName: "magnifyingglass") }
+                    .accessibilityLabel("Buscar canciones")
+            }
+            if searching { TextField("Buscar canciones", text: $search) }
             List(selection: Binding(get: { model.selection }, set: { request(.select($0)) })) {
-                ForEach(model.songs) { song in
+                ForEach(model.songs.filter { search.isEmpty || $0.title.localizedStandardContains(search) }) { song in
                     HStack {
                         Text(song.title)
                         Spacer()
@@ -76,7 +85,6 @@ struct LibraryView: View {
                 }
             }
             HStack {
-                Button("Nueva") { request(.create(Song(title: "Canción nueva"))) }.disabled(model.live)
                 Button("Importar…") { model.importFile() }.disabled(model.live)
                 Button("Exportar todo…") { model.export(all: true) }.disabled(model.songs.isEmpty)
             }
@@ -101,7 +109,7 @@ struct LibraryView: View {
     }
 
     private func request(_ action: Pending) {
-        if case .select(let id) = action, id == model.selection || (model.live && model.isDirty) { return }
+        if case .select(let id) = action, id == model.selection { return }
         if model.isDirty { pending = action } else { apply(action) }
     }
 
@@ -139,7 +147,7 @@ struct LibraryView: View {
                         Text("Revisa el TC inicial y los fps. Se conservan los TC absolutos.")
                         Button("Deshacer") { model.restore(redo: false) }
                     }
-                }.disabled(model.live)
+                }
                 if let song = model.songs.first(where: { $0.id == model.selection }) {
                     if let range = SongRange(song) {
                         Text("Rango automático guardado: \(range.start.description) a \(range.end.description) (fin excluido).")
@@ -151,10 +159,10 @@ struct LibraryView: View {
                 }
                 notices
                 HStack {
-                    Button("Guardar (⌘S)") { model.save() }
+                    Button(model.live ? "Aplicar a salida" : "Guardar (⌘S)") { model.save(applyToStage: model.live) }
                         .keyboardShortcut("s", modifiers: .command)
-                        .disabled(model.live || !model.isDirty)
-                    Button("Descartar") { model.select(model.selection) }.disabled(model.live || !model.isDirty)
+                        .disabled(!model.isDirty)
+                    Button("Descartar") { model.select(model.selection) }.disabled(!model.isDirty)
                     Button("Seleccionar en Manual") {
                         model.activate()
                     }

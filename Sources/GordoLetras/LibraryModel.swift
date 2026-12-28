@@ -37,7 +37,7 @@ extension SongDraft {
 @MainActor
 final class LibraryModel: ObservableObject {
     @Published private(set) var songs: [Song] = [] {
-        didSet { onSongsChanged(songs) }
+        didSet { if !publishingToStage { onSongsChanged(songs) } }
     }
     @Published private(set) var setlists: [ShowSetlist] = []
     @Published private(set) var selectedSetlist: UUID?
@@ -79,7 +79,7 @@ final class LibraryModel: ObservableObject {
     }
 
     func restore(redo: Bool) {
-        guard !live, let value = redo ? history.redo(from: draft) : history.undo(from: draft) else { return }
+        guard let value = redo ? history.redo(from: draft) : history.undo(from: draft) else { return }
         replaceDraft(value)
         errors = []
         message = ""
@@ -104,6 +104,8 @@ final class LibraryModel: ObservableObject {
     }
     @Published var pendingHiWire: HiWireImport?
 
+    private var publishingToStage = false
+    var onApplyToStage: ([Song], UUID) -> Void = { _, _ in }
     var onSongsChanged: ([Song]) -> Void = { _ in }
     var onSelectSong: (UUID?) -> Void = { _ in }
 
@@ -146,7 +148,6 @@ final class LibraryModel: ObservableObject {
 
     /// Discards the draft: the view asks first when it is dirty.
     func select(_ id: UUID?) {
-        guard !live || !isDirty else { return }
         selection = id
         savedDraft = id.flatMap { library.song($0) }.map(SongDraft.init) ?? SongDraft()
         draft = savedDraft
@@ -167,8 +168,8 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    func save() {
-        guard !live else { return }
+    func save(applyToStage: Bool = false) {
+        guard !live || applyToStage else { return }
         guard let id = selection, library.song(id) != nil else { return }
         guard let start = SongText.timecode(draft.start.trimmingCharacters(in: .whitespaces), rate: draft.rate)
         else {
@@ -180,7 +181,8 @@ final class LibraryModel: ObservableObject {
             errors = song.problemDescriptions()
             guard errors.isEmpty else { return }
             try library.save(song)
-            songs = library.songs
+            if applyToStage { publishSongs(for: song.id) }
+            else { songs = library.songs }
             // Show exactly what was stored.
             var stored = draft
             stored.title = song.title
@@ -188,12 +190,34 @@ final class LibraryModel: ObservableObject {
             replaceDraft(stored)
             savedDraft = stored
             history.breakGroup()
-            message = activeIsStale && active?.id == id
+            message = applyToStage ? "Cambios aplicados a salida." : activeIsStale && active?.id == id
                 ? "Guardada. La salida sigue con la versión anterior hasta que la vuelvas a activar."
                 : "Guardada."
         } catch {
             errors = [error.localizedDescription]
         }
+    }
+
+    func applyTimeline(_ updated: Song, replacing original: Song) -> Bool {
+        guard active?.id == original.id, library.song(original.id) == original,
+              updated.id == original.id, updated.start == original.start, updated.rate == original.rate,
+              SongRange(updated) == SongRange(original), updated.problems().isEmpty,
+              selection != original.id || !isDirty else { return false }
+        do {
+            try library.save(updated)
+            publishSongs(for: updated.id)
+            if selection == updated.id { select(updated.id) }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func publishSongs(for id: UUID) {
+        publishingToStage = true
+        songs = library.songs
+        publishingToStage = false
+        onApplyToStage(songs, id)
     }
 
     func activate() {

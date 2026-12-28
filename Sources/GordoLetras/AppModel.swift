@@ -43,6 +43,21 @@ final class AppModel: ObservableObject {
     @Published var overloads = 0
     @Published var message = ""
     @Published private(set) var standbyImage: CGImage?
+    @Published private(set) var triggers = Array(repeating: StageTrigger(), count: 8)
+
+    func saveTrigger(_ trigger: StageTrigger, at slot: Int) {
+        guard triggers.indices.contains(slot), snapshot.render.triggerSlot != slot else { return }
+        triggers[slot] = trigger
+        defaults.set(try? JSONEncoder().encode(triggers), forKey: "showTriggers")
+    }
+
+    func fireTrigger(_ slot: Int) {
+        guard triggers.indices.contains(slot) else { return }
+        let now = HostClock.now()
+        show.toggleTrigger(slot, clip: triggers[slot], at: now)
+        updatePlayback(at: now)
+    }
+
     @Published private(set) var displayAppearance = DisplayAppearance()
     @Published private(set) var songAppearances: [UUID: DisplayAppearance] = [:]
     @Published private(set) var clockAppearance = ClockAppearance()
@@ -59,7 +74,6 @@ final class AppModel: ObservableObject {
     }
 
     func saveDisplayAppearance(_ appearance: DisplayAppearance?, songID: UUID?, clock: ClockAppearance?) {
-        guard !library.live else { return }
         if let songID {
             songAppearances[songID] = appearance
             defaults.set(try? JSONEncoder().encode(songAppearances), forKey: "songAppearances")
@@ -144,12 +158,21 @@ final class AppModel: ObservableObject {
         show.configure(rate: rate, at: HostClock.now())
         show.setFreewheel(seconds: freewheelMs / 1000, at: HostClock.now())
         show.setDamagedSignal(seconds: damagedSeconds, at: HostClock.now())
+        library.onApplyToStage = { [weak self] songs, id in
+            guard let self else { return }
+            self.show.setRepertoire(songs, applying: id)
+            self.updatePlayback(at: HostClock.now())
+        }
         library.onSongsChanged = { [weak self] songs in self?.show.setRepertoire(songs) }
         library.onSelectSong = { [weak self] id in self?.selectSong(id) }
         show.setRepertoire(library.songs)
         library.restoreSelection()
         applyLatency()
         output.offset = outputOffsetMs / 1000
+        if let data = defaults.data(forKey: "showTriggers"),
+           let values = try? JSONDecoder().decode([StageTrigger].self, from: data), values.count == 8 {
+            triggers = values
+        }
         if let data = defaults.data(forKey: "displayAppearance"),
            let appearance = try? JSONDecoder().decode(DisplayAppearance.self, from: data) {
             displayAppearance = appearance

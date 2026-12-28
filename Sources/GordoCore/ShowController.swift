@@ -54,6 +54,8 @@ public struct RenderState: Equatable, Sendable {
     public var cueID: UUID?
     public var cueImage: Data?
     public var songID: UUID?
+    public var triggerSlot: Int?
+    public var trigger: StageTrigger?
     public var nextText = ""
     public var showsCue: Bool { !fullBlack && stageMode != .standby }
     public var showsLyrics: Bool { !fullBlack && stageMode == .lyrics }
@@ -68,7 +70,7 @@ public struct RenderState: Equatable, Sendable {
 
     /// The output is redrawn only when this changes.
     public func outputKey(includingTimecode: Bool) -> String {
-        "\(contentRevision)|\(fullBlack)|\(stageMode.rawValue)|\(phraseIndex ?? -1)|\(includingTimecode ? timecode : "")|\(showsCue ? cueID?.uuidString ?? "" : "")"
+        "\(contentRevision)|\(fullBlack)|\(stageMode.rawValue)|\(phraseIndex ?? -1)|\(includingTimecode ? timecode : "")|\(showsCue ? cueID?.uuidString ?? "" : "")|\(triggerSlot ?? -1)"
     }
 }
 
@@ -100,6 +102,7 @@ public final class ShowController: @unchecked Sendable {
     private var manualIndex: Int?
     private var fullBlack = false
     private var stageMode: StageMode = .lyrics
+    private var triggerPlayback = TriggerPlayback()
     private struct Playback {
         var song: Song?
         var origin: Double
@@ -180,7 +183,7 @@ public final class ShowController: @unchecked Sendable {
     }
 
     /// Stages saved timelines. An active manual selection retains its loaded version.
-    public func setRepertoire(_ songs: [Song]) {
+    public func setRepertoire(_ songs: [Song], applying editID: UUID? = nil) {
         locked {
             var playback: [UUID: Playback] = [:]
             var entries: [(id: UUID, range: SongRange)] = []
@@ -194,6 +197,19 @@ public final class ShowController: @unchecked Sendable {
             }
             repertoire = playback
             ranges = entries
+            if let editID, selected.song?.id == editID, let updated = playback[editID] {
+                let current = manualIndex.flatMap { index in
+                    selected.timeline.phrases.indices.contains(index) ? selected.timeline.phrases[index] : nil
+                }
+                if let current {
+                    manualIndex = updated.timeline.phrases.firstIndex {
+                        $0.start == current.start && $0.text == current.text
+                    } ?? updated.timeline.phrases.firstIndex { $0.text == current.text }
+                        ?? updated.timeline.phrases.indices.last.map { min(current.id, $0) }
+                }
+                selected = updated
+                lastPresented = nil
+            }
         }
     }
 
@@ -414,6 +430,10 @@ public final class ShowController: @unchecked Sendable {
     public func tick(at time: Double) {
         locked {
             engine.advance(to: time)
+            if triggerPlayback.slot != nil {
+                let songID = playback(for: match(at: absolutePosition(at: time))).song?.id
+                triggerPlayback.advance(to: time, songID: songID)
+            }
             recordTransitions()
         }
     }
@@ -510,6 +530,7 @@ public final class ShowController: @unchecked Sendable {
     public func setFullBlack(_ on: Bool, at time: Double) {
         locked {
             fullBlack = on
+            if on { triggerPlayback = TriggerPlayback() }
             note(time, "operator", on ? "full black on" : "full black off")
         }
     }
@@ -518,7 +539,16 @@ public final class ShowController: @unchecked Sendable {
         locked {
             guard stageMode != mode else { return }
             stageMode = mode
+            if mode == .standby { triggerPlayback = TriggerPlayback() }
             note(time, "operator", "stage mode: \(mode.rawValue)")
+        }
+    }
+
+    public func toggleTrigger(_ slot: Int, clip: StageTrigger, at time: Double) {
+        locked {
+            guard !fullBlack, stageMode != .standby else { return }
+            let songID = playback(for: match(at: absolutePosition(at: time))).song?.id
+            triggerPlayback.toggle(slot, clip: clip, at: time, songID: songID)
         }
     }
 
@@ -556,7 +586,7 @@ public final class ShowController: @unchecked Sendable {
         position.map { SyncEngine.difference($0, playback.origin) }
     }
 
-    private func renderLocked(position: Double?, playback: Playback) -> RenderState {
+    private func renderLocked(position: Double?, playback: Playback, at time: Double) -> RenderState {
         let timeline = playback.timeline
         let relative = relativePosition(position, in: playback)
         let index = mode == .manual ? manualIndex : relative.flatMap { timeline.index(at: $0) }
@@ -565,6 +595,7 @@ public final class ShowController: @unchecked Sendable {
                   offset >= 0, offset < Song.maximumLength else { return nil }
             return song.cue(atFrame: Timecode(seconds: offset, rate: song.rate).frameNumber(at: song.rate))
         }
+        let clip = triggerPlayback.visible(at: time, songID: playback.song?.id)
         return RenderState(
             phraseIndex: index,
             text: index.map { timeline.phrases[$0].text } ?? "",
@@ -575,6 +606,8 @@ public final class ShowController: @unchecked Sendable {
             cueID: cue?.id,
             cueImage: cue?.image,
             songID: playback.song?.id,
+            triggerSlot: clip == nil ? nil : triggerPlayback.slot,
+            trigger: clip,
             nextText: index.flatMap { current in
                 let next = current + 1
                 return timeline.phrases.indices.contains(next) ? timeline.phrases[next].text : nil
@@ -592,7 +625,7 @@ public final class ShowController: @unchecked Sendable {
     public func render(at time: Double) -> RenderState {
         locked {
             let position = absolutePosition(at: time)
-            return renderLocked(position: position, playback: playback(for: match(at: position)))
+            return renderLocked(position: position, playback: playback(for: match(at: position)), at: time)
         }
     }
 
@@ -637,7 +670,7 @@ public final class ShowController: @unchecked Sendable {
             let position = absolutePosition(at: time)
             let songMatch = match(at: position)
             let playback = playback(for: songMatch)
-            return ShowSnapshot(render: renderLocked(position: position, playback: playback),
+            return ShowSnapshot(render: renderLocked(position: position, playback: playback, at: time),
                          song: playback.song, phrases: playback.timeline.phrases, songMatch: songMatch,
                          songJumps: songJumps, level: level, counters: engine.counters,
                          residualMilliseconds: engine.lastResidual * 1000,

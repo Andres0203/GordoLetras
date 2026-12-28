@@ -1,0 +1,71 @@
+import XCTest
+@testable import GordoCore
+
+final class B08OperationTests: XCTestCase {
+    func testTriggerExclusivityAndFixedOutputControls() {
+        let show = ShowController()
+        var first = StageTrigger()
+        first.text = "Primera prueba"
+        var second = StageTrigger()
+        second.text = "Segunda prueba"
+        second.durationSeconds = 2
+        show.toggleTrigger(0, clip: first, at: 0)
+        XCTAssertEqual(show.render(at: 0).triggerSlot, 0)
+        show.toggleTrigger(1, clip: second, at: 1)
+        XCTAssertEqual(show.render(at: 2).trigger?.text, second.text)
+        XCTAssertNil(show.render(at: 3).trigger)
+        show.toggleTrigger(0, clip: first, at: 4)
+        show.setStageMode(.blankLyrics, at: 4)
+        XCTAssertEqual(show.render(at: 4).trigger?.text, first.text)
+        show.setStageMode(.standby, at: 5)
+        show.setStageMode(.lyrics, at: 6)
+        XCTAssertNil(show.render(at: 6).trigger)
+        show.toggleTrigger(0, clip: first, at: 7)
+        show.setFullBlack(true, at: 7)
+        show.setFullBlack(false, at: 8)
+        XCTAssertNil(show.render(at: 8).trigger)
+        show.toggleTrigger(0, clip: first, at: 9)
+        show.toggleTrigger(0, clip: first, at: 10)
+        XCTAssertNil(show.render(at: 10).trigger)
+    }
+
+    func testTriggerCanSurviveSongChange() {
+        let show = ShowController()
+        let first = Song(title: "Prueba A")
+        let second = Song(title: "Prueba B")
+        show.setRepertoire([first, second])
+        show.selectSong(first.id, at: 0)
+        var clip = StageTrigger()
+        clip.text = "Prueba"
+        show.toggleTrigger(0, clip: clip, at: 0)
+        show.selectSong(second.id, at: 1)
+        show.tick(at: 1)
+        XCTAssertNil(show.render(at: 1).trigger)
+        clip.survivesSongChange = true
+        show.toggleTrigger(0, clip: clip, at: 2)
+        show.selectSong(first.id, at: 3)
+        XCTAssertEqual(show.render(at: 3).triggerSlot, 0)
+    }
+
+    func testApplyingSongMaintainsManualSelectionAndStageMode() {
+        var song = Song(title: "Prueba")
+        song.lines = [
+            SongLine(time: song.absolute(10), text: "Primera"),
+            SongLine(time: song.absolute(20), text: "Segunda"),
+            SongLine(time: song.absolute(40), text: "")
+        ]
+        let show = ShowController()
+        show.setRepertoire([song])
+        show.selectSong(song.id, at: 0)
+        show.selectPhrase(1, at: 0)
+        show.setStageMode(.blankLyrics, at: 0)
+        XCTAssertTrue(song.move([1], by: 2))
+        show.setRepertoire([song], applying: song.id)
+        let render = show.render(at: 0)
+        XCTAssertEqual(render.mode, .manual)
+        XCTAssertEqual(render.phraseIndex, 1)
+        XCTAssertEqual(render.text, "Segunda")
+        XCTAssertEqual(render.stageMode, .blankLyrics)
+        XCTAssertEqual(show.snapshot(at: 0).song, song)
+    }
+}

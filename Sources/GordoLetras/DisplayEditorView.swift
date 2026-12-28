@@ -53,7 +53,7 @@ struct DisplayEditorView: View {
                 }
                 Spacer()
                 Button("Cancelar") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Guardar") { save(appearance, global ? clock : nil); dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Aplicar a salida") { save(appearance, global ? clock : nil) }.keyboardShortcut(.defaultAction)
             }
         }
         .padding()
@@ -158,5 +158,33 @@ struct DisplayEditorView: View {
             let blue = Int((rgb.blueComponent * 255).rounded())
             set((red << 16) | (green << 8) | blue)
         })
+    }
+}
+
+/// An independent native window. The local form is a draft until explicitly applied.
+struct DisplayWindow: View {
+    let model: AppModel
+    @ObservedObject var library: LibraryModel
+    @State private var songID: UUID?
+    @State private var revision = UUID()
+    @AppStorage("workspaceTheme") private var theme = WorkspaceTheme.automatic
+
+    var body: some View {
+        VStack {
+            Picker("Ámbito", selection: $songID) {
+                Text("Perfil global").tag(UUID?.none)
+                ForEach(library.songs) { song in
+                    Text("Excepción: \(song.title)").tag(Optional(song.id))
+                }
+            }.padding(.horizontal)
+            DisplayEditorView(appearance: model.appearance(for: songID), clock: model.clockAppearance,
+                              title: songID == nil ? "Perfil global" : "Excepción por canción",
+                              global: songID == nil, standbyImage: model.standbyImage) { appearance, clock in
+                model.saveDisplayAppearance(appearance, songID: songID, clock: clock)
+                revision = UUID()
+            }.id(revision)
+        }
+        .onChange(of: songID) { _ in revision = UUID() }
+        .preferredColorScheme(theme.scheme)
     }
 }

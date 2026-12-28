@@ -20,8 +20,13 @@ struct GordoLetrasApp: App {
         Window("GordoLetras", id: "operator") {
             WorkspaceView(model: delegate.model, library: delegate.model.library)
         }
+        .commands { WorkspaceCommands() }
+        Window("GordoLetras — Editor de pantalla", id: "display-editor") {
+            DisplayWindow(model: delegate.model, library: delegate.model.library)
+        }
+        .defaultSize(width: 645, height: 720)
         // A separate window: typing here can never trigger the show shortcuts.
-        Window("GordoLetras — Biblioteca", id: "library") {
+        Window("GordoLetras — Setlist", id: "library") {
             LibraryView(model: delegate.model.library)
         }
     }
