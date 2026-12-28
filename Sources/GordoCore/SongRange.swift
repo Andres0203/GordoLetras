@@ -9,9 +9,10 @@ public struct SongRange: Equatable, Sendable {
     private let last: Int
 
     public init?(_ song: Song) {
+        guard song.lyricTiming == .complete,
+              let start = song.timing?.identificationStart ?? song.startTimecode else { return nil }
         let lines = song.lines.filter(\.isTimed)
         let legacyEnd = lines.last.flatMap { $0.isBlank ? $0.time : nil }
-        let start = song.timing?.identificationStart ?? song.start
         guard let end = song.timing?.identificationEnd ?? legacyEnd,
               lines.contains(where: { !$0.isBlank }),
               song.problems().isEmpty,

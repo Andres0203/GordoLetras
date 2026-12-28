@@ -270,3 +270,12 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 - Mensaje rápido para la sesión sobre el compositor existente. La prueba de arranque comprueba
   formato, reloj, prioridad de salida y continuidad del desplazamiento.
 - La legibilidad sobre otras aplicaciones y la salida HDMI física quedan para el Mac del operador.
+
+### B08.4 · Setlist e importación
+
+- El Setlist deja de depender de la identidad del borrador en Edit. Las filas conservan su UUID y
+  la selección consultada de Live sigue separada de la canción en escena.
+- HiWire conserva registros vacíos, sin TC y parcialmente sincronizados. El formato v6 distingue
+  un TC de inicio ausente de un TC de frase y protege las ediciones al reimportar. Las canciones
+  incompletas quedan fuera de identificación automática.
+- La gestión futura del repertorio del show queda aplazada. La validación física sigue pendiente.

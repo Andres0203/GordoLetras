@@ -17,53 +17,114 @@ final class HiWireTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    func testReadsTimedUntimedAndEmptySongs() throws {
+    func testImportsIncompleteRecordsWithoutInventingTiming() throws {
         XCTAssertTrue(HiWireProject.isProject(fixture))
         let project = try HiWireProject(contentsOf: fixture)
-        XCTAssertEqual(project.songs.map(\.title), ["A CON TIEMPOS", "B SIN TIEMPOS (sin tiempos)", "C VACIA (sin tiempos)"])
+        XCTAssertEqual(project.songs.count, 9)
         XCTAssertEqual(project.synced, 1)
-        XCTAssertEqual(project.untimed, 2)
-        XCTAssertEqual(project.notes.count, 1, "the damaged song is reported")
+        XCTAssertEqual(project.partial, 2)
+        XCTAssertEqual(project.untimed, 6)
 
-        let timed = project.songs[0]
-        XCTAssertEqual(timed.id.uuidString, "11111111-1111-1111-1111-111111111111")
-        XCTAssertEqual(timed.rate, .fps30)
-        XCTAssertEqual(timed.start, Timecode(minutes: 20))
-        XCTAssertEqual(timed.lines.map(\.time.description), ["00:20:00:18", "00:20:09:00", "00:20:13:10", "00:20:16:00"])
-        // A continuation that looks like a timecode is joined to the row before.
-        XCTAssertEqual(timed.lines.map(\.text), ["título", "primera línea ñ\nsigue sin tiempo", "segunda 3:00 en punto", "final"])
+        let partial = project.songs[0]
+        XCTAssertEqual(partial.title, "A  CON TIEMPOS")
+        XCTAssertNil(partial.startTimecode)
+        XCTAssertEqual(partial.rate, .fps30)
+        XCTAssertEqual(partial.lines.filter(\.isTimed).map(\.time.description), ["00:20:00:18", "00:20:09:00", "00:20:13:10"])
+        XCTAssertEqual(partial.lines.filter { !$0.isTimed }.map(\.text), ["sigue sin tiempo", "3:00 en punto", "final"])
+        XCTAssertEqual(partial.lyricTiming, .partial)
+        XCTAssertNil(SongRange(partial))
+        XCTAssertEqual(try XCTUnwrap(partial.hiWireSource?.timelineArchive).isEmpty, false)
 
-        XCTAssertEqual(project.songs[1].lines.map(\.text), ["uno\ndos", "tres", "cuatro"])
-        XCTAssertEqual(project.songs[1].start, Timecode(hours: 23))
+        let untimed = project.songs[1]
+        XCTAssertNil(untimed.startTimecode)
+        XCTAssertEqual(untimed.title, "B SIN TIEMPOS")
+        XCTAssertEqual(untimed.lines.map(\.text), ["uno", "dos", "tres", "cuatro"])
+        XCTAssertTrue(untimed.lines.allSatisfy { !$0.isTimed })
+        XCTAssertEqual(untimed.lyricTiming, .none)
+
+        XCTAssertFalse(project.songs[2].hasLyrics)
+        XCTAssertEqual(project.songs[2].hiWireSource?.containsTimecodes, false)
+        XCTAssertFalse(project.songs[3].hasLyrics)
+        XCTAssertTrue(project.notes.contains { $0.contains("D DAÑADA") })
+        XCTAssertFalse(project.songs[4].hasLyrics)
+        XCTAssertEqual(project.songs[4].hiWireSource?.containsTimecodes, true)
+        XCTAssertEqual(project.songs[5].lines.first?.time, Timecode())
+        XCTAssertEqual(project.songs[5].lyricTiming, .complete)
+        XCTAssertNil(project.songs[5].startTimecode)
+        XCTAssertEqual(project.songs[6].lines.filter { !$0.isTimed }.map(\.text), ["Dos"])
         XCTAssertTrue(project.songs.allSatisfy { $0.problems().isEmpty })
+        XCTAssertEqual(try SongArchive.decode(SongArchive.encode(project.songs)), project.songs)
     }
 
-    func testReimportingUpdatesInsteadOfDuplicating() throws {
-        let project = try HiWireProject(contentsOf: fixture)
+    func testReimportKeepsEditsAndMissingUUIDVersionsAcrossLibraryReload() throws {
+        let first = try HiWireProject(contentsOf: fixture)
+        let second = try HiWireProject(contentsOf: fixture)
         var library = SongLibrary(directory: directory)
-        var plan = library.plan(for: project.songs)
-        XCTAssertEqual(plan.new.count, 3)
+        let plan = library.planHiWire(for: first.songs + second.songs)
+        XCTAssertEqual(plan.new.count, 9)
+        XCTAssertEqual(plan.unchanged, 9)
         for song in plan.new { try library.save(song) }
 
-        plan = library.plan(for: project.songs)
-        XCTAssertEqual(plan.new.count + plan.changed.count, 0)
-        XCTAssertEqual(plan.unchanged, 3)
-
         var edited = library.songs[0]
+        edited.title = "Nombre editado"
         edited.lines.removeLast()
         try library.save(edited)
-        XCTAssertEqual(library.plan(for: project.songs).changed.map(\.id), [edited.id])
+        library = SongLibrary(directory: directory)
+        let repeated = library.planHiWire(for: second.songs)
+        XCTAssertTrue(repeated.new.isEmpty)
+        XCTAssertEqual(repeated.unchanged, 9)
+        XCTAssertEqual(library.song(edited.id), edited)
+        XCTAssertEqual(library.songs.filter { $0.title == "H SIN UUID" }.count, 2)
     }
 
-    func testASongWithAnotherIdentifierIsMatchedByTitle() throws {
+    func testNewSourceRevisionWithSameUUIDBecomesAnotherSong() throws {
+        let project = try HiWireProject(contentsOf: fixture)
+        var version = project.songs[0]
+        let source = try XCTUnwrap(version.hiWireSource)
+        version.hiWireSource = HiWireSource(sourceID: source.sourceID, row: nil, title: source.title,
+                                           textArchive: Data("Revisión sintética".utf8),
+                                           timelineArchive: source.timelineArchive, containsTimecodes: true)
+        var library = SongLibrary(directory: directory)
+        try library.save(project.songs[0])
+        let versionID = try XCTUnwrap(library.planHiWire(for: [version]).new.first)
+        XCTAssertNotEqual(versionID.id, project.songs[0].id)
+        try library.save(versionID)
+        XCTAssertEqual(library.songs.count, 2)
+        XCTAssertTrue(library.planHiWire(for: [version]).new.isEmpty)
+    }
+
+    func testProtectsLegacyUUIDAndDoesNotMergeHomonyms() throws {
         let project = try HiWireProject(contentsOf: fixture)
         var library = SongLibrary(directory: directory)
-        var earlier = project.songs[0]
-        earlier.id = UUID()
-        try library.save(earlier)
-        let plan = library.plan(for: project.songs)
-        XCTAssertEqual(plan.unchanged, 1)
-        XCTAssertEqual(plan.new.count, 2)
+        let imported = project.songs[0]
+        let homonym = Song(title: imported.title)
+        let legacy = Song(id: imported.id, title: "Nombre editado")
+        try library.save(homonym)
+        XCTAssertEqual(library.planHiWire(for: [imported]).new.count, 1)
+        try library.save(legacy)
+        let plan = library.planHiWire(for: [imported])
+        XCTAssertEqual(plan.protectedLegacy, 1)
+        XCTAssertTrue(plan.new.isEmpty)
+        XCTAssertEqual(library.song(legacy.id), legacy)
+    }
+
+    func testAutomaticRangeRequiresIndependentStartAndCompleteLyrics() {
+        var song = Song(title: "Ensayo", start: nil)
+        song.lines = [
+            SongLine(time: Timecode(minutes: 3), text: "Entrada"),
+            SongLine(time: Timecode(minutes: 3, seconds: 7), text: "")
+        ]
+        XCTAssertEqual(song.start, Timecode(minutes: 3), "relative coordinates may use the first event")
+        XCTAssertNil(SongRange(song))
+        song.startTimecode = Timecode(minutes: 2, seconds: 59)
+        XCTAssertNotNil(SongRange(song))
+        var pending = SongLine(time: Timecode(), text: "Pendiente")
+        pending.pendingTiming = true
+        song.lines.insert(pending, at: 1)
+        XCTAssertNil(SongRange(song))
+        song.lines[1].time = Timecode(minutes: 3, seconds: 3)
+        song.lines[1].pendingTiming = nil
+        XCTAssertNotNil(SongRange(song))
     }
 
     func testOtherFilesAreRejected() throws {

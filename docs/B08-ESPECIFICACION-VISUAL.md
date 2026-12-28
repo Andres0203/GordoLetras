@@ -97,3 +97,12 @@ La intensidad regula la contribución del material y la superficie de lectura po
 El botón de mensaje junto al reloj sustituye temporalmente el texto del mensaje HDMI durante
 la sesión. Respeta el formato configurado y funciona con el reloj oculto. Standby, Full Black y
 un trigger a pantalla completa tienen prioridad. Blank Lyrics Only conserva el mensaje.
+
+### B08.4 · Setlist e importación incompleta
+
+Se aplican las correcciones de Setlist e importación aprobadas en la revisión documental
+`563779f`. La identidad de la lista se mantiene al cambiar de canción y durante
+actualizaciones de escena. Las marcas «Sin letra», «Sin TC» y «TC parcial» se muestran por separado
+del TC de inicio. HiWire conserva el registro original de cada versión, incluidas las marcas sin
+frase asignable. El orden editable del repertorio del show y el seguimiento de canciones
+interpretadas quedan aplazados.

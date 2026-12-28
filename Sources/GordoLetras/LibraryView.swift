@@ -50,13 +50,10 @@ struct LibraryView: View {
                             isPresented: Binding(get: { model.pendingHiWire != nil },
                                                  set: { if !$0 { model.pendingHiWire = nil } })) {
             if let plan = model.pendingHiWire?.plan {
-                if !plan.changed.isEmpty {
-                    Button("Importar \(plan.new.count) nuevas y actualizar \(plan.changed.count)") {
-                        model.applyHiWire(updatingExisting: true)
-                    }
-                }
-                if !plan.new.isEmpty {
-                    Button("Importar solo las \(plan.new.count) nuevas") { model.applyHiWire(updatingExisting: false) }
+                if plan.new.isEmpty {
+                    Button("Cerrar") { model.applyHiWire() }
+                } else {
+                    Button("Importar \(plan.new.count) canciones o versiones nuevas") { model.applyHiWire() }
                 }
             }
             Button("Cancelar", role: .cancel) { model.pendingHiWire = nil }
@@ -103,7 +100,7 @@ struct LibraryView: View {
             HStack(spacing: 5) {
                 Text("Setlist").font(.headline)
                 Spacer()
-                Button { request(.create(Song(title: "Canción nueva"))) } label: { Image(systemName: "plus") }
+                Button { request(.create(Song(title: "Canción nueva", start: nil))) } label: { Image(systemName: "plus") }
                     .accessibilityLabel("Añadir canción").help("Añadir canción").disabled(model.live)
                 Button {
                     searching.toggle()
@@ -154,13 +151,13 @@ struct LibraryView: View {
 
     private var hiWireTitle: String {
         guard let pending = model.pendingHiWire else { return "" }
-        return "Proyecto HiWire: \(pending.synced) canciones con tiempos y \(pending.untimed) sin tiempos"
+        return "HiWire · \(pending.synced) con TC, \(pending.partial) con TC parcial, \(pending.untimed) sin frases con TC"
     }
 
     private var hiWireMessage: String {
         guard let plan = model.pendingHiWire?.plan else { return "" }
-        return "Nuevas: \(plan.new.count). Distintas de las guardadas: \(plan.changed.count). "
-            + "Iguales: \(plan.unchanged). HiWire se lee como texto plano sin atributos. Actualizar reemplaza texto, tiempos, estilos e indicaciones de las canciones distintas."
+        return "Nuevas o versiones nuevas: \(plan.new.count). Ya importadas: \(plan.unchanged). "
+            + "Registros anteriores protegidos: \(plan.protectedLegacy). Se conservan las letras y marcas originales."
     }
 
     /// Double click: put the song on stage. An unsaved draft is never discarded by it.
@@ -182,35 +179,29 @@ struct LibraryView: View {
         }
     }
 
-    @ViewBuilder private var editor: some View {
-        if model.selection == nil {
-            HSplitView {
-                if showsSetlist { sidebar }
-                VStack(alignment: .leading) {
-                    Text("Selecciona o crea una canción.").foregroundStyle(.secondary)
-                    notices
-                    Spacer()
-                }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
-            }
-        } else {
-            SongEditor(model: model, showsTimeline: showsTimeline, showsPreview: showsPreview,
-                       showsInspector: showsInspector, workspaceKey: focusMode ? "focus" : "edit",
-                       setlist: showsSetlist ? AnyView(sidebar) : nil,
-                       songHeader: AnyView(songHeader), triggerControls: triggerControls,
-                       footer: AnyView(VStack(alignment: .leading, spacing: 4) {
-                           notices
-                           editorActions
-                       }))
-                .id(model.revision)
-
-        }
+    private var editor: some View {
+        SongEditor(model: model, showsTimeline: showsTimeline, showsPreview: showsPreview,
+                   showsInspector: showsInspector, workspaceKey: focusMode ? "focus" : "edit",
+                   setlist: showsSetlist ? AnyView(sidebar) : nil,
+                   songHeader: AnyView(songHeader), triggerControls: triggerControls,
+                   footer: AnyView(VStack(alignment: .leading, spacing: 4) {
+                       notices
+                       editorActions
+                   }),
+                   emptyEditor: AnyView(VStack(alignment: .leading) {
+                       Text("Selecciona o crea una canción.").foregroundStyle(.secondary)
+                       notices
+                       Spacer()
+                   }.padding(10).frame(maxWidth: .infinity, alignment: .leading)))
     }
 
     private var songHeader: some View {
         VStack(alignment: .leading, spacing: 4) {
             TextField("Título de la canción", text: $model.draft.title).font(.headline)
             HStack(spacing: 6) {
-                TextField("TC de inicio", text: $model.draft.start)
+                TextField("Inicio (sin TC)", text: $model.draft.start)
+                    .accessibilityLabel("TC de inicio de canción")
+                    .help("Inicio de canción. Los TC de las frases se editan por separado.")
                     .font(.callout.monospacedDigit()).frame(width: 114)
                 Picker("FPS", selection: $model.draft.rate) {
                     ForEach(FrameRate.allCases) { Text("\($0.rawValue) fps").tag($0) }

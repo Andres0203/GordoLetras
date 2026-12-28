@@ -2,6 +2,7 @@ import AppKit
 import GordoAudio
 import GordoCore
 import QuartzCore
+import SwiftUI
 
 /// `--smoke-test`: launches the real bundle in CI, without user interaction.
 /// Loads libltc, queries the HAL and drives the output window from the simulation.
@@ -34,6 +35,7 @@ enum SmokeTest {
             print("no screen: output window not exercised")
             exit(0)
         }
+        checkSetlistScrolling()
         let began = HostClock.now()
         var phrases: [Int] = []
         output.onUpdate = { state, target, lead in
@@ -76,6 +78,77 @@ enum SmokeTest {
         }
         print("smoke test finished")
         exit(0)
+    }
+
+    @MainActor
+    private static func checkSetlistScrolling() {
+        let session = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(session)
+        let defaults = UserDefaults(suiteName: session)!
+        defer {
+            defaults.removePersistentDomain(forName: session)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let model = AppModel(defaults: defaults, songsDirectory: directory)
+        for index in 0..<60 {
+            var song = Song(title: String(format: "Ensayo %02d", index),
+                            start: Timecode(seconds: Double(index * 10), rate: .fps25))
+            song.lines = [SongLine(time: song.absolute(25), text: "Señal"),
+                          SongLine(time: song.absolute(125), text: "")]
+            model.library.create(song)
+        }
+        let songs = model.library.songs
+        guard songs.count == 60 else { preconditionFailure("Setlist fixture could not be created") }
+
+        func table(in view: NSView) -> NSTableView? {
+            if let list = view as? NSTableView { return list }
+            return view.subviews.lazy.compactMap { table(in: $0) }.first
+        }
+
+        func check<Content: View>(_ content: Content, change: (NSTableView) -> Void) {
+            let size = CGSize(width: 1040, height: 620)
+            let host = NSHostingView(rootView: content)
+            let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
+                                  styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.orderFrontRegardless()
+            defer { window.close() }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.25))
+            host.layoutSubtreeIfNeeded()
+            guard let list = table(in: host), let scroll = list.enclosingScrollView,
+                  list.numberOfRows == songs.count else {
+                preconditionFailure("Setlist table unavailable")
+            }
+            let point = CGPoint(x: scroll.contentView.bounds.minX, y: list.rect(ofRow: 28).minY + 2)
+            scroll.contentView.scroll(to: point)
+            scroll.reflectScrolledClipView(scroll.contentView)
+            let before = scroll.contentView.bounds.origin
+            precondition(before.y > 0)
+            change(list)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.25))
+            host.layoutSubtreeIfNeeded()
+            precondition(table(in: host) === list, "Setlist table was recreated")
+            precondition(abs(scroll.contentView.bounds.minY - before.y) < 0.5, "Setlist jumped after changing songs")
+        }
+
+        model.library.select(nil)
+        check(LibraryView(model: model.library, showsTimeline: true, showsPreview: true, showsInspector: true)) { list in
+            model.library.select(songs[30].id)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.12))
+            model.library.activate()
+        }
+        check(OperatorView(model: model, library: model.library)) { list in
+            list.selectRowIndexes(IndexSet(integer: 30), byExtendingSelection: false)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.12))
+            model.selectSong(songs[30].id)
+            model.show.setSource(.simulation, at: 0)
+            model.show.simulationSeek(to: 31, at: 0)
+            precondition(model.show.resync(at: 0))
+            model.snapshot = model.show.snapshot(at: 0)
+            precondition(model.snapshot.song?.id == songs[3].id, "LTC fixture did not switch the active song")
+        }
+        print("Setlist scroll position and native table identity checked in Edit and Live")
     }
 
     @MainActor

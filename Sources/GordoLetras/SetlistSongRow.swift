@@ -19,13 +19,21 @@ struct SetlistSongRow: View {
                 Text(String(format: "%02d", number)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(song.title).font(.callout.weight(isActive ? .semibold : .regular)).lineLimit(2)
-                HStack(spacing: 6) {
-                    Text(song.timelineHasTimedLyrics ? song.start.description : "Sin tiempos")
-                        .font(.caption2.monospacedDigit())
+                Text(song.title).font(.callout).lineLimit(2)
+                HStack(spacing: 5) {
+                    if let start = song.startTimecode, !song.isLegacyHiWirePlaceholder {
+                        Text(start.description).font(.caption2.monospacedDigit()).help("TC de inicio de canción")
+                    } else {
+                        Text("Sin inicio").font(.caption2).help("TC de inicio de canción sin asignar")
+                    }
                     if let version { Text(version).font(.caption2.weight(.medium)) }
                     if isActive { Text("En escena").font(.caption2.weight(.semibold)) }
-                }.foregroundStyle(StudioPalette(dark: scheme == .dark).detail)
+                }.lineLimit(1).foregroundStyle(StudioPalette(dark: scheme == .dark).detail)
+                if !statusLabels.isEmpty {
+                    Text(statusLabels.joined(separator: " · "))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -46,6 +54,18 @@ struct SetlistSongRow: View {
         .help(version.map { "Canción guardada por separado · \($0) · \(song.id)" } ?? song.title)
     }
 
+    private var statusLabels: [String] {
+        var labels: [String] = []
+        if !song.hasLyrics { labels.append("Sin letra") }
+        switch song.lyricTiming {
+        case .none:
+            if song.hasLyrics || song.hiWireSource?.containsTimecodes != true { labels.append("Sin TC") }
+        case .partial: labels.append("TC parcial")
+        case .complete: break
+        }
+        return labels
+    }
+
     static func versions(in songs: [Song]) -> [UUID: String] {
         let groups = Dictionary(grouping: songs, by: { $0.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) })
         var versions: [UUID: String] = [:]
@@ -57,13 +77,6 @@ struct SetlistSongRow: View {
         return versions
     }
 }
-
-private extension Song {
-    var timelineHasTimedLyrics: Bool {
-        lines.contains { $0.isTimed && !$0.isBlank } && !title.hasSuffix(HiWireProject.untimedSuffix)
-    }
-}
-
 
 // Keep native List focus, keyboard navigation and context menus. Only the painted
 // selection is supplied by the SwiftUI row.

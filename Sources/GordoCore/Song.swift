@@ -99,18 +99,54 @@ public struct Song: Equatable, Identifiable, Sendable {
     public var id: UUID
     public var title: String
     public var rate: FrameRate
-    /// Where the song begins. Nothing is shown before it.
-    public var start: Timecode
+    /// Explicit song origin, distinct from the time of the first lyric.
+    public var startTimecode: Timecode?
+    /// For relative coordinates only, a song without an explicit origin can
+    /// use its first timed event. This fallback is never stored as its start.
+    public var start: Timecode {
+        get { startTimecode ?? lines.first(where: \.isTimed)?.time ?? Timecode() }
+        set { startTimecode = newValue }
+    }
+    public var hiWireSource: HiWireSource?
+
+    public var hasLyrics: Bool {
+        lines.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    public enum LyricTiming: Equatable, Sendable {
+        case none, partial, complete
+    }
+
+    public var lyricTiming: LyricTiming {
+        guard !isLegacyHiWirePlaceholder else { return .none }
+        var timed = false
+        var pending = false
+        for line in lines where !line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if line.isTimed { timed = true } else { pending = true }
+        }
+        return timed ? (pending ? .partial : .complete) : .none
+    }
+
+    /// Detect only the exact synthetic pattern written by older HiWire imports.
+    public var isLegacyHiWirePlaceholder: Bool {
+        guard hiWireSource == nil, title.hasSuffix(HiWireProject.untimedSuffix), rate == .fps30,
+              startTimecode == Timecode(hours: 23) else { return false }
+        let initial = 23 * 3600 * rate.rawValue
+        return lines.enumerated().allSatisfy { index, line in
+            line.isTimed && !line.isBlank && line.time.frameNumber(at: rate) == initial + index * rate.rawValue
+        }
+    }
     public var lines: [SongLine]
     public var cues: [SongCue]
     public var timing: SongTiming?
 
     public init(id: UUID = UUID(), title: String, rate: FrameRate = .fps25,
-                start: Timecode = Timecode(), lines: [SongLine] = [], cues: [SongCue] = [], timing: SongTiming? = nil) {
+                start: Timecode? = Timecode(), lines: [SongLine] = [], cues: [SongCue] = [], timing: SongTiming? = nil, hiWireSource: HiWireSource? = nil) {
         self.id = id
         self.title = title
         self.rate = rate
-        self.start = start
+        self.startTimecode = start
+        self.hiWireSource = hiWireSource
         self.lines = lines
         self.cues = cues
         self.timing = timing

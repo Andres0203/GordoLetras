@@ -18,6 +18,7 @@ struct SongEditor: View {
     var songHeader: AnyView?
     var triggerControls: AnyView?
     var footer: AnyView?
+    var emptyEditor: AnyView?
     @Environment(\.colorScheme) private var scheme
     private var palette: StudioPalette { StudioPalette(dark: scheme == .dark) }
     @GestureState private var drag: (index: Int, dx: CGFloat)?
@@ -44,7 +45,7 @@ struct SongEditor: View {
     private var song: Song {
         let draft = model.draft
         return Song(id: model.selection ?? UUID(), title: draft.title, rate: draft.rate,
-                    start: SongText.timecode(draft.start, rate: draft.rate) ?? Timecode(), lines: draft.lines.filter(\.isTimed), cues: draft.cues, timing: draft.timing)
+                    start: SongText.timecode(draft.start.trimmingCharacters(in: .whitespaces), rate: draft.rate), lines: draft.lines.filter(\.isTimed), cues: draft.cues, timing: draft.timing)
     }
     private var fps: Int { model.draft.rate.rawValue }
     private var end: Int {
@@ -69,10 +70,14 @@ struct SongEditor: View {
             HSplitView {
                 if let setlist { setlist }
                 VStack(alignment: .leading, spacing: 6) {
-                    songHeader
-                    if !showsInspector { triggerControls }
-                    lyrics
-                    footer
+                    if model.selection == nil {
+                        emptyEditor
+                    } else {
+                        songHeader
+                        if !showsInspector { triggerControls }
+                        lyrics.id(model.revision)
+                        footer
+                    }
                 }
                 .padding(8)
                 .frame(minWidth: 290, idealWidth: 650, maxWidth: .infinity, maxHeight: .infinity)
@@ -87,13 +92,19 @@ struct SongEditor: View {
             .background(SplitPersistence(key: "studio.\(workspaceKey).timeline").id(workspaceKey))
             if showsTimeline {
                 VStack(alignment: .leading, spacing: 4) {
-                    transport
-                    if timelineIsValid {
-                        timeline
-                        actions
+                    if model.selection == nil {
+                        Text("Selecciona una canción para consultar su timeline.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        Text("Revisa el TC inicial y el orden de frases para ver el timeline.")
-                            .font(.caption).foregroundStyle(palette.warning)
+                        transport
+                        if timelineIsValid {
+                            timeline
+                            actions
+                        } else {
+                            Text("Revisa el TC inicial y el orden de frases para ver el timeline.")
+                                .font(.caption).foregroundStyle(palette.warning)
+                        }
                     }
                 }
                 .padding(7).background(palette.panel)
@@ -116,6 +127,21 @@ struct SongEditor: View {
             CueEditor(song: song, cursor: cursor, selected: selectedCue) { cues in
                 model.draft.cues = cues
             }
+        }
+        .onChange(of: model.revision) { _ in
+            selected = []
+            cursor = 0
+            followFrame = 0
+            target = ""
+            cut = 1
+            anchor = nil
+            capture = false
+            editingCues = false
+            selectedCue = nil
+            editingTiming = false
+            editingGap = false
+            importing = false
+            formatCommand = nil
         }
         .onChange(of: model.draft.rate) { _ in anchor = nil; seek(cursor) }
         .onChange(of: model.draft.start) { _ in anchor = nil; seek(cursor) }
@@ -156,7 +182,7 @@ struct SongEditor: View {
     }
 
     private var timelineIsValid: Bool {
-        SongText.timecode(model.draft.start, rate: model.draft.rate) != nil
+        (model.draft.start.trimmingCharacters(in: .whitespaces).isEmpty || song.startTimecode != nil)
             && song.problems().allSatisfy {
                 if case .invalidText = $0 { return true }
                 if case .emptyTitle = $0 { return true }
@@ -168,9 +194,9 @@ struct SongEditor: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 Text(showsInspector ? "Inspector" : "Preview").font(.headline)
-                if showsPreview { preview }
+                if model.selection != nil && showsPreview { preview }
                 if showsInspector { triggerControls }
-                if showsInspector {
+                if model.selection != nil && showsInspector {
                     Button("TC y rango…") { anchor = nil; editingTiming = true }
                         .help("TC y rango · identificación, fin de letras y desfase de eventos")
                     Button("Indicaciones e imágenes…") { anchor = nil; selectedCue = nil; editingCues = true }
@@ -460,6 +486,10 @@ struct SongEditor: View {
             RichLyricsEditor(lines: $model.draft.lines, command: formatCommand, captureEnabled: capture,
                              undo: undoFromTextEditor) {
                 if externalCapture { return model.captureTimecode(song.rate) }
+                guard song.startTimecode != nil || !song.lines.isEmpty else {
+                    model.message = "Asigna el TC de inicio o selecciona LTC para sincronizar."
+                    return nil
+                }
                 let frame = anchor.map {
                     max(0, min(end, Int((ProcessInfo.processInfo.systemUptime - $0) * Double(fps))))
                 } ?? cursor

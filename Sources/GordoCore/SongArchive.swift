@@ -4,7 +4,7 @@ import Foundation
 public enum SongArchive {
     public static let fileExtension = "gordoletras"
     static let format = "gordoletras.songs"
-    static let version = 5
+    static let version = 6
 
     public enum Failure: Error, Equatable, LocalizedError {
         case unrecognized
@@ -35,14 +35,15 @@ public enum SongArchive {
         var id: UUID
         var title: String
         var frameRate: Int
-        var start: String
+        var start: String?
         var lines: [Line]
         var cues: [SongCue]?
         var timing: SongTiming?
+        var hiWireSource: HiWireSource?
     }
 
     private struct Line: Codable {
-        var tc: String
+        var tc: String?
         var text: String
         var style: LineStyle?
         var disablesAutomaticGap: Bool?
@@ -54,11 +55,11 @@ public enum SongArchive {
     public static func encode(_ songs: [Song]) throws -> Data {
         let records = songs.map { song in
             Record(id: song.id, title: song.title, frameRate: song.rate.rawValue,
-                   start: song.start.description,
-                   lines: song.lines.map { Line(tc: $0.time.description, text: $0.text, style: $0.style,
+                   start: song.startTimecode?.description,
+                   lines: song.lines.map { Line(tc: $0.isTimed || $0.time != Timecode() ? $0.time.description : nil, text: $0.text, style: $0.style,
                                                disablesAutomaticGap: $0.disablesAutomaticGap, gapEnd: $0.gapEnd,
                                                localFormat: $0.localFormat, pendingTiming: $0.pendingTiming) },
-                   cues: song.cues.isEmpty ? nil : song.cues, timing: song.timing)
+                   cues: song.cues.isEmpty ? nil : song.cues, timing: song.timing, hiWireSource: song.hiWireSource)
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -66,7 +67,10 @@ public enum SongArchive {
             $0.timing != nil || $0.lines.contains { $0.disablesAutomaticGap != nil || $0.gapEnd != nil || $0.localFormat != nil || $0.pendingTiming != nil }
         }
         let hasCueAppearance = records.contains { $0.cues?.contains { $0.appearance != nil } == true }
-        let archiveVersion = hasCueAppearance ? version : needsSongTimingOrLyricFormat ? 4
+        let hasIndependentTiming = records.contains {
+            $0.start == nil || $0.hiWireSource != nil || $0.lines.contains { $0.tc == nil }
+        }
+        let archiveVersion = hasIndependentTiming ? version : hasCueAppearance ? 5 : needsSongTimingOrLyricFormat ? 4
             : records.contains { $0.cues != nil } ? 3 : 2
         return try encoder.encode(Document(format: format, version: archiveVersion, songs: records))
     }
@@ -79,13 +83,18 @@ public enum SongArchive {
         guard header.version <= version else { throw Failure.newerVersion(header.version) }
         guard header.version >= 1, let document = try? decoder.decode(Document.self, from: data) else { throw Failure.unrecognized }
         return try document.songs.map { record in
-            guard let rate = FrameRate(rawValue: record.frameRate),
-                  let start = SongText.timecode(record.start, rate: rate)
-            else { throw Failure.invalidSong("«\(record.title)»: frame rate o TC de inicio") }
+            guard let rate = FrameRate(rawValue: record.frameRate) else {
+                throw Failure.invalidSong("«\(record.title)»: frame rate")
+            }
+            let start = record.start.flatMap { SongText.timecode($0, rate: rate) }
+            guard start != nil || (header.version >= 6 && record.start == nil) else {
+                throw Failure.invalidSong("«\(record.title)»: TC de inicio")
+            }
             let lines = try record.lines.map { line -> SongLine in
-                guard let time = SongText.timecode(line.tc, rate: rate)
+                let time = line.tc.flatMap { SongText.timecode($0, rate: rate) }
+                guard time != nil || (header.version >= 6 && line.tc == nil && line.pendingTiming == true)
                 else { throw Failure.invalidSong("«\(record.title)»: TC «\(line.tc)»") }
-                var result = SongLine(time: time, text: line.text)
+                var result = SongLine(time: time ?? Timecode(), text: line.text)
                 result.style = line.style ?? LineStyle()
                 result.disablesAutomaticGap = line.disablesAutomaticGap
                 result.gapEnd = line.gapEnd
@@ -94,7 +103,7 @@ public enum SongArchive {
                 guard (8...200).contains(result.style.size), (0...0xffffff).contains(result.style.rgb) else { throw Failure.invalidSong("Estilo no válido") }
                 return result
             }
-            let song = Song(id: record.id, title: record.title, rate: rate, start: start, lines: lines, cues: record.cues ?? [], timing: record.timing)
+            let song = Song(id: record.id, title: record.title, rate: rate, start: start, lines: lines, cues: record.cues ?? [], timing: record.timing, hiWireSource: record.hiWireSource)
             if let problem = song.problems().first {
                 throw Failure.invalidSong("«\(record.title)»: \(problem.reason)")
             }

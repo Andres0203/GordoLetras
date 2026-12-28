@@ -151,7 +151,7 @@ extension B08OperationTests {
         XCTAssertEqual(reopened, song)
         XCTAssertEqual(reopened.timeline().phrases.map(\.text), [formatted.text])
         XCTAssertEqual(reopened.timeline().phrases.first?.localFormat, formatted.localFormat)
-        XCTAssertEqual(SongRange(reopened)?.end, song.absolute(40))
+        XCTAssertNil(SongRange(reopened), "Incomplete lyrics are never identified in Auto")
     }
 }
 

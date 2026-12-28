@@ -159,3 +159,17 @@ durante el show o con un borrador pendiente.
 
 El formato SongArchive v5 se usa si alguna indicación tiene tipografía, color o tamaño personalizado.
 Los archivos v1–v4 siguen siendo legibles y conservan su versión de exportación si no usan ese formato.
+
+### Importación incompleta · B08.4
+
+HiWire admite canciones sin letra, sin marcas, con ambos datos ausentes o con TC parcial. Los
+rótulos del Setlist separan el estado de las letras y sus marcas del TC de inicio. Un valor de
+inicio vacío se puede guardar. Las frases sin marca quedan pendientes en el editor y se pueden
+sincronizar con captura o añadiendo sus tiempos. La identificación automática requiere letras
+sin pendientes y los límites válidos del motor.
+
+El formato v6 conserva registros originales de HiWire, incluidas marcas sin frase, y distingue
+un inicio sin asignar de 00:00:00:00. Se siguen leyendo las versiones v1–v5. Al repetir HiWire se
+compara el registro de origen, incluso si se editaron las letras después. Las revisiones del origen
+se importan por separado, y las canciones antiguas con UUID coincidente se protegen. Los títulos
+iguales no se usan para reemplazar canciones.

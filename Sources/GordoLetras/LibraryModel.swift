@@ -15,9 +15,14 @@ struct SongDraft: Equatable {
 
     init(_ song: Song) {
         title = song.title
-        start = song.start.description
+        start = song.isLegacyHiWirePlaceholder ? "" : song.startTimecode?.description ?? ""
         rate = song.rate
-        lines = song.lines
+        lines = song.isLegacyHiWirePlaceholder ? song.lines.map { line in
+            var unstamped = line
+            unstamped.time = Timecode()
+            unstamped.pendingTiming = true
+            return unstamped
+        } : song.lines
         cues = song.cues
         timing = song.timing
     }
@@ -118,8 +123,9 @@ final class LibraryModel: ObservableObject {
 
     /// A HiWire project that has been read and awaits the operator's decision.
     struct HiWireImport {
-        var plan: SongLibrary.Plan
+        var plan: SongLibrary.HiWirePlan
         var synced: Int
+        var partial: Int
         var untimed: Int
         var notes: [String]
     }
@@ -193,13 +199,15 @@ final class LibraryModel: ObservableObject {
 
     func save(applyToStage: Bool = false) {
         guard !live || applyToStage else { return }
-        guard let id = selection, library.song(id) != nil else { return }
-        guard let start = SongText.timecode(draft.start.trimmingCharacters(in: .whitespaces), rate: draft.rate)
-        else {
+        guard let id = selection, let existing = library.song(id) else { return }
+        let startInput = draft.start.trimmingCharacters(in: .whitespaces)
+        let start = SongText.timecode(startInput, rate: draft.rate)
+        guard startInput.isEmpty || start != nil else {
             errors = ["TC de inicio no válido: se espera HH:MM:SS:FF."]
             return
         }
-        let song = Song(id: id, title: draft.title, rate: draft.rate, start: start, lines: draft.lines, cues: draft.cues, timing: draft.timing).normalized()
+        let song = Song(id: id, title: draft.title, rate: draft.rate, start: start, lines: draft.lines,
+                        cues: draft.cues, timing: draft.timing, hiWireSource: existing.hiWireSource).normalized()
         do {
             errors = song.problemDescriptions()
             guard errors.isEmpty else { return }
@@ -209,6 +217,7 @@ final class LibraryModel: ObservableObject {
             // Show exactly what was stored.
             var stored = draft
             stored.title = song.title
+            stored.start = song.startTimecode?.description ?? ""
             stored.lines = song.lines
             replaceDraft(stored)
             savedDraft = stored
@@ -403,8 +412,9 @@ final class LibraryModel: ObservableObject {
             }
         }
         if !projects.isEmpty {
-            pendingHiWire = HiWireImport(plan: library.plan(for: projects.flatMap(\.songs)),
+            pendingHiWire = HiWireImport(plan: library.planHiWire(for: projects.flatMap(\.songs)),
                                          synced: projects.reduce(0) { $0 + $1.synced },
+                                         partial: projects.reduce(0) { $0 + $1.partial },
                                          untimed: projects.reduce(0) { $0 + $1.untimed },
                                          notes: failures + projects.flatMap(\.notes))
         }
@@ -413,27 +423,23 @@ final class LibraryModel: ObservableObject {
         message = "Importadas: \(added). Las canciones guardadas están disponibles en el operador."
     }
 
-    /// Saving keeps the previous version of each replaced song as its backup.
-    func applyHiWire(updatingExisting: Bool) {
-        guard !live else { return }
-        guard let pending = pendingHiWire else { return }
+    func applyHiWire() {
+        guard !live, let pending = pendingHiWire else { return }
         pendingHiWire = nil
-        var added = 0, updated = 0
+        var added = 0
         var failures = pending.notes
-        for (song, isNew) in pending.plan.new.map({ ($0, true) })
-            + (updatingExisting ? pending.plan.changed.map { ($0, false) } : []) {
+        // Other imports or saves may have occurred while the confirmation was open.
+        for song in library.planHiWire(for: pending.plan.new).new {
             do {
                 try library.save(song)
-                if isNew { added += 1 } else { updated += 1 }
+                added += 1
             } catch {
                 failures.append("«\(song.title)»: \(error.localizedDescription)")
             }
         }
         songs = library.songs
-        // Never under an unsaved draft.
-        if !isDirty { select(selection) }
         errors = failures
-        message = "HiWire: \(added) nuevas, \(updated) actualizadas. Una selección Manual conserva su versión hasta volver a seleccionarla."
+        message = "HiWire: \(added) importadas, \(pending.plan.unchanged) ya importadas, \(pending.plan.protectedLegacy) conservadas."
     }
 
     private static var contentTypes: [UTType] {
