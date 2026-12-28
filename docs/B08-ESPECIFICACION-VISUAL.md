@@ -60,6 +60,23 @@ El diseño visual principal se aprobó el 27 de diciembre de 2026. Este document
 - Controles macOS nativos, contraste de escenario, TC monoespaciado, temas claro/oscuro, paneles compactos. Identidad Studio Precision aprobada: Edit combina Studio Native y Precision DAW; Live Stage Control y Precision DAW; Focus minimalista; editor de pantalla nativo. SF Pro para interfaz, SF Mono para TC; salida HDMI con fuente independiente. Temas claro, oscuro y automático; densidades compacta, estándar y cómoda. Superficies sólidas, translucidez moderada en menús/ventanas auxiliares. Paleta oscura: #17191E, #23262D, #2D313A, #414753, #E9EDF3; clara: #F1F2F5, #FFFFFF, #E5E8ED, #C5CBD4, #20242B (fondo, panel, control, divisor, texto). Timeline: letras #438EC6, indicaciones #9872C7, imágenes #C19B5C, marcadores #E9C46A, cabezal #F5D66F. Estados: verde #48B981, ámbar #E4B34E, rojo #D95D63, selección azul #438EC6; distinguir modo y señal también mediante texto/iconos. Verificar contraste real en ambos temas; ajustar si es necesario. Distribución de menús aprobada. NSTextView/AppKit integrado en SwiftUI recomendado.
 - Sin forma de onda, audio interno, remoto iPad ni Show Timeline.
 
+## Actualización aprobada — 28 de diciembre de 2026
+
+### Correcciones B08 pendientes de implementación o validación
+- Setlist: seleccionar una canción no debe reiniciar el desplazamiento. Conservar posición y ancla visible por identidad estable, también al actualizar selección/estado activo. No confundir consulta con activación ni forzar desplazamiento por LTC.
+- Importación HiWire: admitir canciones sin letra, sin TC o sin ambos; conservar datos originales y permitir editar letras, asignar TC y sincronizar posteriormente. Mostrar indicadores independientes «Sin letra» y «Sin TC». No inventar tiempos ni eliminar versiones. Las canciones incompletas no deben participar en identificación automática hasta cumplir los requisitos del motor. Distinguir TC de inicio de sincronización de frases; validar importación repetida sin pérdida ni duplicación accidental.
+- Studio Liquid Glass sustituye el tratamiento de superficies de Studio Precision, conservando estructura y semántica. Intensidad inicial 65%, configurable 0–100%, temas sistema/claro/oscuro. Reforzar cristal en Setlist y selección; menús y ventanas flotantes con fondo difuminado y suficiente opacidad para impedir lectura del contenido posterior. Compatibilidad macOS 13; HDMI sin efectos decorativos.
+- Identidad: fotografía aportada por el propietario como icono y splash de inicio; no publicar la fotografía en el repositorio público sin autorización específica.
+- Acceso rápido junto al reloj en Live para cambiar el mensaje existente del cantante, sin abrir el editor de pantalla ni modificar el estilo, reloj, LTC o letras. Confirmar envío o limpiar; respetar estados de salida.
+- Corregir recorte de segunda fila de clips, duplicación del nombre en barra superior y distinguir timeline consultado de canción en escena.
+
+### Roadmap futuro — repertorio del show en HDMI (no implementar en B08)
+- Dos o tres botones para enviar al cantante el setlist en el orden editable por el operador y distinguir canciones ya cantadas durante ese show.
+- Propuesta para revisión futura: repertorio completo, pendientes y cantadas; estado por sesión de show, orden independiente de biblioteca, corrección manual de estado. No marcar como cantada por mera consulta o salto LTC. Definir criterio de ejecución, reinicio de sesión, repeticiones, presentación y prioridad HDMI antes de implementar.
+- Mantener fuera del alcance actual; candidato a actualización posterior a v1.0.
+
+La auditoría de fb973a7 que sigue es histórica; no certifica los builds posteriores ni las correcciones de esta sección.
+
 ## Contraste con el build funcional
 
 Revisión de solo lectura de `feature/b08-workspaces` en `fb973a7` ([PR #6](https://github.com/Andres0203/GordoLetras/pull/6)). La [ejecución de CI](https://github.com/Andres0203/GordoLetras/actions/runs/52157518449) pasó en macOS Apple Silicon e Intel, generó el DMG universal y superó la prueba de arranque. Los estados de la tabla describen el código de ese commit. La validación física conjunta de B06–B08, la legibilidad en concierto y la latencia real siguen **no verificables** desde esta revisión.
