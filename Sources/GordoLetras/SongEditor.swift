@@ -31,6 +31,7 @@ struct SongEditor: View {
     @State private var paste = ""
     @State private var importing = false
     @State private var editingCues = false
+    @State private var selectedCue: UUID?
     @State private var editingTiming = false
     @State private var formatCommand: LyricFormatCommand?
     @State private var formatSize = 28
@@ -111,7 +112,7 @@ struct SongEditor: View {
             }
         }
         .sheet(isPresented: $editingCues) {
-            CueEditor(song: song, cursor: cursor) { cues in
+            CueEditor(song: song, cursor: cursor, selected: selectedCue) { cues in
                 model.draft.cues = cues
             }
         }
@@ -170,7 +171,8 @@ struct SongEditor: View {
                 if showsInspector { triggerControls }
                 if showsInspector {
                     Button("TC y rango…") { anchor = nil; editingTiming = true }
-                    Button("Indicaciones e imágenes…") { anchor = nil; editingCues = true }
+                        .help("TC y rango · identificación, fin de letras y desfase de eventos")
+                    Button("Indicaciones e imágenes…") { anchor = nil; selectedCue = nil; editingCues = true }
                     if timelineIsValid, let i = first {
                         Text(song.lines[i].time.description).font(.callout.monospacedDigit())
                         formatting(i)
@@ -214,7 +216,11 @@ struct SongEditor: View {
             .frame(maxWidth: 250).aspectRatio(16 / 9, contentMode: .fit)
             .overlay(alignment: .bottom) {
                 if let cue, !cue.text.isEmpty {
-                    Text(cue.text).foregroundColor(.yellow).lineLimit(1).padding(.bottom, 8)
+                    Text(cue.text)
+                        .font(cue.appearance?.font.map { .custom($0, size: CGFloat((cue.appearance?.size ?? 3) * 3)) }
+                              ?? .system(size: CGFloat((cue.appearance?.size ?? 3) * 3)))
+                        .foregroundStyle(StudioPalette.rgb(cue.appearance?.rgb ?? 0xffff00))
+                        .lineLimit(1).padding(.bottom, 8)
                 }
             }
     }
@@ -243,8 +249,8 @@ struct SongEditor: View {
                                 Color.clear.frame(width: Double(song.lines.isEmpty ? 0 : song.frame(0)) * zoom)
                                 ForEach(song.lines.indices, id: \.self) { i in block(i, height: lyricHeight) }
                             }.frame(height: lyricHeight)
-                            TimelineCueTrack(cues: song.cues, images: false, zoom: zoom).frame(height: 20)
-                            TimelineCueTrack(cues: song.cues, images: true, zoom: zoom).frame(height: 20)
+                            TimelineCueTrack(cues: song.cues, images: false, zoom: zoom, edit: editCue, move: moveCue).frame(height: 20)
+                            TimelineCueTrack(cues: song.cues, images: true, zoom: zoom, edit: editCue, move: moveCue).frame(height: 20)
                         }
                         StudioPalette.playhead.frame(width: 2, height: StudioTimelineMetrics.fixed + lyricHeight).offset(x: Double(cursor) * zoom)
                             .allowsHitTesting(false)
@@ -258,6 +264,21 @@ struct SongEditor: View {
         .background(palette.canvas)
         .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(palette.divider.opacity(0.8), lineWidth: 1) }
         .clipped()
+    }
+
+    private func editCue(_ id: UUID) {
+        anchor = nil
+        selectedCue = id
+        editingCues = true
+    }
+
+    private func moveCue(_ id: UUID, _ frames: Int) {
+        var updated = song
+        guard updated.moveCue(id, by: frames) else {
+            model.message = "La indicación quedaría fuera de rango o se solaparía con otra."
+            return
+        }
+        model.draft.cues = updated.cues
     }
 
     private func block(_ i: Int, height: CGFloat) -> some View {
@@ -298,7 +319,8 @@ struct SongEditor: View {
             if !showsInspector {
                 Menu("Eventos") {
                     Button("TC y rango…") { anchor = nil; editingTiming = true }
-                    Button("Indicaciones e imágenes…") { anchor = nil; editingCues = true }
+                        .help("TC y rango · identificación, fin de letras y desfase de eventos")
+                    Button("Indicaciones e imágenes…") { anchor = nil; selectedCue = nil; editingCues = true }
                 }.fixedSize()
             }
             Button("+ Blank") { insert("") }
@@ -503,7 +525,8 @@ struct SongEditor: View {
                 }.labelsHidden().fixedSize().help("Espacio marca el TC de la frase")
             }
             Spacer(minLength: 0)
-            Button { anchor = nil; editingTiming = true } label: {
+            Button { anchor = nil; editingTiming = true }
+                        .help("TC y rango · identificación, fin de letras y desfase de eventos") label: {
                 Label("Compensar TC…", systemImage: "arrow.left.arrow.right")
             }
             .buttonStyle(StudioButtonStyle()).fixedSize()

@@ -4,7 +4,7 @@ import Foundation
 public enum SongArchive {
     public static let fileExtension = "gordoletras"
     static let format = "gordoletras.songs"
-    static let version = 4
+    static let version = 5
 
     public enum Failure: Error, Equatable, LocalizedError {
         case unrecognized
@@ -62,10 +62,12 @@ public enum SongArchive {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let needsLatest = records.contains {
+        let needsSongTimingOrLyricFormat = records.contains {
             $0.timing != nil || $0.lines.contains { $0.disablesAutomaticGap != nil || $0.gapEnd != nil || $0.localFormat != nil || $0.pendingTiming != nil }
         }
-        let archiveVersion = needsLatest ? version : records.contains { $0.cues != nil } ? 3 : 2
+        let hasCueAppearance = records.contains { $0.cues?.contains { $0.appearance != nil } == true }
+        let archiveVersion = hasCueAppearance ? version : needsSongTimingOrLyricFormat ? 4
+            : records.contains { $0.cues != nil } ? 3 : 2
         return try encoder.encode(Document(format: format, version: archiveVersion, songs: records))
     }
 

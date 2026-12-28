@@ -94,7 +94,7 @@ struct OperatorView: View {
         }
         .buttonStyle(StudioButtonStyle())
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(palette.panel)
+        .background(.bar)
     }
 
     private var mainPanels: some View {
@@ -128,7 +128,7 @@ struct OperatorView: View {
                                select: { model.select(phrase: $0, revision: snapshot.render.contentRevision) })
                     .equatable()
                     .padding(8)
-                    .frame(minWidth: 245, idealWidth: 390)
+                    .frame(minWidth: 205, idealWidth: 390)
                     .background(palette.panel)
             }
         }
@@ -187,18 +187,18 @@ struct OperatorView: View {
                 Text("Setlist").font(.headline)
                 Spacer()
                 Button { openWindow(id: "library") } label: { Image(systemName: "plus") }
-                    .accessibilityLabel("Abrir el editor de canciones")
+                    .accessibilityLabel("Abrir el editor de canciones").help("Abrir el editor de canciones")
                 Button {
                     searchingSongs.toggle()
                     if !searchingSongs { songSearch = "" }
-                } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel("Buscar canciones")
+                } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel("Buscar canciones").help("Buscar canciones")
                 Menu {
                     Button("Todas las canciones") { library.selectSetlist(nil) }
                     ForEach(library.setlists) { list in Button(list.title) { library.selectSetlist(list.id) } }
                     Divider()
                     Button("Editar listas guardadas…") { editingSetlists = true }.disabled(library.live)
                 } label: { Image(systemName: "ellipsis.circle") }
-                .accessibilityLabel("Opciones del Setlist").menuStyle(.borderlessButton).fixedSize()
+                .accessibilityLabel("Opciones del Setlist").help("Opciones del Setlist").menuStyle(.borderlessButton).fixedSize()
             }
             if searchingSongs { TextField("Buscar canciones", text: $songSearch) }
             List(selection: $consultedSong) {
@@ -365,8 +365,9 @@ struct OperatorView: View {
             HStack(spacing: 8) {
                 Button(model.clockRunning ? "Pausar" : "Iniciar") { model.toggleClock() }
                     .buttonStyle(StudioButtonStyle(selected: true))
-                Button("Preparar") { model.resetClock() }
-                    .help("Carga la cuenta atrás o pone Elapsed en cero")
+                if model.clockMode == .elapsed {
+                    Button("Poner en cero") { model.resetClock() }.help("Reiniciar Elapsed")
+                }
                 Spacer()
                 Button("Formato y mensaje…") {
                     clockOpen = false
@@ -376,15 +377,22 @@ struct OperatorView: View {
                     .help("Editor de pantalla → Reloj")
             }
         }
-        .onChange(of: model.clockHours) { _ in if !model.clockRunning { model.resetClock() } }
-        .onChange(of: model.clockMinutes) { _ in if !model.clockRunning { model.resetClock() } }
-        .onChange(of: model.clockSeconds) { _ in if !model.clockRunning { model.resetClock() } }
+        .onChange(of: model.clockHours) { _ in model.adjustRemainingClock() }
+        .onChange(of: model.clockMinutes) { _ in model.adjustRemainingClock() }
+        .onChange(of: model.clockSeconds) { _ in model.adjustRemainingClock() }
     }
 
     private func clockField(_ title: String, value: Binding<Int>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(.secondary)
-            TextField(title, value: value, format: .number)
+            TextField(title, text: Binding(
+                get: { String(value.wrappedValue) },
+                set: { input in
+                    if let amount = Int(input), (0...(title == "Horas" ? 99 : 59)).contains(amount) {
+                        value.wrappedValue = amount
+                    }
+                }
+            ))
                 .labelsHidden().font(.body.monospacedDigit()).frame(width: 92)
         }
     }
@@ -461,7 +469,7 @@ struct OperatorView: View {
     private func outputButton(_ title: String, icon: String, help: String, active: Bool = false,
                               destructive: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) { Label(title, systemImage: icon).fixedSize() }
-            .buttonStyle(StudioButtonStyle(selected: active, destructive: destructive)).help(help)
+            .buttonStyle(StudioButtonStyle(selected: active, destructive: destructive)).help("\(title) · \(help)")
     }
 
     private var stageKeysAvailable: Bool { !(NSApp.keyWindow?.firstResponder is NSTextView) }

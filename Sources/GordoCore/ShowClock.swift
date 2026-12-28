@@ -25,6 +25,14 @@ public struct ShowClock {
         started = nil
     }
 
+    /// Rebase a countdown without changing its running or paused state.
+    public mutating func setRemaining(_ seconds: Int, at now: Double) {
+        guard mode == .remain else { return }
+        duration = min(359_999, max(0, seconds))
+        accumulated = 0
+        if started != nil { started = now }
+    }
+
     public mutating func toggle(at now: Double) {
         if let started {
             accumulated += max(0, now - started)

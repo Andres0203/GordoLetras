@@ -74,7 +74,7 @@ struct WorkspaceView: View {
                     }.buttonStyle(StudioButtonStyle()).help("Abrir Editor de pantalla")
                 }
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(StudioPalette(dark: dark).panel)
+                .background(.bar)
                 Divider()
                 LibraryView(model: library, focusMode: mode == .focus,
                             showsSetlist: mode == .focus ? focusSetlistVisible : editSetlistVisible,
@@ -94,8 +94,8 @@ struct WorkspaceView: View {
     private var workspaceControls: some View {
         HStack(spacing: 4) {
             Text("GordoLetras").font(.callout.weight(.semibold)).padding(.trailing, 6)
-            Button("Edit") { mode = .edit }.buttonStyle(StudioButtonStyle(selected: mode != .live))
-            Button("Live") { mode = .live }.buttonStyle(StudioButtonStyle(selected: mode == .live))
+            Button("Edit") { mode = .edit }.buttonStyle(StudioButtonStyle(selected: mode != .live)).help("Edit · editar canciones y perfiles")
+            Button("Live") { mode = .live }.buttonStyle(StudioButtonStyle(selected: mode == .live)).help("Live · operar el show")
             if mode == .focus { Text("Focus").font(.caption).foregroundStyle(.secondary) }
         }
         .fixedSize()
@@ -157,6 +157,7 @@ struct WorkspaceCommands: Commands {
         }
         CommandGroup(after: .importExport) {
             Button("Importar HiWire o canciones…") { model.library.importFile() }
+            Button("Importar todo…") { model.library.importFile(includingFolders: true) }
             Button("Exportar canciones…") { model.library.export(all: true) }
         }
         CommandGroup(after: .textEditing) {

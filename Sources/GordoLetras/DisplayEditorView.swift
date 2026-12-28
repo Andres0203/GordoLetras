@@ -15,6 +15,7 @@ struct DisplayEditorView: View {
     @State private var sampleMode = StageMode.lyrics
     @State private var black = false
     @State private var demoIndex = 0
+    @State private var demoStart: Date?
     @AppStorage("displayEditorSelectedTab") private var selectedTab = 0
     private var clockMessage: Binding<ClockAppearance.ClockMessage> {
         Binding(get: { clock.message ?? ClockAppearance.ClockMessage() }, set: { clock.message = $0 })
@@ -27,12 +28,12 @@ struct DisplayEditorView: View {
     let title: String
     let global: Bool
     let standbyImage: CGImage?
-    let save: (DisplayAppearance?, ClockAppearance?) -> Void
+    let save: (DisplayAppearance?, ClockAppearance?, Bool) -> Void
 
     init(appearance: DisplayAppearance, clock: ClockAppearance, title: String, global: Bool,
          standbyImage: CGImage?, profiles: [NamedDisplayProfile],
          saveProfile: @escaping (String, DisplayAppearance, ClockAppearance?) -> Void, discard: @escaping () -> Void,
-         save: @escaping (DisplayAppearance?, ClockAppearance?) -> Void) {
+         save: @escaping (DisplayAppearance?, ClockAppearance?, Bool) -> Void) {
         _appearance = State(initialValue: appearance)
         _clock = State(initialValue: clock)
         self.title = title
@@ -83,16 +84,21 @@ struct DisplayEditorView: View {
                         appearance = DisplayAppearance()
                         clock = ClockAppearance()
                     } else {
-                        save(nil, nil)
+                        save(nil, nil, false)
 
                     }
                 }
                 Spacer()
                 Button("Descartar") { discard() }.keyboardShortcut(.cancelAction)
-                Button("Aplicar a salida") { save(appearance, global ? clock : nil) }.keyboardShortcut(.defaultAction)
+                Button("Aplicar") { save(appearance, global ? clock : nil, false) }
+                    .help("Aplicar a salida y mantener abierta la ventana")
+                Button("Aplicar y cerrar") { save(appearance, global ? clock : nil, true) }
+                    .keyboardShortcut(.defaultAction)
+                    .help("Aplicar a salida y cerrar el Editor de pantalla")
             }
         }
         .padding()
+        .background(.regularMaterial)
         .frame(minWidth: 525, idealWidth: 625)
         .alert("Guardar perfil", isPresented: $namingProfile) {
             TextField("Nombre", text: $profileName)
@@ -101,7 +107,17 @@ struct DisplayEditorView: View {
         }
     }
 
-    private var preview: some View {
+    @ViewBuilder private var preview: some View {
+        if appearance.type.transition == .timedScroll, let demoStart {
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                preview(at: context.date.timeIntervalSince(demoStart))
+            }
+        } else {
+            preview(at: 0)
+        }
+    }
+
+    private func preview(at elapsed: Double) -> some View {
         var state = Self.testFrame
         state.stageMode = sampleMode
         state.fullBlack = black
@@ -112,16 +128,26 @@ struct DisplayEditorView: View {
             Phrase(id: 1, start: 1, end: 2, text: "Segunda frase de prueba"),
             Phrase(id: 2, start: 2, end: 3, text: "Tercera frase de prueba")
         ]
-        let slot = demoIndex % page.count
-        state.phraseIndex = demoIndex
+        let timed = appearance.type.transition == .timedScroll
+        let phase = max(0, elapsed)
+        let durations = [1.4, 3.6, 2.4]
+        let time = phase.truncatingRemainder(dividingBy: 7.4)
+        let slot = timed ? time < durations[0] ? 0 : time < durations[0] + durations[1] ? 1 : 2
+            : demoIndex % page.count
+        state.phraseIndex = timed ? slot : demoIndex
         state.text = page[slot].text
         state.previousText = page[(slot + page.count - 1) % page.count].text
         state.nextText = page[(slot + 1) % page.count].text
-        if appearance.type.transition == .highlight { state.fixedPage = page }
+        if timed {
+            let start = durations.prefix(slot).reduce(0, +)
+            state.scrollProgress = LyricPresentation.scrollProgress(position: time, from: start, to: start + durations[slot])
+            state.scrollNext = page[(slot + 1) % page.count]
+        }
         return ProgramPreview(state: state, appearance: appearance,
                               clockAppearance: clock, clockText: clock.visible ? ShowClock.label(754, format: clock.format ?? .hoursMinutesSeconds) : "",
                               standbyImage: standbyImage, showTimecode: false)
             .aspectRatio(16 / 9, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
             .frame(maxWidth: 390, maxHeight: 220)
             .clipped()
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -139,6 +165,15 @@ struct DisplayEditorView: View {
 
     private var textSettings: some View {
         settings {
+            Toggle("Resaltar la frase activa en todos los estilos", isOn: Binding(
+                get: { appearance.type.activeHighlight != nil },
+                set: { appearance.type.highlightsActivePhrase = $0 }
+            ))
+            if appearance.type.activeHighlight != nil {
+                ColorPicker("Color de la frase activa", selection: color(
+                    get: { appearance.type.highlightRGB ?? 0xffe4a6 }, set: { appearance.type.highlightRGB = $0 }
+                ), supportsOpacity: false)
+            }
             Picker("Tipografía", selection: $appearance.type.font) {
                 ForEach(DisplayFont.allCases) { Text($0.rawValue).tag($0) }
             }
@@ -173,26 +208,25 @@ struct DisplayEditorView: View {
             GroupBox("Desplazamiento y animación de letras") {
                 VStack(alignment: .leading, spacing: 6) {
                     Picker("Estilo", selection: animation) {
-                        ForEach(LyricAnimation.allCases) { Text($0.rawValue).tag($0) }
+                        ForEach(LyricAnimation.allCases) { Text($0.label).tag($0) }
                     }.pickerStyle(.menu)
                     Text(appearance.type.transition.description)
                         .font(.caption).foregroundStyle(.secondary)
-                    if appearance.type.transition == .highlight {
-                        ColorPicker("Color de la frase activa", selection: color(
-                            get: { appearance.type.highlightRGB ?? 0xffe4a6 },
-                            set: { appearance.type.highlightRGB = $0 }
-                        ), supportsOpacity: false)
-                        Text("Las tres frases permanecen en su posición hasta que entra el siguiente grupo.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else if appearance.type.transition == .vertical {
+                    if appearance.type.transition == .vertical {
                         Stepper("Duración del recorrido: \(creditsDuration.wrappedValue) ms",
                                 value: creditsDuration, in: DisplayTypography.creditsRange, step: 100)
-                    } else if appearance.type.transition != .cut {
+                    } else if appearance.type.transition != .cut && appearance.type.transition != .timedScroll {
                         Stepper("Duración: \(animationDuration.wrappedValue) ms",
                                 value: animationDuration, in: 40...1000, step: 20)
                     }
-                    Button("Probar siguiente frase") { demoIndex += 1 }
-                        .help("Cambia solo la frase del preview. No afecta HDMI.")
+                    if appearance.type.transition == .timedScroll {
+                        Button(demoStart == nil ? "Probar SMPTE" : "Detener prueba") {
+                            demoStart = demoStart == nil ? Date() : nil
+                        }.help("Comparar frases con intervalos SMPTE distintos")
+                    } else {
+                        Button("Probar siguiente frase") { demoIndex += 1 }
+                            .help("Cambiar solo la frase del preview")
+                    }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
             Stepper("Margen lateral: \(appearance.margin) %", value: $appearance.margin, in: 0...25)
@@ -227,7 +261,7 @@ struct DisplayEditorView: View {
     }
 
     private var animation: Binding<LyricAnimation> {
-        Binding(get: { appearance.type.transition }, set: { appearance.type.animation = $0 })
+        Binding(get: { appearance.type.transition }, set: { appearance.type.animation = $0; demoStart = nil })
     }
 
     private var creditsDuration: Binding<Int> {
@@ -274,7 +308,7 @@ struct DisplayEditorView: View {
             )) {
                 ForEach(ShowClock.Format.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
-            GroupBox("Mensaje junto al reloj") {
+            GroupBox("Mensaje · lado opuesto al reloj") {
                 VStack(alignment: .leading, spacing: 6) {
                     TextField("Mensaje para la pantalla", text: clockMessage.text)
                     Picker("Tipografía", selection: clockMessage.font) {
@@ -310,6 +344,7 @@ struct DisplayWindow: View {
     @ObservedObject var library: LibraryModel
     @State private var songID: UUID?
     @State private var revision = UUID()
+    @State private var closeWindow: (() -> Void)?
     @AppStorage("workspaceTheme") private var theme = WorkspaceTheme.automatic
 
     var body: some View {
@@ -334,13 +369,14 @@ struct DisplayWindow: View {
                               global: songID == nil, standbyImage: model.standbyImage,
                               profiles: model.displayProfiles,
                               saveProfile: { model.saveProfile(named: $0, appearance: $1, clock: $2) },
-                              discard: { revision = UUID() }) { appearance, clock in
+                              discard: { revision = UUID() }) { appearance, clock, close in
                 model.saveDisplayAppearance(appearance, songID: songID, clock: clock)
-                revision = UUID()
+                if close { closeWindow?() }
+                else { revision = UUID() }
             }.id(revision)
         }
         .onChange(of: songID) { _ in revision = UUID() }
         .preferredColorScheme(theme.scheme)
-        .background(WindowFramePersistence(name: "GordoLetrasDisplayEditor"))
+        .background(WindowFramePersistence(name: "GordoLetrasDisplayEditor") { window in closeWindow = { [weak window] in window?.performClose(nil) } })
     }
 }

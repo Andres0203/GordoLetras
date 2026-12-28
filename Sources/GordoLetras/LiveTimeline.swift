@@ -14,6 +14,8 @@ struct LiveTimeline: View {
     @State private var zoom = 1.0
     @State private var followsLTC = true
     @State private var error = ""
+    @State private var selectedCue: UUID?
+    @State private var editingCue = false
     @Environment(\.colorScheme) private var scheme
     private var palette: StudioPalette { StudioPalette(dark: scheme == .dark) }
 
@@ -64,6 +66,13 @@ struct LiveTimeline: View {
         .padding(7)
         .background(palette.panel)
         .controlSize(.small)
+        .sheet(isPresented: $editingCue) {
+            if let draft {
+                CueEditor(song: draft, cursor: 0, selected: selectedCue) { cues in
+                    self.draft?.cues = cues
+                }
+            }
+        }
         .onChange(of: song.id) { _ in discard() }
         .onChange(of: canEdit) { if !$0 { discard() } }
     }
@@ -115,8 +124,8 @@ struct LiveTimeline: View {
                             })
                     }
                 }.frame(height: lyricHeight)
-                TimelineCueTrack(cues: song.cues, images: false, zoom: zoom).frame(height: 20)
-                TimelineCueTrack(cues: song.cues, images: true, zoom: zoom).frame(height: 20)
+                TimelineCueTrack(cues: song.cues, images: false, zoom: zoom, edit: cueEditor, move: cueMover).frame(height: 20)
+                TimelineCueTrack(cues: song.cues, images: true, zoom: zoom, edit: cueEditor, move: cueMover).frame(height: 20)
             }
             if let cursor, cursor <= end {
                 Rectangle().fill(StudioPalette.playhead).frame(width: 2, height: StudioTimelineMetrics.fixed + lyricHeight)
@@ -134,6 +143,26 @@ struct LiveTimeline: View {
             .clipShape(RoundedRectangle(cornerRadius: 3))
     }
 
+    private var cueEditor: ((UUID) -> Void)? {
+        guard draft != nil, canEdit else { return nil }
+        return { id in
+            selectedCue = id
+            editingCue = true
+        }
+    }
+
+    private var cueMover: ((UUID, Int) -> Void)? {
+        guard draft != nil, canEdit else { return nil }
+        return { id, frames in
+            guard var edited = draft, edited.moveCue(id, by: frames) else {
+                error = "La indicación quedaría fuera de rango o se solaparía con otra."
+                return
+            }
+            draft = edited
+            error = ""
+        }
+    }
+
     private func move(_ offset: Int) {
         guard var edited = draft, let selection else { return }
         let indices = edited.lines.indices.filter { edited.lines[$0].isTimed }
@@ -147,6 +176,8 @@ struct LiveTimeline: View {
     }
 
     private func discard() {
+        editingCue = false
+        selectedCue = nil
         original = nil
         draft = nil
         selection = nil

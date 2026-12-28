@@ -154,8 +154,13 @@ final class OutputView: NSView {
     private let closingLine = CALayer()
     private let clock = CATextLayer()
     private let clockMessage = CATextLayer()
-    private let fixedLyrics = (0..<3).map { _ in CATextLayer() }
-    private var lastFixedState: RenderState?
+    private let scrollViewport = CALayer()
+    private let scrollContent = CALayer()
+    private let scrollActive = CATextLayer()
+    private let scrollNext = CATextLayer()
+    private var nextScrollingPhrase: Phrase?
+    private var scrollProgress: Double?
+    private var cueAppearance: SongCue.TextAppearance?
     var clockText = "" {
         didSet {
             CATransaction.begin()
@@ -208,7 +213,15 @@ final class OutputView: NSView {
         layer?.addSublayer(animatedLyrics)
         animatedLyrics.addSublayer(phrase)
         readingMask.backgroundColor = NSColor.black.cgColor
-        for text in [phrase, timecode, cue, nextPhrase, previousPhrase, header, footer, clock, clockMessage] + fixedLyrics {
+        layer?.addSublayer(scrollViewport)
+        scrollViewport.addSublayer(scrollContent)
+        scrollViewport.masksToBounds = true
+        scrollViewport.isHidden = true
+        for lyric in [scrollActive, scrollNext] {
+            lyric.isWrapped = true
+            scrollContent.addSublayer(lyric)
+        }
+        for text in [phrase, timecode, cue, nextPhrase, previousPhrase, header, footer, clock, clockMessage] {
             text.alignmentMode = .center
             text.isWrapped = true
             text.foregroundColor = NSColor.white.cgColor
@@ -219,7 +232,6 @@ final class OutputView: NSView {
         cue.isHidden = true
         clock.isHidden = true
         clockMessage.isHidden = true
-        for line in fixedLyrics { line.isHidden = true; line.masksToBounds = true }
         nextPhrase.isHidden = true
         nextPhrase.truncationMode = .end
         nextPhrase.masksToBounds = true
@@ -322,26 +334,18 @@ final class OutputView: NSView {
         clock.frame = CGRect(x: clockAppearance.right ? size.width * 0.65 : size.width * 0.05,
                              y: clockY, width: size.width * 0.30, height: clockSize * 1.35)
         clock.alignmentMode = clockAppearance.right ? .right : .left
-        layoutClockMessage(clockSize: clockSize, y: clockY)
-        for (index, line) in fixedLyrics.enumerated() {
-            let height = region.height * 0.19
-            line.frame = CGRect(x: box.minX, y: region.minY + region.height * 0.75 - height * CGFloat(index + 1),
-                                width: box.width, height: height - 3)
-            line.contentsScale = scale
-        }
-        if let state = lastFixedState { updateFixedLyrics(state, visible: true) }
+        layoutClockMessage(y: clockY)
+        layoutScrollingLyrics()
         updatePhrase()
-        cue.fontSize = size.height / 32
+        layoutCue()
         cue.isWrapped = false
         cue.truncationMode = .end
-        cue.frame = CGRect(x: size.width * 0.05, y: stageContent.minY + stageContent.height * 0.08,
-                           width: size.width * 0.9, height: size.height * 0.05)
         timecode.fontSize = size.height / 24
         timecode.frame = CGRect(x: 0, y: stageContent.minY + stageContent.height * 0.01, width: size.width, height: size.height / 16)
         CATransaction.commit()
     }
 
-    private func layoutClockMessage(clockSize: CGFloat, y: CGFloat) {
+    private func layoutClockMessage(y: CGFloat) {
         guard let style = clockAppearance.message else { return }
         let region = clockAppearance.top ? headerBackground.frame : footerBackground.frame
         let available = region.height > 0 ? region : bounds
@@ -354,14 +358,13 @@ final class OutputView: NSView {
         clockMessage.font = StageText.font(line, size: size, appearance: appearance)
         clockMessage.fontSize = size
         clockMessage.foregroundColor = DisplayAppearance.color(style.rgb).cgColor
-        clockMessage.alignmentMode = clockAppearance.right ? .right : .left
+        clockMessage.alignmentMode = clockAppearance.right ? .left : .right
         clockMessage.isWrapped = false
         clockMessage.truncationMode = .end
         clockMessage.contentsScale = scale
         clockMessage.string = style.text
-        let clockWidth = CGFloat(max(5, clockText.count)) * clockSize * 0.66
-        let x = clockAppearance.right ? bounds.width * 0.05 : clock.frame.minX + clockWidth + clockSize * 0.3
-        let end = clockAppearance.right ? clock.frame.maxX - clockWidth - clockSize * 0.3 : bounds.width * 0.95
+        let x = bounds.width * (clockAppearance.right ? 0.05 : 0.61)
+        let end = bounds.width * (clockAppearance.right ? 0.39 : 0.95)
         let height = size * 1.35
         let vertical = min(max(available.minY, y + (clock.frame.height - height) / 2), available.maxY - height)
         clockMessage.frame = CGRect(x: x, y: vertical, width: max(0, end - x), height: height)
@@ -373,26 +376,55 @@ final class OutputView: NSView {
         footer.isHidden = !clockAllowed || !displayAppearance.stageFooter.visible
         let showingMessage = !clock.isHidden && !(clockAppearance.message?.text.isEmpty ?? true)
         clockMessage.isHidden = !showingMessage
-        if showingMessage {
-            // The dedicated message occupies the adjacent space in that strip.
-            if clockAppearance.top { header.isHidden = true } else { footer.isHidden = true }
-        }
+
     }
 
-    private func updateFixedLyrics(_ state: RenderState, visible: Bool) {
-        var appearance = displayAppearance.reservingSecondarySpace(false)
-        for (i, layer) in fixedLyrics.enumerated() {
-            guard visible, state.fixedPage.indices.contains(i) else { layer.isHidden = true; continue }
-            let item = state.fixedPage[i]
-            appearance.type.activeRGB = item.id == state.phraseIndex
-                ? (displayAppearance.type.highlightRGB ?? 0xffe4a6) : (displayAppearance.type.activeRGB ?? item.style.rgb)
-            let stage = CGSize(width: layer.bounds.width / 0.9, height: layer.bounds.height / 0.57)
-            let size = StageText.fittedSize(item.text, style: item.style, stage: stage, appearance: appearance, runs: item.localFormat)
-            layer.string = StageText.attributed(item.text, style: item.style, size: size,
-                                                appearance: appearance, runs: item.localFormat)
-            layer.opacity = item.id == state.phraseIndex ? 1 : 0.88
-            layer.isHidden = false
+    private func layoutCue() {
+        let style = cueAppearance ?? SongCue.TextAppearance()
+        let size = bounds.height * CGFloat(min(8, max(1, style.size))) / 100
+        cue.frame = CGRect(x: bounds.width * 0.05, y: stageContent.minY + stageContent.height * 0.04,
+                           width: bounds.width * 0.90, height: size * 1.25)
+        var appearance = DisplayAppearance()
+        appearance.type.font = style.font.flatMap(DisplayFont.init(rawValue:)) ?? .system
+        cue.font = StageText.font(LineStyle(), size: size, appearance: appearance)
+        cue.fontSize = size
+        cue.foregroundColor = DisplayAppearance.color(style.rgb).cgColor
+    }
+
+    private func layoutScrollingLyrics() {
+        let region = lyricRegion
+        // Leave room for cues, clock and permanent header/footer.
+        let bottom = max(region.minY, stageContent.minY + stageContent.height * 0.16)
+        let top = min(region.maxY, stageContent.maxY - stageContent.height * 0.12)
+        scrollViewport.frame = CGRect(x: region.minX, y: bottom, width: region.width,
+                                      height: max(0, top - bottom))
+        scrollContent.bounds = scrollViewport.bounds
+        scrollContent.position = CGPoint(x: scrollViewport.bounds.midX, y: scrollViewport.bounds.midY)
+        let lane = scrollViewport.bounds.height
+        let margin = region.width * CGFloat(min(25, max(0, displayAppearance.margin))) / 100
+        for (index, line) in [scrollActive, scrollNext].enumerated() {
+            line.frame = CGRect(x: margin, y: lane * (0.52 - CGFloat(index) * 0.36),
+                                width: region.width - 2 * margin, height: lane * 0.31)
+            line.contentsScale = scale
         }
+        scrollToProgress()
+        updateScrollingNext()
+    }
+
+    private func scrollToProgress() {
+        scrollContent.transform = CATransform3DMakeTranslation(0, scrollViewport.bounds.height * 0.36 * CGFloat(scrollProgress ?? 0), 0)
+    }
+
+    private func updateScrollingNext() {
+        scrollNext.isHidden = nextScrollingPhrase?.text.isEmpty != false
+        guard let next = nextScrollingPhrase, !next.text.isEmpty else { return }
+        let size = StageText.fittedSize(next.text, style: next.style, stage: lyricRegion.size,
+                                        appearance: displayAppearance, runs: next.localFormat,
+                                        heightLimit: scrollNext.bounds.height)
+        scrollNext.string = StageText.attributed(next.text, style: next.style, size: size,
+                                                  appearance: displayAppearance, runs: next.localFormat,
+                                                  forcedRGB: displayAppearance.type.secondaryRGB)
+        scrollNext.opacity = Float(displayAppearance.type.secondaryOpacity) / 100
     }
 
     private func layoutRegion(_ layer: CATextLayer, background: CALayer, profile: StageRegion,
@@ -400,9 +432,15 @@ final class OutputView: NSView {
         background.frame = frame
         background.backgroundColor = DisplayAppearance.color(profile.background)
             .withAlphaComponent(CGFloat(min(100, max(0, profile.opacity))) / 100).cgColor
+        let hasMessage = !(clockAppearance.message?.text.isEmpty ?? true)
         let reserve = reservesClock ? frame.width * 0.35 : 0
-        layer.frame = CGRect(x: frame.minX + (clockAppearance.right ? 0 : reserve),
-                             y: frame.minY, width: frame.width - reserve, height: frame.height)
+        if reservesClock && hasMessage {
+            layer.frame = CGRect(x: frame.midX - frame.width * 0.095, y: frame.minY,
+                                 width: frame.width * 0.19, height: frame.height)
+        } else {
+            layer.frame = CGRect(x: frame.minX + (clockAppearance.right ? 0 : reserve),
+                                 y: frame.minY, width: frame.width - reserve, height: frame.height)
+        }
         layer.fontSize = max(1, frame.height * 0.45)
         layer.isWrapped = false
         layer.truncationMode = .end
@@ -442,7 +480,7 @@ final class OutputView: NSView {
         let timing: CAMediaTimingFunctionName
         var clipToReadingArea = false
         switch typography.transition {
-        case .cut, .highlight:
+        case .cut, .timedScroll:
             return
         case .fade:
             entry = [tween("opacity", from: 0, to: 1)]
@@ -542,9 +580,15 @@ final class OutputView: NSView {
     }
 
     private func updatePhrase() {
-        phrase.string = StageText.attributed(text, style: style,
-                                             size: StageText.fittedSize(text, style: style, stage: lyricRegion.size, appearance: displayAppearance, runs: runs),
-                                             appearance: displayAppearance, runs: runs)
+        let rolling = displayAppearance.type.transition == .timedScroll
+        let size = StageText.fittedSize(text, style: style, stage: lyricRegion.size,
+                                        appearance: displayAppearance, runs: runs,
+                                        heightLimit: rolling ? scrollActive.bounds.height : nil)
+        let attributed = StageText.attributed(text, style: style, size: size,
+                                               appearance: displayAppearance, runs: runs,
+                                               forcedRGB: displayAppearance.type.activeHighlight)
+        if rolling { scrollActive.string = attributed }
+        else { phrase.string = attributed }
     }
 
     func apply(_ state: RenderState) {
@@ -566,8 +610,8 @@ final class OutputView: NSView {
         standby.isHidden = !state.showsStandby
         layer?.backgroundColor = (state.fullBlack || state.showsStandby ? NSColor.black : displayAppearance.backgroundColor).cgColor
         let canShow = !replaced && state.showsLyrics
-        let fixed = canShow && displayAppearance.type.transition == .highlight && !state.fixedPage.isEmpty
-        let hasPhrase = !fixed && canShow && (!state.visibleText.isEmpty || state.lyricState == .instrumental)
+        let rolling = displayAppearance.type.transition == .timedScroll
+        let hasPhrase = canShow && (!state.visibleText.isEmpty || state.lyricState == .instrumental)
         let changed = state.phraseIndex != previousPhraseIndex || state.contentRevision != previousRevision
             || state.lyricState != previousLyricState
         let sameContent = state.contentRevision == previousRevision
@@ -575,17 +619,24 @@ final class OutputView: NSView {
         let skipped = state.phraseIndex != nil && previousPhraseIndex != nil && abs(distance) > 1
         let animate = changed && canShow && sameContent && !skipped && !triggerChanged
         let wasRolling = displayAppearance.type.transition == .vertical && phrase.animation(forKey: "phraseTransition") != nil
-        let outgoing = animate ? snapshotPhrase() : nil
+        let outgoing = animate && !rolling ? snapshotPhrase() : nil
         if changed || !canShow || triggerChanged { cancelPhraseAnimation() }
         phraseWasVisible = hasPhrase
         previousPhraseIndex = state.phraseIndex
         previousRevision = state.contentRevision
         previousLyricState = state.lyricState
-        phrase.isHidden = !hasPhrase
-        lastFixedState = fixed ? state : nil
-        updateFixedLyrics(state, visible: fixed)
+        phrase.isHidden = !hasPhrase || rolling
+        scrollViewport.isHidden = !rolling || !hasPhrase
+        if scrollProgress != state.scrollProgress {
+            scrollProgress = state.scrollProgress
+            scrollToProgress()
+        }
+        if nextScrollingPhrase != state.scrollNext {
+            nextScrollingPhrase = state.scrollNext
+            updateScrollingNext()
+        }
         closingLine.isHidden = !canShow || state.lyricState != .closingLine
-        let adjacent = !fixed && !replaced && state.showsAdjacentPhrases && displayAppearance.type.secondaryLines > 0
+        let adjacent = !rolling && !replaced && state.showsAdjacentPhrases && displayAppearance.type.secondaryLines > 0
         nextPhrase.isHidden = !adjacent || state.nextText.isEmpty
         nextPhrase.string = state.nextText
         previousPhrase.isHidden = !adjacent || displayAppearance.type.previousPhrase != true || state.previousText.isEmpty
@@ -604,6 +655,10 @@ final class OutputView: NSView {
         let hasText = (!state.visibleText.isEmpty) || (displayAppearance.showsDirections && !state.cueText.isEmpty)
         cueImage.opacity = hasText ? Float(CueImage.opacityBehindText) : 1
         cue.isHidden = replaced || !state.showsCue || !displayAppearance.showsDirections || state.cueText.isEmpty
+        if cueAppearance != state.cueAppearance {
+            cueAppearance = state.cueAppearance
+            layoutCue()
+        }
         cue.string = state.cueText
         timecode.isHidden = !showTimecode || !allowsTimecode
         if state.visibleText != text || state.style != style || state.localFormat != runs {
@@ -612,7 +667,7 @@ final class OutputView: NSView {
             runs = state.localFormat
             updatePhrase()
         }
-        if animate && (hasPhrase || outgoing != nil) {
+        if animate && !rolling && (hasPhrase || outgoing != nil) {
             animatePhrase(from: outgoing, direction: distance < 0 ? -1 : 1, wasRolling: wasRolling)
         }
         timecode.string = state.timecode

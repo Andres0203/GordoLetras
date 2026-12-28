@@ -17,6 +17,25 @@ struct LibraryView: View {
     /// Selection waiting for the operator to accept losing the draft.
     @State private var pending: Pending?
     @State private var confirmingDelete = false
+    @State private var cleanup: Cleanup?
+
+    private enum Cleanup {
+        case duplicates(Int), all(Int)
+
+        var title: String {
+            switch self {
+            case .duplicates(let count): return "¿Eliminar \(count) copias idénticas?"
+            case .all(let count): return "¿Eliminar las \(count) canciones del Setlist?"
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .duplicates: return "Se conservará una canción por cada grupo idéntico. Las versiones con diferencias y los homónimos se mantienen."
+            case .all: return "Se eliminarán todas las canciones guardadas y sus copias locales de respaldo."
+            }
+        }
+    }
 
     private enum Pending {
         case select(UUID?)
@@ -44,6 +63,20 @@ struct LibraryView: View {
         } message: {
             Text(hiWireMessage)
         }
+        .alert(cleanup?.title ?? "Eliminar canciones", isPresented: Binding(
+            get: { cleanup != nil }, set: { if !$0 { cleanup = nil } }
+        ), presenting: cleanup) { action in
+            Button("Eliminar", role: .destructive) {
+                switch action {
+                case .duplicates: model.cleanSetlist(all: false)
+                case .all: model.cleanSetlist(all: true)
+                }
+                cleanup = nil
+            }
+            Button("Cancelar", role: .cancel) { cleanup = nil }
+        } message: { action in
+            Text(action.message)
+        }
         .confirmationDialog("Hay cambios sin guardar",
                             isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
             Button("Descartar cambios", role: .destructive) {
@@ -60,12 +93,12 @@ struct LibraryView: View {
                 Text("Setlist").font(.headline)
                 Spacer()
                 Button { request(.create(Song(title: "Canción nueva"))) } label: { Image(systemName: "plus") }
-                    .accessibilityLabel("Añadir canción").disabled(model.live)
+                    .accessibilityLabel("Añadir canción").help("Añadir canción").disabled(model.live)
                 Button {
                     searching.toggle()
                     if !searching { search = "" }
                 } label: { Image(systemName: "magnifyingglass") }
-                    .accessibilityLabel("Buscar canciones")
+                    .accessibilityLabel("Buscar canciones").help("Buscar canciones")
             }.buttonStyle(StudioButtonStyle())
             if searching { TextField("Buscar canciones", text: $search) }
             List(selection: Binding(get: { model.selection }, set: { request(.select($0)) })) {
@@ -80,14 +113,24 @@ struct LibraryView: View {
             } primaryAction: { ids in activate(ids.first) }
             Menu {
                 Button("Importar…") { model.importFile() }.disabled(model.live)
+                Button("Importar todo…") { model.importFile(includingFolders: true) }.disabled(model.live)
                 Button("Exportar todo…") { model.export(all: true) }.disabled(model.songs.isEmpty)
+                Divider()
+                Button("Eliminar duplicados…", role: .destructive) {
+                    let count = model.duplicateSongs.count
+                    if count == 0 { model.message = "No hay copias idénticas en el Setlist." }
+                    else { cleanup = .duplicates(count) }
+                }.disabled(model.live || model.isDirty || model.songs.isEmpty)
+                Button("Eliminar todo…", role: .destructive) { cleanup = .all(model.songs.count) }
+                    .disabled(model.live || model.isDirty || model.songs.isEmpty)
+                Divider()
                 Menu("Canción de prueba sintética") {
                     ForEach(FrameRate.allCases) { rate in
                         Button("\(rate.rawValue) fps") { request(.create(.synthetic(rate: rate))) }
                     }
                 }.disabled(model.live)
             } label: { Label("Acciones del Setlist", systemImage: "ellipsis.circle") }
-            .menuStyle(.borderlessButton).fixedSize()
+            .menuStyle(.borderlessButton).fixedSize().help("Acciones del Setlist")
         }
         .padding(8)
         .frame(minWidth: 158, idealWidth: 215, maxWidth: 350)

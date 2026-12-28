@@ -30,69 +30,77 @@ struct PhraseListView: View, Equatable {
                         .help("Seguimiento pausado mientras exploras")
                 }
             }
-            ScrollViewReader { scroll in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 1) {
-                        ForEach(phrases) { phrase in
-                            row(phrase)
-                            Divider()
-                        }
-                    }.background(ManualScrollProbe { browsing = UUID() })
-                }
-                .onAppear {
-                    latestPhrase = current
-                    scroll.scrollTo(current ?? phrases.first?.id ?? 0, anchor: .center)
-                }
-                .onChange(of: revision) { _ in
-                    latestPhrase = current
-                    browsing = nil
-                    scroll.scrollTo(current ?? phrases.first?.id ?? 0, anchor: .center)
-                }
-                .onChange(of: current) { index in
-                    latestPhrase = index
-                    if browsing == nil, let index { scroll.scrollTo(index, anchor: .center) }
-                }
-                .onChange(of: mode) { mode in
-                    if mode == .automatic {
-                        browsing = nil
-                        if let current { scroll.scrollTo(current, anchor: .center) }
-                    }
-                }
-                .task(id: browsing) {
-                    guard let stamp = browsing else { return }
-                    // Trial interval for the approved idle recovery behavior.
-                    do { try await Task.sleep(nanoseconds: 5_000_000_000) }
-                    catch { return }
-                    guard !Task.isCancelled, browsing == stamp else { return }
-                    browsing = nil
-                    if let latestPhrase { scroll.scrollTo(latestPhrase, anchor: .center) }
-                }
+            GeometryReader { geometry in
+                phraseList(width: geometry.size.width)
             }
             Text("Clic o ← → · control Manual · ⌘R vuelve al LTC")
                 .font(.caption2).foregroundStyle(.secondary)
             if phrases.isEmpty {
                 Text(song == nil ? "Sin canción activa." : "La canción no tiene frases.").foregroundColor(.secondary)
-                Spacer()
             }
         }
     }
 
-    private func row(_ phrase: Phrase) -> some View {
+    private func phraseList(width: CGFloat) -> some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 1) {
+                    ForEach(phrases) { phrase in
+                        row(phrase, width: width)
+                        Divider()
+                    }
+                }.background(ManualScrollProbe { browsing = UUID() })
+            }
+            .onAppear {
+                latestPhrase = current
+                scroll.scrollTo(current ?? phrases.first?.id ?? 0, anchor: .center)
+            }
+            .onChange(of: revision) { _ in
+                latestPhrase = current
+                browsing = nil
+                scroll.scrollTo(current ?? phrases.first?.id ?? 0, anchor: .center)
+            }
+            .onChange(of: current) { index in
+                latestPhrase = index
+                if browsing == nil, let index { scroll.scrollTo(index, anchor: .center) }
+            }
+            .onChange(of: mode) { mode in
+                if mode == .automatic {
+                    browsing = nil
+                    if let current { scroll.scrollTo(current, anchor: .center) }
+                }
+            }
+            .task(id: browsing) {
+                guard let stamp = browsing else { return }
+                // Trial interval for the approved idle recovery behavior.
+                do { try await Task.sleep(nanoseconds: 5_000_000_000) }
+                catch { return }
+                guard !Task.isCancelled, browsing == stamp else { return }
+                browsing = nil
+                if let latestPhrase { scroll.scrollTo(latestPhrase, anchor: .center) }
+            }
+        }
+    }
+
+    private func row(_ phrase: Phrase, width: CGFloat) -> some View {
+        let fontSize = min(16, max(11, 11 + (width - 220) / 36))
+        let compact = width < 270
         let selected = phrase.id == current
         return Button { browsing = nil; select(phrase.id) } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: compact ? 5 : 8) {
                 Image(systemName: "chevron.right.circle.fill")
                     .foregroundColor(.accentColor)
                     .opacity(selected ? 1 : 0)
                     .accessibilityHidden(true)
-                Text(timecode(phrase)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    .frame(width: 82, alignment: .leading)
-                Text(phrase.text).font(.system(size: 15, weight: selected ? .bold : .regular))
+                Text(timecode(phrase)).font(.system(size: compact ? 9 : 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .frame(width: compact ? 62 : 82, alignment: .leading)
+                Text(phrase.text).font(.system(size: fontSize, weight: selected ? .bold : .regular))
                     .foregroundStyle(palette.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, compact ? 4 : 6)
             .padding(.horizontal, 6)
             .background(selected ? palette.selection : Color.clear, in: RoundedRectangle(cornerRadius: 4))
             .contentShape(Rectangle())

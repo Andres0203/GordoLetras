@@ -88,6 +88,34 @@ public struct SongLibrary {
         songs.removeAll { $0.id == id }
     }
 
+    /// Exact copies only. A shared title never suffices to remove a song.
+    public func duplicates(keeping preferred: [UUID]) -> [UUID: UUID] {
+        var replacements: [UUID: UUID] = [:]
+        for group in Dictionary(grouping: songs, by: \.title).values where group.count > 1 {
+            var keepers: [Song] = []
+            let ordered = preferred.compactMap { id in group.first { $0.id == id } }
+                + group.filter { !preferred.contains($0.id) }
+            for song in ordered {
+                if let match = keepers.first(where: { Self.sameRepertoireEntry($0, song) }) {
+                    replacements[song.id] = match.id
+                } else {
+                    keepers.append(song)
+                }
+            }
+        }
+        return replacements
+    }
+
+    private static func sameRepertoireEntry(_ lhs: Song, _ rhs: Song) -> Bool {
+        guard lhs.title == rhs.title, lhs.rate == rhs.rate, lhs.start == rhs.start,
+              lhs.timing == rhs.timing, lhs.lines == rhs.lines, lhs.cues.count == rhs.cues.count else { return false }
+        return zip(lhs.cues, rhs.cues).allSatisfy { original, copy in
+            var compared = copy
+            compared.id = original.id
+            return original == compared
+        }
+    }
+
     public func export(_ ids: [UUID]) throws -> Data {
         try SongArchive.encode(songs.filter { ids.contains($0.id) })
     }

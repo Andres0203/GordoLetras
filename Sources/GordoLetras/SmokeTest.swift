@@ -82,7 +82,7 @@ enum SmokeTest {
         state.fullBlack = false
         state.presentationText = nil
         let expected: [(LyricAnimation, Set<String>)] = [
-            (.cut, []), (.highlight, []), (.fade, ["opacity"]),
+            (.cut, []), (.timedScroll, []), (.fade, ["opacity"]),
             (.vertical, ["transform.translation.y", "opacity"]), (.cylinder, ["transform", "opacity"]),
             (.shiftFade, ["transform.translation.x", "opacity"]),
             (.shiftScale, ["transform.translation.y", "transform.scale"])

@@ -89,14 +89,17 @@ struct SplitPersistence: NSViewRepresentable {
 
 struct WindowFramePersistence: NSViewRepresentable {
     let name: String
+    var onAttach: (NSWindow) -> Void = { _ in }
 
-    func makeNSView(context: Context) -> Probe { Probe(name: name) }
+    func makeNSView(context: Context) -> Probe { Probe(name: name, onAttach: onAttach) }
     func updateNSView(_ view: Probe, context: Context) {}
 
     final class Probe: NSView {
         let name: String
-        init(name: String) {
+        let onAttach: (NSWindow) -> Void
+        init(name: String, onAttach: @escaping (NSWindow) -> Void) {
             self.name = name
+            self.onAttach = onAttach
             super.init(frame: .zero)
         }
         @available(*, unavailable)
@@ -106,9 +109,14 @@ struct WindowFramePersistence: NSViewRepresentable {
             super.viewDidMoveToWindow()
             guard let window else { return }
             window.level = .floating
+            window.isOpaque = false
+            window.backgroundColor = .clear
             window.hidesOnDeactivate = true
             window.setFrameUsingName(name)
             window.setFrameAutosaveName(name)
+            DispatchQueue.main.async { [weak self, weak window] in
+                if let self, let window { self.onAttach(window) }
+            }
         }
     }
 }

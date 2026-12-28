@@ -68,7 +68,8 @@ struct TriggerEditor: View {
             }
             HStack {
                 Button("Cancelar") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Guardar") { save(clip); dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Aplicar") { save(clip) }.help("Aplicar y mantener abierta la ventana")
+                Button("Aplicar y cerrar") { save(clip); dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding().frame(width: 510).frame(minHeight: 515)

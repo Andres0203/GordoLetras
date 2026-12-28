@@ -31,16 +31,19 @@ enum DisplayFont: String, CaseIterable, Identifiable, Codable {
 
 enum LyricAnimation: String, CaseIterable, Identifiable, Codable {
     case cut = "Corte", fade = "Fundido cruzado", vertical = "Desplazamiento vertical"
-    case highlight = "Solo color · frases fijas"
+    // Keep the old raw value so saved profiles migrate to the SMPTE roll.
+    case timedScroll = "Solo color · frases fijas"
     case cylinder = "Cilindro 3D", shiftFade = "Desplazamiento con fundido", shiftScale = "Desplazamiento con escala"
     var id: Self { self }
+
+    var label: String { self == .timedScroll ? "Desplazamiento continuo · SMPTE" : rawValue }
 
     var description: String {
         switch self {
         case .cut: return "Cambia de frase al instante."
         case .fade: return "Una frase se disuelve en la otra, en el mismo lugar."
         case .vertical: return "Las frases ruedan hacia arriba como créditos, a velocidad uniforme."
-        case .highlight: return "Las frases permanecen fijas y cambia el color de la activa."
+        case .timedScroll: return "La siguiente frase sube hasta su posición de lectura al llegar su SMPTE."
         case .cylinder: return "Las frases giran sobre un eje horizontal con perspectiva."
         case .shiftFade: return "Las frases se deslizan lateralmente mientras se funden."
         case .shiftScale: return "La nueva frase se desliza y crece hasta su tamaño de lectura."
@@ -73,6 +76,11 @@ struct DisplayTypography: Codable, Equatable {
     var previousPhrase: Bool?
 
     var highlightRGB: Int?
+    var highlightsActivePhrase: Bool?
+
+    var activeHighlight: Int? {
+        (highlightsActivePhrase ?? (highlightRGB != nil || transition == .timedScroll)) ? highlightRGB ?? 0xffe4a6 : nil
+    }
 
     var transition: LyricAnimation { animation ?? (smoothScroll ? .vertical : fade ? .fade : .cut) }
     static let creditsRange = 600...2400
@@ -119,7 +127,7 @@ struct DisplayAppearance: Codable, Equatable {
     }
     var effectiveRules: LyricPresentation {
         var configured = rules
-        configured.fixedColorPage = type.transition == .highlight
+        configured.scrollWithTimecode = type.transition == .timedScroll
         return configured
     }
     var stageHeader: StageRegion {
@@ -201,14 +209,14 @@ enum StageText {
 
     static func attributed(_ text: String, style: LineStyle, size: CGFloat,
                            appearance: DisplayAppearance = DisplayAppearance(),
-                           runs: [LyricRun]? = nil) -> NSAttributedString {
+                           runs: [LyricRun]? = nil, forcedRGB: Int? = nil) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = appearance.type.alignment.native
         paragraph.lineSpacing = spacing(appearance, size: size)
         paragraph.lineBreakMode = .byWordWrapping
         let result = NSMutableAttributedString(string: text, attributes: [
             .font: font(style, size: size, appearance: appearance),
-            .foregroundColor: DisplayAppearance.color(appearance.type.activeRGB ?? style.rgb),
+            .foregroundColor: DisplayAppearance.color(forcedRGB ?? appearance.type.activeRGB ?? style.rgb),
             .paragraphStyle: paragraph
         ])
         guard let runs else { return result }
@@ -224,7 +232,7 @@ enum StageText {
                 localFont = NSFontManager.shared.convert(localFont, toFamily: family)
             }
             result.addAttribute(.font, value: localFont, range: range)
-            if let rgb = local.rgb { result.addAttribute(.foregroundColor, value: DisplayAppearance.color(rgb), range: range) }
+            if forcedRGB == nil, let rgb = local.rgb { result.addAttribute(.foregroundColor, value: DisplayAppearance.color(rgb), range: range) }
             if let underline = local.underline { result.addAttribute(.underlineStyle, value: underline ? 1 : 0, range: range) }
             if let alignment = local.alignment, let copy = paragraph.mutableCopy() as? NSMutableParagraphStyle {
                 copy.alignment = alignment == 0 ? .left : alignment == 1 ? .center : .right
@@ -246,7 +254,7 @@ enum StageText {
 
     /// The song's size, scaled to the stage, reduced only if the text would not fit.
     static func fittedSize(_ text: String, style: LineStyle, stage: CGSize,
-                           appearance: DisplayAppearance = DisplayAppearance(), runs: [LyricRun]? = nil) -> CGFloat {
+                           appearance: DisplayAppearance = DisplayAppearance(), runs: [LyricRun]? = nil, heightLimit: CGFloat? = nil) -> CGFloat {
         let scale = CGFloat(min(200, max(50, appearance.scale))) / 100
         let requested = stage.height / 12 * CGFloat(style.size) / 28 * scale
         guard !text.isEmpty, stage.width > 0, stage.height > 0 else { return max(requested, 1) }
@@ -260,7 +268,7 @@ enum StageText {
             let height = attributed(text, style: style, size: CGFloat(size), appearance: appearance, runs: runs).boundingRect(
                 with: CGSize(width: box.width, height: .greatestFiniteMagnitude),
                 options: [.usesLineFragmentOrigin, .usesFontLeading]).height
-            return height <= box.height * 0.94
+            return height <= (heightLimit ?? box.height) * 0.94
         })
     }
 }

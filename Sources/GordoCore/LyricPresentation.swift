@@ -18,13 +18,13 @@ public struct LyricPresentation: Codable, Equatable, Sendable {
     public var gapSeconds = 8
     public var holdSeconds = 2
     public var anticipationSeconds = 0
-    public var fixedColorPage: Bool?
+    public var scrollWithTimecode: Bool?
 
-    public func page(for index: Int, in phrases: [Phrase]) -> [Phrase] {
-        guard fixedColorPage == true, phrases.indices.contains(index) else { return [] }
-        let first = index / 3 * 3
-        return Array(phrases[first..<min(first + 3, phrases.count)])
+    public static func scrollProgress(position: Double, from start: Double, to end: Double) -> Double {
+        guard end > start else { return 0 }
+        return min(1, max(0, (position - start) / (end - start)))
     }
+
     public init() {}
 
     public func isInstrumental(position: Double, phrase: Phrase, next: Phrase?) -> Bool {

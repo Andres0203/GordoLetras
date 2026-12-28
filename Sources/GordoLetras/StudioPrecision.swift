@@ -37,8 +37,17 @@ struct StudioButtonStyle: ButtonStyle {
             .font(.callout.weight(selected ? .semibold : .medium))
             .foregroundStyle(destructive && enabled ? colors.danger : colors.text)
             .padding(.horizontal, 8).padding(.vertical, 5)
-            .background(selected ? colors.selection : colors.control, in: RoundedRectangle(cornerRadius: 5))
-            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(colors.divider, lineWidth: 1) }
+            .background {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(LinearGradient(colors: [
+                        selected ? colors.selection : colors.control,
+                        selected ? StudioPalette.lyrics.opacity(scheme == .dark ? 0.40 : 0.18) : colors.panel.opacity(0.85)
+                    ], startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(selected ? StudioPalette.lyrics.opacity(0.65) : colors.divider.opacity(0.85), lineWidth: 1)
+            }
             .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.72 : 1)
     }
 }

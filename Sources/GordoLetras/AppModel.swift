@@ -33,6 +33,7 @@ final class AppModel: ObservableObject {
     @Published var screens: [ScreenInfo] = []
     @Published var snapshot: ShowSnapshot
     @Published private(set) var presentedState: RenderState?
+    private var lastPreviewFrame = -Double.infinity
     @Published var capturing = false { didSet { updateLock() } }
     @Published var outputStatus = OutputSupervisor.Status.closed { didSet { updateLock() } }
     var captureRequested: Bool { captureSupervisor.isWanted }
@@ -130,6 +131,13 @@ final class AppModel: ObservableObject {
         let duration = ShowClock.duration(hours: clockHours, minutes: clockMinutes, seconds: clockSeconds)
         showClock.reset(mode: clockMode, seconds: duration)
         updateClock(at: HostClock.now())
+    }
+
+    func adjustRemainingClock() {
+        let duration = ShowClock.duration(hours: clockHours, minutes: clockMinutes, seconds: clockSeconds)
+        let now = HostClock.now()
+        showClock.setRemaining(duration, at: now)
+        updateClock(at: now)
     }
 
     func toggleClock() {
@@ -243,7 +251,14 @@ final class AppModel: ObservableObject {
             output.standbyImage = standbyImage
         }
         output.onProgramState = { [weak self] state in
-            if self?.presentedState != state { self?.presentedState = state }
+            guard let self, self.presentedState != state else { return }
+            let now = HostClock.now()
+            if let state, state.scrollProgress != nil, let previous = self.presentedState,
+               state.outputKey(includingTimecode: false, includingScroll: false)
+               == previous.outputKey(includingTimecode: false, includingScroll: false),
+               now - self.lastPreviewFrame < 1.0 / 25 { return }
+            self.lastPreviewFrame = now
+            self.presentedState = state
         }
         output.onEscape = { [weak self] in self?.closeOutput() }
 

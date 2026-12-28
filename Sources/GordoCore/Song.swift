@@ -22,12 +22,20 @@ public struct SongLine: Equatable, Sendable {
 
 /// Stage direction on a separate track, relative to the song's start.
 public struct SongCue: Codable, Equatable, Identifiable, Sendable {
+    public struct TextAppearance: Codable, Equatable, Sendable {
+        public var font: String?
+        public var rgb = 0xffff00
+        public var size = 3
+        public init() {}
+    }
+
     public static let maximumImageBytes = 500_000
     public var id: UUID
     public var startFrame: Int
     public var endFrame: Int
     public var text: String
     public var image: Data?
+    public var appearance: TextAppearance?
 
     public init(id: UUID = UUID(), startFrame: Int, endFrame: Int, text: String, image: Data? = nil) {
         self.id = id
@@ -178,6 +186,10 @@ public struct Song: Equatable, Identifiable, Sendable {
                       imageBytes <= 5_000_000 - image.count else { return .invalidCue(index) }
                 imageBytes += image.count
             }
+            if let style = cue.appearance,
+               !(1...8).contains(style.size) || !(0...0xffffff).contains(style.rgb) {
+                return .invalidCue(index)
+            }
             guard ids.insert(cue.id).inserted,
                   cue.startFrame >= previousEnd,
                   cue.endFrame > cue.startFrame,
@@ -187,6 +199,21 @@ public struct Song: Equatable, Identifiable, Sendable {
                   cue.text.count <= 120 else { return .invalidCue(index) }
             return nil
         }
+    }
+
+    /// Moves an indication or image as one interval, preserving its duration.
+    public mutating func moveCue(_ id: UUID, by frames: Int) -> Bool {
+        guard let index = cues.firstIndex(where: { $0.id == id }),
+              abs(Double(frames)) <= Double(rate.framesPerDay / 2) else { return false }
+        var moved = cues
+        moved[index].startFrame += frames
+        moved[index].endFrame += frames
+        moved.sort { $0.startFrame < $1.startFrame }
+        var candidate = self
+        candidate.cues = moved
+        guard candidate.cueProblems.isEmpty else { return false }
+        cues = moved
+        return true
     }
 
     public func cue(atFrame frame: Int) -> SongCue? {

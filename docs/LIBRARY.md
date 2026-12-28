@@ -147,3 +147,15 @@ letras y la compensación de eventos.
 Los archivos con atributos por fragmento, frases pendientes, rango independiente o excepciones de
 vacío usan v4. Se siguen leyendo v1–v3 y las canciones que solo necesitan v2/v3 se siguen escribiendo
 en esos formatos.
+
+### Operaciones en bloque del Setlist
+
+**Importar todo…** lee respaldos completos, varios archivos o los archivos compatibles del primer nivel
+de una carpeta. El diálogo de HiWire sigue controlando las actualizaciones. **Eliminar duplicados…**
+agrupa únicamente coincidencias completas de nombre, formato, tiempos, letras e indicaciones. Se conserva
+la copia activa o seleccionada cuando pertenece al grupo, y las listas guardadas pasan a usar el ejemplar
+conservado. **Eliminar todo…** vacía la biblioteca completa tras confirmar. Ambos borrados se bloquean
+durante el show o con un borrador pendiente.
+
+El formato SongArchive v5 se usa si alguna indicación tiene tipografía, color o tamaño personalizado.
+Los archivos v1–v4 siguen siendo legibles y conservan su versión de exportación si no usan ese formato.

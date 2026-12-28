@@ -288,6 +288,44 @@ final class LibraryModel: ObservableObject {
         }
     }
 
+    var duplicateSongs: [UUID: UUID] {
+        library.duplicates(keeping: [active?.id, selection].compactMap { $0 }.reduce(into: [UUID]()) {
+            if !$0.contains($1) { $0.append($1) }
+        })
+    }
+
+    func cleanSetlist(all: Bool) {
+        guard !live, !isDirty else { return }
+        let replacements = all ? [:] : duplicateSongs
+        let ids = all ? songs.map(\.id) : Array(replacements.keys)
+        guard !ids.isEmpty else { return }
+        var removed = Set<UUID>()
+        var failures: [String] = []
+        for id in ids {
+            let title = library.song(id)?.title ?? id.uuidString
+            do {
+                try library.delete(id)
+                removed.insert(id)
+            } catch {
+                failures.append("«\(title)»: \(error.localizedDescription)")
+            }
+        }
+        if let active, removed.contains(active.id) { deactivate() }
+        if let selection, removed.contains(selection) { select(replacements[selection]) }
+        saveSetlists(setlists.map { list in
+            var updated = list
+            var seen = Set<UUID>()
+            updated.songs = list.songs.compactMap { id in
+                guard removed.contains(id) else { return id }
+                return replacements[id]
+            }.filter { seen.insert($0).inserted }
+            return updated
+        })
+        songs = library.songs
+        errors = failures
+        message = "Canciones eliminadas: \(removed.count)."
+    }
+
     // MARK: Files. Panels are not modal so the show keeps running behind them.
 
     func export(all: Bool) {
@@ -310,11 +348,13 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    func importFile() {
+    func importFile(includingFolders: Bool = false) {
         guard !live else { return }
         let panel = NSOpenPanel()
         // No type filter: it greyed out valid files. The content is validated instead.
         panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = includingFolders
+        if includingFolders { panel.prompt = "Importar todo" }
         panel.begin { response in
             MainActor.assumeIsolated {
                 guard response == .OK else { return }
@@ -328,12 +368,25 @@ final class LibraryModel: ObservableObject {
         guard !live else { return }
         var added = 0
         var failures: [String] = []
-        for url in urls {
+        var projects: [HiWireProject] = []
+        let input = urls.flatMap { url -> [URL] in
+            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return [url] }
+            do {
+                return try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isRegularFileKey],
+                                                                   options: [.skipsHiddenFiles])
+                    .filter { file in
+                        ["hwp", "gordoletras", "json"].contains(file.pathExtension.lowercased())
+                            && (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+                    }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            } catch {
+                failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                return []
+            }
+        }
+        for url in input {
             do {
                 if HiWireProject.isProject(url) {
-                    let project = try HiWireProject(contentsOf: url)
-                    pendingHiWire = HiWireImport(plan: library.plan(for: project.songs), synced: project.synced,
-                                                 untimed: project.untimed, notes: project.notes)
+                    projects.append(try HiWireProject(contentsOf: url))
                     continue
                 }
                 let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
@@ -342,6 +395,12 @@ final class LibraryModel: ObservableObject {
             } catch {
                 failures.append("\(url.lastPathComponent) no se ha importado: \(error.localizedDescription)")
             }
+        }
+        if !projects.isEmpty {
+            pendingHiWire = HiWireImport(plan: library.plan(for: projects.flatMap(\.songs)),
+                                         synced: projects.reduce(0) { $0 + $1.synced },
+                                         untimed: projects.reduce(0) { $0 + $1.untimed },
+                                         notes: failures + projects.flatMap(\.notes))
         }
         songs = library.songs
         errors = failures

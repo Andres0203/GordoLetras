@@ -4,11 +4,27 @@ import SwiftUI
 struct HelpView: View {
     private let topics = HelpView.load()
     @State private var selection: Int? = 0
+    @State private var search = ""
+
+    private var matches: [Int] {
+        let term = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return topics.indices.filter { index in
+            term.isEmpty || topics[index].title.localizedStandardContains(term)
+                || topics[index].lines.contains { $0.localizedStandardContains(term) }
+        }
+    }
 
     var body: some View {
         HSplitView {
-            List(selection: $selection) {
-                ForEach(topics.indices, id: \.self) { Text(topics[$0].title).tag(Optional($0)) }
+            VStack(alignment: .leading, spacing: 6) {
+                TextField("Buscar en la ayuda", text: $search).padding([.top, .horizontal], 8)
+                List(selection: $selection) {
+                    ForEach(matches, id: \.self) { Text(topics[$0].title).tag(Optional($0)) }
+                    if matches.isEmpty { Text("Sin resultados").foregroundStyle(.secondary) }
+                }
+            }
+            .onChange(of: search) { _ in
+                if !matches.contains(selection ?? -1) { selection = matches.first }
             }
             .frame(minWidth: 180, idealWidth: 220, maxWidth: 300)
             ScrollView {

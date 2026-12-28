@@ -58,7 +58,9 @@ public struct RenderState: Equatable, Sendable {
     public var trigger: StageTrigger?
     public var nextText = ""
     public var previousText = ""
-    public var fixedPage: [Phrase] = []
+    public var scrollProgress: Double?
+    public var scrollNext: Phrase?
+    public var cueAppearance: SongCue.TextAppearance?
     public var lyricState = StageLyricState.normal
     public var presentationText: String?
     public var localFormat: [LyricRun]?
@@ -77,8 +79,8 @@ public struct RenderState: Equatable, Sendable {
     public var contentRevision = 0
 
     /// The output is redrawn only when this changes.
-    public func outputKey(includingTimecode: Bool) -> String {
-        "\(contentRevision)|\(fullBlack)|\(stageMode.rawValue)|\(phraseIndex ?? -1)|\(includingTimecode ? timecode : "")|\(showsCue ? cueID?.uuidString ?? "" : "")|\(triggerSlot ?? -1)|\(lyricState.rawValue)|\(presentationRevision)|\(lyricState == .instrumental && !nextText.isEmpty)"
+    public func outputKey(includingTimecode: Bool, includingScroll: Bool = true) -> String {
+        "\(contentRevision)|\(fullBlack)|\(stageMode.rawValue)|\(phraseIndex ?? -1)|\(includingTimecode ? timecode : "")|\(showsCue ? cueID?.uuidString ?? "" : "")|\(triggerSlot ?? -1)|\(lyricState.rawValue)|\(presentationRevision)|\(lyricState == .instrumental && !nextText.isEmpty)|\(includingScroll ? scrollProgress ?? -1 : -1)"
     }
 }
 
@@ -644,7 +646,7 @@ public final class ShowController: @unchecked Sendable {
         var next = index.flatMap { timeline.phrases.indices.contains($0 + 1) ? timeline.phrases[$0 + 1] : nil }
         var lyricState = StageLyricState.normal
         var replacement: String?
-        var fixedPage: [Phrase] = []
+        var scrollProgress: Double?
         if let song = playback.song, let rules = presentationOverrides[song.id] ?? globalPresentation {
             let closing = song.timing?.lyricsEnd.map {
                 SyncEngine.difference(Double($0.frameNumber(at: song.rate)) * song.rate.frameDuration, playback.origin)
@@ -685,8 +687,13 @@ public final class ShowController: @unchecked Sendable {
                     }
                 }
             }
-            if lyricState == .normal, let index {
-                fixedPage = rules.page(for: index, in: timeline.phrases)
+            if lyricState == .normal, index != nil {
+                if rules.scrollWithTimecode == true {
+                    scrollProgress = 0
+                    if mode == .automatic, let relative, let active, let next, !next.text.isEmpty {
+                        scrollProgress = LyricPresentation.scrollProgress(position: relative, from: active.start, to: next.start)
+                    }
+                }
             }
         }
         return RenderState(
@@ -703,7 +710,9 @@ public final class ShowController: @unchecked Sendable {
             trigger: clip,
             nextText: next?.text ?? "",
             previousText: lyricState == .normal ? previous?.text ?? "" : "",
-            fixedPage: fixedPage,
+            scrollProgress: scrollProgress,
+            scrollNext: scrollProgress == nil ? nil : next,
+            cueAppearance: cue?.appearance,
             lyricState: lyricState,
             presentationText: replacement,
             localFormat: replacement == nil ? active?.localFormat : nil,

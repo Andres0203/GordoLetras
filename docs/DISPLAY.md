@@ -37,8 +37,11 @@ espacio desplazable debajo del preview y de la prueba de salida.
   de partida). Un salto o un nuevo cue que interrumpe el recorrido muestra la frase vigente de inmediato.
 - **Fundido cruzado** cambia la opacidad en el sitio. **Desplazamiento con fundido** entra de lado
   con fundido. **Desplazamiento con escala** amplía la frase entrante al subir.
-- **Cilindro 3D** gira las frases con perspectiva. **Corte** actúa al instante. **Solo color** cambia
-  el resaltado dentro del grupo de frases fijas.
+- **Cilindro 3D** gira las frases con perspectiva. **Corte** actúa al instante.
+- **Desplazamiento continuo · SMPTE** sustituye al antiguo modo de frases fijas. La siguiente frase
+  asciende según la fracción transcurrida entre los inicios SMPTE y llega a su posición al activarse.
+  En Manual la frase queda quieta hasta volver a LTC. El resaltado de la frase activa se configura
+  por separado en Letras y puede usarse con cualquier estilo.
 
 ## Clips y reloj
 
@@ -46,8 +49,9 @@ Configura los ocho clips globales de texto o imagen desde Edit y dispáralos des
 el clip, un segundo clic lo retira y otro clip lo sustituye. Un clip temporizado se retira al vencer.
 Standby y Full Black retiran el clip. Blank Lyrics Only mantiene el clip, el reloj y las indicaciones.
 
-En Live, **Reloj** da acceso a Elapsed y Remain. En Remain, escribe minutos y segundos y pulsa
-Preparar para cargar la cuenta atrás. Iniciar y Pausar son acciones explícitas. El reloj sigue contando
+En Live, **Reloj** da acceso a Elapsed y Remain. Cambiar las horas, los minutos o los segundos en
+Remain actualiza inmediatamente el restante y conserva el estado de marcha o pausa. El mensaje del
+reloj ocupa el lado opuesto de la misma franja. El reloj sigue contando
 al cambiar de canción o perder LTC. El perfil de reloj controla visibilidad, posición, tamaño y color.
 Standby y Full Black lo ocultan mientras siguen activos.
 

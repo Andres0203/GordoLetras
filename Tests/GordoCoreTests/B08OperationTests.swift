@@ -194,6 +194,7 @@ extension B08OperationTests {
         let extra = try library.importSongs(from: SongArchive.encode([staged]))
         XCTAssertNotEqual(extra.first?.id, staged.id)
         XCTAssertEqual(library.songs.count, 3)
+        XCTAssertEqual(library.duplicates(keeping: [staged.id]), [try XCTUnwrap(extra.first?.id): staged.id])
     }
 }
 
@@ -225,13 +226,63 @@ extension B08OperationTests {
         XCTAssertEqual(ShowClock.label(245, format: .adaptive), "04:05")
     }
 
-    func testFixedColorPageDoesNotMoveWhenTheActivePhraseChanges() {
-        let phrases = (0..<5).map { Phrase(id: $0, start: Double($0), end: Double($0 + 1), text: "Prueba") }
-        var style = LyricPresentation()
-        XCTAssertTrue(style.page(for: 0, in: phrases).isEmpty)
-        style.fixedColorPage = true
-        XCTAssertEqual(style.page(for: 0, in: phrases), style.page(for: 2, in: phrases))
-        XCTAssertEqual(style.page(for: 3, in: phrases).map(\.id), [3, 4])
+    func testScrollUsesIntervalsWithoutChangingActivePhrase() throws {
+        for rate in FrameRate.allCases {
+            var song = Song(title: "Ensayo de movimiento", rate: rate)
+            song.lines = [1, 3, 9].enumerated().map { index, second in
+                SongLine(time: song.absolute(rate.rawValue * second), text: "Frase \(index)")
+            }
+            let show = ShowController()
+            var rules = LyricPresentation()
+            rules.scrollWithTimecode = true
+            show.setPresentation(rules, overrides: [:])
+            show.activate(song, at: 0)
+            show.setSource(.simulation, at: 0)
+            show.simulationStart(at: 0)
+
+            let short = show.render(at: 2)
+            XCTAssertEqual(short.phraseIndex, 0)
+            XCTAssertEqual(short.scrollNext?.id, 1)
+            XCTAssertEqual(try XCTUnwrap(short.scrollProgress), 0.5, accuracy: 0.0001)
+            XCTAssertEqual(show.render(at: 3).phraseIndex, 1)
+            let long = show.render(at: 4)
+            XCTAssertEqual(try XCTUnwrap(long.scrollProgress), 1.0 / 6, accuracy: 0.0001)
+            XCTAssertNotEqual(short.outputKey(includingTimecode: false), show.render(at: 2.5).outputKey(includingTimecode: false))
+            show.selectPhrase(0, at: 4)
+            XCTAssertEqual(show.render(at: 8).scrollProgress, 0)
+        }
+    }
+
+    func testRemainingClockCanBeEditedWhileRunning() {
+        var clock = ShowClock()
+        clock.reset(mode: .remain, seconds: 60)
+        clock.toggle(at: 2)
+        XCTAssertEqual(clock.seconds(at: 12), 50)
+        clock.setRemaining(130, at: 12)
+        XCTAssertTrue(clock.isRunning)
+        XCTAssertEqual(clock.seconds(at: 13), 129)
+        clock.toggle(at: 14)
+        clock.setRemaining(40, at: 16)
+        XCTAssertFalse(clock.isRunning)
+        XCTAssertEqual(clock.seconds(at: 21), 40)
+    }
+
+    func testCueMoveAndAppearanceRoundTrip() throws {
+        var song = Song(title: "Prueba")
+        let first = SongCue(startFrame: 10, endFrame: 20, text: "Señal")
+        song.cues = [first, SongCue(startFrame: 25, endFrame: 40, text: "Segunda")]
+        XCTAssertFalse(song.moveCue(first.id, by: 12))
+        XCTAssertEqual(song.cues[0], first)
+        XCTAssertTrue(song.moveCue(first.id, by: 5))
+        XCTAssertEqual(song.cues[0].startFrame, 15)
+        XCTAssertEqual(song.cues[0].endFrame, 25)
+        XCTAssertNil(try SongArchive.decode(SongArchive.encode([song]))[0].cues[0].appearance)
+        var format = SongCue.TextAppearance()
+        format.rgb = 0x438ec6
+        format.font = "Avenir Next"
+        format.size = 7
+        song.cues[0].appearance = format
+        XCTAssertEqual(try SongArchive.decode(SongArchive.encode([song])), [song])
     }
 
     func testOlderTriggerKeepsItsColorsWhenDecoding() throws {

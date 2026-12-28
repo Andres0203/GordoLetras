@@ -29,6 +29,14 @@
 - En la línea de tiempo puedes arrastrar bloques. **+ Blank** añade un momento sin letra.
 - Para que **Auto** reconozca una canción por LTC, debe terminar con un Blank o tener un fin de identificación.
 
+### TC y rango
+
+**TC y rango…**, en Edit → Eventos, define cuándo LTC identifica la canción y cuándo termina la presentación de letras. **Compensación de eventos** mueve juntas las frases, indicaciones e imágenes en HH:MM:SS:FF y conserva el rango de identificación. Aplicar deja el cambio en el borrador.
+
+### Indicaciones e imágenes
+
+Arrastra un bloque por la pista para moverlo sin cambiar su duración. Haz doble clic para editar los frames, el texto, la tipografía, el color o el tamaño. En Live primero pulsa **Autorizar edición** y confirma los cambios con **Aplicar a salida**.
+
 ## Live
 - Arriba: señal LTC, modo, conexiones, reloj, ayuda, Editor de pantalla y diagnóstico.
 - **Control de letras**: un clic en una frase la pone en pantalla y pasa a **Manual**.
@@ -71,14 +79,15 @@
 
 ## Reloj
 - **Reloj en salida** lo muestra u oculta en la pantalla con un clic. El botón de al lado lo inicia o pausa.
-- El reloj de la barra superior abre los ajustes: **Elapsed** (tiempo transcurrido) o **Remain** (cuenta atrás). Para una cuenta atrás, escribe horas, minutos y segundos y pulsa **Preparar**.
+- El reloj de la barra superior abre los ajustes: **Elapsed** (tiempo transcurrido) o **Remain** (cuenta atrás). Para una cuenta atrás, escribe las horas, minutos y segundos restantes. Se ajusta automáticamente, incluso si está contando.
 - **Formato** alterna entre HH:MM:SS, MM:SS y Automático. MM:SS muestra los minutos totales si hay horas.
 - **Formato y mensaje…** abre **Editor de pantalla → Reloj**. Allí se ajustan el color, tamaño y esquina del reloj, y el mensaje que se muestra a su lado. El mensaje tiene tipografía, tamaño, negrita, cursiva y color propios.
 - Si el mensaje del reloj y el texto del encabezado o pie comparten la misma franja, se muestra el mensaje sin cambiar el texto guardado del encabezado o pie.
 
 ## Editor de pantalla
 - **Letras** configura tipografía, tamaño, alineación, colores y frases secundarias. **Composición** reúne el desplazamiento y las animaciones, márgenes, fondo, indicaciones, título, cierre y vacíos instrumentales.
-- En **Composición → Desplazamiento y animación de letras**, elige corte, fundido cruzado, desplazamiento vertical, cilindro 3D, desplazamiento con fundido, desplazamiento con escala o **Solo color · frases fijas**. En Solo color, cada grupo mantiene hasta tres frases en su sitio y solo cambia el color que indica cuál está activa. **Probar siguiente frase** actúa sobre el preview.
+- En **Composición → Desplazamiento y animación de letras**, elige corte, fundido cruzado, desplazamiento vertical, cilindro 3D, desplazamiento con fundido, desplazamiento con escala o **Desplazamiento continuo · SMPTE**. En continuo, la siguiente frase llega a la posición de lectura al entrar su TC. Menos tiempo entre frases produce un recorrido más rápido. **Probar SMPTE** permite comparar velocidades en el preview.
+- En **Letras**, activa **Resaltar la frase activa en todos los estilos** y elige su color. **Aplicar** mantiene abierta la ventana, y **Aplicar y cerrar** guarda y la cierra.
 - El **Perfil global** sirve para todas las canciones; una **Excepción** afecta a una sola.
 - Nada cambia en la salida hasta **Aplicar a salida**. Puedes guardar perfiles con nombre.
 
@@ -91,3 +100,7 @@
 - En Edit, **Acciones del Setlist › Exportar todo…** crea una copia de la biblioteca.
 - Importar nunca sobrescribe un archivo `.gordoletras`: las repetidas entran como copia (V1, V2).
 - Si algo falla en la sincronización, exporta el registro con **⌘E** y anota la hora.
+
+## Limpiar o importar el Setlist
+
+En Edit, abre **Acciones del Setlist**. **Importar todo…** admite varios archivos, un respaldo completo o los archivos compatibles de una carpeta. **Eliminar duplicados…** solicita confirmación y elimina solo copias idénticas de contenido, tiempos y estilos. **Eliminar todo…** solicita confirmación para borrar toda la biblioteca, sin importar el texto de búsqueda. Las acciones de borrado se protegen durante el show o si hay un borrador sin guardar.

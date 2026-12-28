@@ -239,3 +239,12 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   lateral, escala y cilindro. La duración del recorrido vertical se guarda por separado.
 - Los ajustes de cada pestaña del Editor de pantalla se desplazan debajo del preview. Validación visual
   pendiente en el Mac del operador.
+
+### Ajustes operativos de la prueba B08
+
+- Control de letras adaptable. Composición de reloj con mensaje en el lado opuesto, Remain editable
+  en marcha, resaltado de frase independiente y recorrido continuo sincronizado por SMPTE.
+- Indicaciones personalizables por doble clic y desplazables en Edit y Live autorizado. Se añade
+  importación masiva y limpieza confirmada de duplicados o biblioteca completa.
+- Ventanas con Aplicar y Aplicar y cerrar, ayuda buscable y revisión del acabado nativo. Validación
+  visual, velocidad del recorrido con una señal física y latencia HDMI pendientes en el Mac del operador.
