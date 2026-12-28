@@ -24,36 +24,25 @@ jobs:
       - run: swift build
       - run: swift test
 
-  liquid-glass:
-    name: Native Liquid Glass (macOS 26)
+      - name: Capture materials on macOS 15
+        if: matrix.runner == 'macos-15-intel'
+        run: swift run GordoLetras --capture-workspaces "$RUNNER_TEMP/studio-compatibility"
+      - uses: actions/upload-artifact@v4
+        if: matrix.runner == 'macos-15-intel' && !cancelled()
+        with:
+          name: GordoLetras-studio-glass-compatibility
+          path: ${{ runner.temp }}/studio-compatibility/*.png
+          if-no-files-found: error
+
+  dmg:
+    name: Native Liquid Glass and universal diagnostic DMG (macOS 26)
+    # Cross-builds x86_64 and arm64 with the current SDK. The deployment target is macOS 13.
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: sw_vers && xcrun --show-sdk-version && swift --version
       - run: swift test
-      - name: Capture the native interface
-        run: swift run GordoLetras --capture-workspaces "$RUNNER_TEMP/studio-glass-native"
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: GordoLetras-studio-glass-native
-          path: ${{ runner.temp }}/studio-glass-native/*.png
-          if-no-files-found: error
-
-  dmg:
-    name: Universal diagnostic DMG
-    # Cross-builds both architectures. Runs on Intel and tests itself so that a
-    # shortage of hosted arm64 runners cannot block the artifact.
-    runs-on: macos-15-intel
-    # Xcode 26 supplies the native API while the app still targets macOS 13.
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: swift test
-      - run: xcrun --show-sdk-version && swift --version
       - name: Build DMG
         env:
           BUILD_NUMBER: ${{ github.run_number }}
@@ -75,6 +64,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: GordoLetras-studio-glass-compatibility
+          name: GordoLetras-studio-glass-native
           path: ${{ runner.temp }}/studio-captures/*.png
           if-no-files-found: error
