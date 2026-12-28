@@ -9,16 +9,19 @@ struct CheckAppLaunch {
             throw LaunchFailure(description: "Usage: check-app-launch path/to/GordoLetras.app")
         }
         let bundle = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-        for mode in ["Live", "Edit"] {
-            try await check(bundle, mode: mode)
+        for compatible in [false, true] {
+            for mode in ["Live", "Edit"] {
+                try await check(bundle, mode: mode, compatible: compatible)
+            }
         }
     }
 
     @MainActor
-    private static func check(_ bundle: URL, mode: String) async throws {
+    private static func check(_ bundle: URL, mode: String, compatible: Bool) async throws {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
-        configuration.arguments = ["-workspaceMode", mode]
+        configuration.arguments = ["-workspaceMode", mode, "-workspaceCompatibleLayout", compatible ? "YES" : "NO"]
+        let layout = compatible ? "compatibility layout" : "default layout"
         let application = try await NSWorkspace.shared.openApplication(at: bundle, configuration: configuration)
         defer { if !application.isTerminated { application.forceTerminate() } }
 
@@ -27,13 +30,13 @@ struct CheckAppLaunch {
         var firstVisible: ContinuousClock.Instant?
         while clock.now < deadline {
             guard !application.isTerminated else {
-                throw LaunchFailure(description: "GordoLetras quit during normal startup in \(mode)")
+                throw LaunchFailure(description: "GordoLetras quit during normal startup in \(mode) with \(layout)")
             }
             if hasOperatorWindow(pid: application.processIdentifier) {
                 let since = firstVisible ?? clock.now
                 firstVisible = since
                 if clock.now - since >= .seconds(6) {
-                    print("Normal startup: \(mode) window visible for six seconds")
+                    print("Normal startup: \(mode) window visible for six seconds with \(layout)")
                     return
                 }
             } else {
@@ -41,7 +44,7 @@ struct CheckAppLaunch {
             }
             try await Task.sleep(for: .milliseconds(100))
         }
-        throw LaunchFailure(description: "No stable operator window appeared in \(mode)")
+        throw LaunchFailure(description: "No stable operator window appeared in \(mode) with \(layout)")
     }
 
     private static func hasOperatorWindow(pid: pid_t) -> Bool {

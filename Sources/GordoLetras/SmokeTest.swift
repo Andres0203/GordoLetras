@@ -105,6 +105,10 @@ enum SmokeTest {
             return view.subviews.lazy.compactMap { table(in: $0) }.first
         }
 
+        func containsNativeSplit(in view: NSView) -> Bool {
+            view is NSSplitView || view.subviews.contains { containsNativeSplit(in: $0) }
+        }
+
         func check<Content: View>(_ content: Content, change: (NSTableView) -> Void) {
             let size = CGSize(width: 1040, height: 620)
             let host = NSHostingView(rootView: content)
@@ -116,6 +120,9 @@ enum SmokeTest {
             defer { window.close() }
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.25))
             host.layoutSubtreeIfNeeded()
+            if WorkspaceSplit.usesCompatibilityLayout {
+                precondition(!containsNativeSplit(in: host), "Compatibility workspace contains a native split view")
+            }
             guard let list = table(in: host), let scroll = list.enclosingScrollView,
                   list.numberOfRows == songs.count else {
                 preconditionFailure("Setlist table unavailable")
@@ -149,6 +156,7 @@ enum SmokeTest {
             precondition(model.snapshot.song?.id == songs[3].id, "Program update did not switch the active song")
         }
         print("Setlist scroll position and native table identity checked in Edit and Live")
+        if WorkspaceSplit.usesCompatibilityLayout { print("Compatibility workspaces avoid native split views") }
     }
 
     @MainActor

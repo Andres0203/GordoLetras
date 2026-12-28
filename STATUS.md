@@ -288,3 +288,7 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 - En macOS 26.0.x los controles flotantes usan el material translúcido de compatibilidad.
   CI abre el paquete mediante Launch Services en Live y Edit. La reproducción del fallo
   y la validación del nuevo build en macOS 26.0.1 quedan pendientes.
+- El propietario volvió a observar el mismo cierre con `9b4079e` en macOS 26.0.1.
+  En macOS 26.0.x los divisores de Edit, Live y Focus pasan a una distribución SwiftUI
+  que asigna tamaños explícitos a los paneles, con arrastre y restauración de posiciones.
+  CI fuerza también esta distribución al probar el arranque y el desplazamiento del Setlist.

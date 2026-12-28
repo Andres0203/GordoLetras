@@ -66,51 +66,8 @@ struct SongEditor: View {
     private var first: Int? { selected.filter(song.lines.indices.contains).min() }
 
     var body: some View {
-        VSplitView {
-            HSplitView {
-                if let setlist { setlist }
-                VStack(alignment: .leading, spacing: 6) {
-                    if model.selection == nil {
-                        emptyEditor
-                    } else {
-                        songHeader
-                        if !showsInspector { triggerControls }
-                        lyrics.id(model.revision)
-                        footer
-                    }
-                }
-                .padding(8)
-                .frame(minWidth: 290, idealWidth: 650, maxWidth: .infinity, maxHeight: .infinity)
-                .studioGlass()
-                .background(SplitPersistence(key: "studio.\(workspaceKey).columns").id(workspaceKey))
-                if showsInspector || showsPreview {
-                    inspector
-                }
-            }
-            .frame(minHeight: 285)
-            .layoutPriority(1)
-            .background(SplitPersistence(key: "studio.\(workspaceKey).timeline").id(workspaceKey))
-            if showsTimeline {
-                VStack(alignment: .leading, spacing: 4) {
-                    if model.selection == nil {
-                        Text("Selecciona una canción para consultar su timeline.")
-                            .font(.caption).foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        transport
-                        if timelineIsValid {
-                            timeline
-                            actions
-                        } else {
-                            Text("Revisa el TC inicial y el orden de frases para ver el timeline.")
-                                .font(.caption).foregroundStyle(palette.warning)
-                        }
-                    }
-                }
-                .padding(7).background(palette.panel)
-                .frame(minHeight: 180, idealHeight: 195)
-            }
-        }
+        WorkspaceSplit(axis: .vertical, key: "studio.\(workspaceKey).timeline", flexible: "editor",
+                       panes: editorRows)
         .controlSize(.small)
         .focusedSceneValue(\.songUndo, SongUndoActions(canUndo: model.canUndo, canRedo: model.canRedo, perform: history))
         .onChange(of: model.live) { if $0 { anchor = nil; importing = false; editingCues = false } }
@@ -188,6 +145,66 @@ struct SongEditor: View {
                 if case .emptyTitle = $0 { return true }
                 return false
             }
+    }
+
+    private var editorRows: [WorkspaceSplit.Pane] {
+        var panes: [WorkspaceSplit.Pane] = [
+            .init("editor", minimum: 285, ideal: 460) {
+                WorkspaceSplit(axis: .horizontal, key: "studio.\(workspaceKey).columns", flexible: "lyrics",
+                               panes: editorColumns)
+                    .frame(minHeight: 285)
+                    .layoutPriority(1)
+            }
+        ]
+        if showsTimeline {
+            panes.append(.init("timeline", minimum: 180, ideal: 195) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if model.selection == nil {
+                        Text("Selecciona una canción para consultar su timeline.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        transport
+                        if timelineIsValid {
+                            timeline
+                            actions
+                        } else {
+                            Text("Revisa el TC inicial y el orden de frases para ver el timeline.")
+                                .font(.caption).foregroundStyle(palette.warning)
+                        }
+                    }
+                }
+                .padding(7).background(palette.panel)
+                .frame(minHeight: 180, idealHeight: 195)
+            })
+        }
+        return panes
+    }
+
+    private var editorColumns: [WorkspaceSplit.Pane] {
+        var panes: [WorkspaceSplit.Pane] = []
+        if let setlist {
+            panes.append(.init("setlist", minimum: 158, ideal: 215, maximum: 350) { setlist })
+        }
+        panes.append(.init("lyrics", minimum: 290, ideal: 650) {
+            VStack(alignment: .leading, spacing: 6) {
+                if model.selection == nil {
+                    emptyEditor
+                } else {
+                    songHeader
+                    if !showsInspector { triggerControls }
+                    lyrics.id(model.revision)
+                    footer
+                }
+            }
+            .padding(8)
+            .frame(minWidth: 290, idealWidth: 650, maxWidth: .infinity, maxHeight: .infinity)
+            .studioGlass()
+        })
+        if showsInspector || showsPreview {
+            panes.append(.init("inspector", minimum: 176, ideal: 223, maximum: 335) { inspector })
+        }
+        return panes
     }
 
     private var inspector: some View {

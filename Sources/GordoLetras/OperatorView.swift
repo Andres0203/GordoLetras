@@ -35,20 +35,8 @@ struct OperatorView: View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(palette.divider.opacity(0.35)).frame(height: 1)
-            VSplitView {
-                mainPanels.background(SplitPersistence(key: "studio.live.timeline"))
-                if showsTimeline {
-                    if let song = library.songs.first(where: { $0.id == consultedSong }) ?? model.snapshot.song {
-                        LiveTimeline(song: song, timecode: model.snapshot.render.timecode,
-                                     canEdit: song.id == model.snapshot.song?.id,
-                                     onStageTitle: model.snapshot.song?.title, apply: library.applyTimeline)
-                            .frame(minHeight: 134, idealHeight: 155)
-                    } else {
-                        Text("Song Timeline · Selecciona una canción")
-                            .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 92)
-                    }
-                }
-            }
+            WorkspaceSplit(axis: .vertical, key: "studio.live.timeline", flexible: "main",
+                           panes: liveRows)
         }
         .frame(minWidth: 780, minHeight: 510)
         .background(StudioBackdrop(palette: palette))
@@ -118,13 +106,47 @@ struct OperatorView: View {
         }
     }
 
+    private var liveRows: [WorkspaceSplit.Pane] {
+        var panes: [WorkspaceSplit.Pane] = [
+            .init("main", minimum: 325, ideal: 450) { mainPanels }
+        ]
+        if showsTimeline {
+            let song = library.songs.first(where: { $0.id == consultedSong }) ?? model.snapshot.song
+            panes.append(.init("timeline", minimum: song == nil ? 92 : 134, ideal: 155) {
+                if let song {
+                    LiveTimeline(song: song, timecode: model.snapshot.render.timecode,
+                                 canEdit: song.id == model.snapshot.song?.id,
+                                 onStageTitle: model.snapshot.song?.title, apply: library.applyTimeline)
+                        .frame(minHeight: 134, idealHeight: 155)
+                } else {
+                    Text("Song Timeline · Selecciona una canción")
+                        .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 92)
+                }
+            })
+        }
+        return panes
+    }
+
     private var mainPanels: some View {
-        HSplitView {
-            if showsSongList {
+        WorkspaceSplit(axis: .horizontal, key: "studio.live.columns", flexible: "program", panes: liveColumns)
+            .frame(minHeight: 325)
+            .layoutPriority(1)
+            .onChange(of: library.live) { if $0 { editingSetlists = false } }
+            .sheet(isPresented: $editingSetlists) {
+                SetlistEditor(setlists: library.setlists, songs: library.songs, save: library.saveSetlists)
+            }
+    }
+
+    private var liveColumns: [WorkspaceSplit.Pane] {
+        var panes: [WorkspaceSplit.Pane] = []
+        if showsSongList {
+            panes.append(.init("setlist", minimum: 158, ideal: 230, maximum: 370) {
                 liveSetlist
                     .frame(minWidth: 158, idealWidth: 230, maxWidth: 370)
                     .studioGlass(.setlist)
-            }
+            })
+        }
+        panes.append(.init("program", minimum: 320, ideal: 510) {
             VStack(spacing: 6) {
                 if showsPreview {
                     GeometryReader { geometry in
@@ -145,9 +167,10 @@ struct OperatorView: View {
             }
             .padding(8)
             .frame(minWidth: 320, idealWidth: 510)
-            .background(SplitPersistence(key: "studio.live.columns"))
-            if showsLyrics {
-                let snapshot = model.snapshot
+        })
+        if showsLyrics {
+            let snapshot = model.snapshot
+            panes.append(.init("lyrics", minimum: 205, ideal: 290) {
                 PhraseListView(phrases: snapshot.phrases, current: snapshot.render.phraseIndex,
                                song: snapshot.song, revision: snapshot.render.contentRevision, mode: snapshot.render.mode,
                                select: { model.select(phrase: $0, revision: snapshot.render.contentRevision) })
@@ -155,14 +178,9 @@ struct OperatorView: View {
                     .padding(8)
                     .frame(minWidth: 205, idealWidth: 390)
                     .studioGlass(.lyrics)
-            }
+            })
         }
-        .frame(minHeight: 325)
-        .layoutPriority(1)
-        .onChange(of: library.live) { if $0 { editingSetlists = false } }
-        .sheet(isPresented: $editingSetlists) {
-            SetlistEditor(setlists: library.setlists, songs: library.songs, save: library.saveSetlists)
-        }
+        return panes
     }
 
     private var triggersBlocked: Bool {

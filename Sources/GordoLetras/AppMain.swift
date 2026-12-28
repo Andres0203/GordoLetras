@@ -26,6 +26,7 @@ struct GordoLetrasApp: App {
             WorkspaceView(model: delegate.model, library: delegate.model.library)
                 .overlay { LaunchSplashView(splash: launchSplash) }
         }
+        .defaultSize(width: 1040, height: 675)
         .commands { WorkspaceCommands(model: delegate.model) }
         Window("GordoLetras — Editor de pantalla", id: "display-editor") {
             DisplayWindow(model: delegate.model, library: delegate.model.library)

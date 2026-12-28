@@ -36,10 +36,12 @@ jobs:
       - name: Launch the packaged app (smoke test)
         if: matrix.runner == 'macos-15-intel'
         run: |
-          dist/GordoLetras.app/Contents/MacOS/GordoLetras --smoke-test &
-          pid=$!
-          ( sleep 60; kill "$pid" 2>/dev/null ) &
-          wait "$pid"
+          for compatible in NO YES; do
+            dist/GordoLetras.app/Contents/MacOS/GordoLetras --smoke-test -workspaceCompatibleLayout "$compatible" &
+            pid=$!
+            ( sleep 60; kill "$pid" 2>/dev/null ) &
+            wait "$pid"
+          done
       - name: Open Live and Edit through Launch Services
         if: matrix.runner != 'macos-15'
         run: |
