@@ -35,6 +35,7 @@ jobs:
       - name: Capture the native interface
         run: swift run GordoLetras --capture-workspaces "$RUNNER_TEMP/studio-glass-native"
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: GordoLetras-studio-glass-native
           path: ${{ runner.temp }}/studio-glass-native/*.png
@@ -72,6 +73,7 @@ jobs:
       - name: Capture real Edit and Live windows
         run: dist/GordoLetras.app/Contents/MacOS/GordoLetras --capture-workspaces "$RUNNER_TEMP/studio-captures"
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: GordoLetras-studio-glass-compatibility
           path: ${{ runner.temp }}/studio-captures/*.png

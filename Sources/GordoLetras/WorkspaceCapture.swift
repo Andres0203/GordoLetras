@@ -98,12 +98,13 @@ enum WorkspaceCapture {
         try captureAuxiliary(StudioAppearanceView()
             .environment(\.studioOpaqueCapture, false).defaultAppStorage(defaults),
                              size: CGSize(width: 510, height: 310), theme: .dark,
-                             to: destination.appendingPathComponent("apariencia.png"))
+                             to: destination.appendingPathComponent("apariencia.png"), exactSize: false)
     }
 
     @MainActor
     private static func captureAuxiliary<Content: View>(_ content: Content, size: CGSize,
-                                                       theme: WorkspaceTheme, to url: URL) throws {
+                                                       theme: WorkspaceTheme, to url: URL,
+                                                       exactSize: Bool = true) throws {
         let host = NSHostingView(rootView: content)
         let window = CaptureWindow(contentRect: CGRect(origin: .zero, size: size),
                               styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
@@ -115,8 +116,8 @@ enum WorkspaceCapture {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.35))
         host.layoutSubtreeIfNeeded()
         let actual = host.bounds.size
-        guard abs(actual.width - size.width) < 1, abs(actual.height - size.height) < 1,
-              let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+        let matchesSize = abs(actual.width - size.width) < 1 && abs(actual.height - size.height) < 1
+        guard (!exactSize || matchesSize), let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
             throw CocoaError(.fileWriteUnknown)
         }
         host.cacheDisplay(in: host.bounds, to: bitmap)
