@@ -97,7 +97,6 @@ struct DisplayEditorView: View {
             }
         }
         .padding()
-        .background(.regularMaterial)
         .frame(minWidth: 525, idealWidth: 625)
         .alert("Guardar perfil", isPresented: $namingProfile) {
             TextField("Nombre", text: $profileName)
@@ -374,6 +373,8 @@ struct DisplayWindow: View {
                 else if appearance == nil { revision = UUID() }
             }.id(revision)
         }
+        .padding(.top, 8)
+        .background(.regularMaterial)
         .onChange(of: songID) { _ in revision = UUID() }
         .preferredColorScheme(theme.scheme)
         .background(WindowFramePersistence(name: "GordoLetrasDisplayEditor") { window in closeWindow = { [weak window] in window?.performClose(nil) } })
