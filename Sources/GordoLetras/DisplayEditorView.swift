@@ -75,7 +75,8 @@ struct DisplayEditorView: View {
                 if global { clockSettings.tabItem { Text("Reloj") }.tag(2) }
             }
             .onAppear { if !global && selectedTab == 2 { selectedTab = 0 } }
-            .frame(height: 265)
+            .frame(minHeight: 150, maxHeight: .infinity)
+            .clipped()
             HStack {
                 Button(global ? "Restablecer" : "Usar perfil global") {
                     if global {
@@ -111,26 +112,33 @@ struct DisplayEditorView: View {
             Phrase(id: 1, start: 1, end: 2, text: "Segunda frase de prueba"),
             Phrase(id: 2, start: 2, end: 3, text: "Tercera frase de prueba")
         ]
+        let slot = demoIndex % page.count
         state.phraseIndex = demoIndex
-        state.text = page[demoIndex].text
+        state.text = page[slot].text
+        state.previousText = page[(slot + page.count - 1) % page.count].text
+        state.nextText = page[(slot + 1) % page.count].text
         if appearance.type.transition == .highlight { state.fixedPage = page }
         return ProgramPreview(state: state, appearance: appearance,
                               clockAppearance: clock, clockText: clock.visible ? ShowClock.label(754, format: clock.format ?? .hoursMinutesSeconds) : "",
                               standbyImage: standbyImage, showTimecode: false)
             .aspectRatio(16 / 9, contentMode: .fit)
+            .frame(maxWidth: 390, maxHeight: 220)
+            .clipped()
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private static let testFrame: RenderState = {
-        var state = ShowController().render(at: 0)
-        state.phraseIndex = 0
-        state.text = "FRASE DE PRUEBA\nSegunda línea"
-        state.previousText = "FRASE ANTERIOR"
-        state.nextText = "SIGUIENTE FRASE\nSegunda línea"
-        return state
-    }()
+    private static let testFrame = ShowController().render(at: 0)
+
+    private func settings<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8, content: content)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+        }
+    }
 
     private var textSettings: some View {
-        Form {
+        settings {
             Picker("Tipografía", selection: $appearance.type.font) {
                 ForEach(DisplayFont.allCases) { Text($0.rawValue).tag($0) }
             }
@@ -161,12 +169,14 @@ struct DisplayEditorView: View {
     }
 
     private var layoutSettings: some View {
-        Form {
+        settings {
             GroupBox("Desplazamiento y animación de letras") {
                 VStack(alignment: .leading, spacing: 6) {
                     Picker("Estilo", selection: animation) {
                         ForEach(LyricAnimation.allCases) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.radioGroup)
+                    }.pickerStyle(.menu)
+                    Text(appearance.type.transition.description)
+                        .font(.caption).foregroundStyle(.secondary)
                     if appearance.type.transition == .highlight {
                         ColorPicker("Color de la frase activa", selection: color(
                             get: { appearance.type.highlightRGB ?? 0xffe4a6 },
@@ -174,11 +184,14 @@ struct DisplayEditorView: View {
                         ), supportsOpacity: false)
                         Text("Las tres frases permanecen en su posición hasta que entra el siguiente grupo.")
                             .font(.caption).foregroundStyle(.secondary)
+                    } else if appearance.type.transition == .vertical {
+                        Stepper("Duración del recorrido: \(creditsDuration.wrappedValue) ms",
+                                value: creditsDuration, in: DisplayTypography.creditsRange, step: 100)
                     } else if appearance.type.transition != .cut {
                         Stepper("Duración: \(animationDuration.wrappedValue) ms",
                                 value: animationDuration, in: 40...1000, step: 20)
                     }
-                    Button("Probar siguiente frase") { demoIndex = (demoIndex + 1) % 3 }
+                    Button("Probar siguiente frase") { demoIndex += 1 }
                         .help("Cambia solo la frase del preview. No afecta HDMI.")
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -217,6 +230,10 @@ struct DisplayEditorView: View {
         Binding(get: { appearance.type.transition }, set: { appearance.type.animation = $0 })
     }
 
+    private var creditsDuration: Binding<Int> {
+        Binding(get: { appearance.type.creditsDuration }, set: { appearance.type.creditsMilliseconds = $0 })
+    }
+
     private var animationDuration: Binding<Int> {
         Binding(get: { appearance.type.animationMilliseconds ?? 180 }, set: { appearance.type.animationMilliseconds = $0 })
     }
@@ -237,7 +254,7 @@ struct DisplayEditorView: View {
     }
 
     private var clockSettings: some View {
-        Form {
+        settings {
             Toggle("Mostrar reloj del show en HDMI", isOn: $clock.visible)
             ColorPicker("Color del reloj", selection: color(
                 get: { clock.rgb }, set: { clock.rgb = $0 }

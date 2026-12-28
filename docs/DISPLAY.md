@@ -29,6 +29,17 @@ márgenes, alineación, colores, opacidad secundaria y transiciones, además de 
 cierre de letras y vacíos instrumentales. El formato explícito de un fragmento prevalece sobre el perfil
 para sus atributos. Las transiciones son visuales y dejan al LTC determinar la frase.
 
+En **Composición**, elige un estilo y pulsa **Probar siguiente frase**. Cada pestaña tiene su propio
+espacio desplazable debajo del preview y de la prueba de salida.
+
+- **Desplazamiento vertical** hace subir una frase mientras entra la siguiente por debajo, como
+  créditos de cine. El recorrido es lineal y su duración se ajusta entre 600 y 2400 ms (1200 ms
+  de partida). Un salto o un nuevo cue que interrumpe el recorrido muestra la frase vigente de inmediato.
+- **Fundido cruzado** cambia la opacidad en el sitio. **Desplazamiento con fundido** entra de lado
+  con fundido. **Desplazamiento con escala** amplía la frase entrante al subir.
+- **Cilindro 3D** gira las frases con perspectiva. **Corte** actúa al instante. **Solo color** cambia
+  el resaltado dentro del grupo de frases fijas.
+
 ## Clips y reloj
 
 Configura los ocho clips globales de texto o imagen desde Edit y dispáralos desde Live. Un clic activa

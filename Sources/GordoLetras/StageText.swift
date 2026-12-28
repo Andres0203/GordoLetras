@@ -34,6 +34,18 @@ enum LyricAnimation: String, CaseIterable, Identifiable, Codable {
     case highlight = "Solo color · frases fijas"
     case cylinder = "Cilindro 3D", shiftFade = "Desplazamiento con fundido", shiftScale = "Desplazamiento con escala"
     var id: Self { self }
+
+    var description: String {
+        switch self {
+        case .cut: return "Cambia de frase al instante."
+        case .fade: return "Una frase se disuelve en la otra, en el mismo lugar."
+        case .vertical: return "Las frases ruedan hacia arriba como créditos, a velocidad uniforme."
+        case .highlight: return "Las frases permanecen fijas y cambia el color de la activa."
+        case .cylinder: return "Las frases giran sobre un eje horizontal con perspectiva."
+        case .shiftFade: return "Las frases se deslizan lateralmente mientras se funden."
+        case .shiftScale: return "La nueva frase se desliza y crece hasta su tamaño de lectura."
+        }
+    }
 }
 
 struct StageRegion: Codable, Equatable {
@@ -57,12 +69,21 @@ struct DisplayTypography: Codable, Equatable {
     var fade = false
     var animation: LyricAnimation?
     var animationMilliseconds: Int?
+    var creditsMilliseconds: Int?
     var previousPhrase: Bool?
 
     var highlightRGB: Int?
 
     var transition: LyricAnimation { animation ?? (smoothScroll ? .vertical : fade ? .fade : .cut) }
-    var duration: Double { Double(min(1000, max(40, animationMilliseconds ?? 180))) / 1000 }
+    static let creditsRange = 600...2400
+    var creditsDuration: Int {
+        min(Self.creditsRange.upperBound, max(Self.creditsRange.lowerBound, creditsMilliseconds ?? 1200))
+    }
+
+    var duration: Double {
+        let milliseconds = transition == .vertical ? creditsDuration : min(1000, max(40, animationMilliseconds ?? 180))
+        return Double(milliseconds) / 1000
+    }
 }
 
 struct ClockAppearance: Codable, Equatable {

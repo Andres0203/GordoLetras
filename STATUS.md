@@ -232,3 +232,10 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 - El reloj admite horas, minutos y segundos, formato numérico y mensaje personalizable. Composición
   enumera todas las animaciones, incluye una prueba en el preview y añade el modo de frases fijas
   con resaltado por color.
+
+### Ajuste del movimiento de letras y del Editor de pantalla
+
+- El compositor usa un recorrido ascendente lineal tipo créditos y diferencia fundido, desplazamiento
+  lateral, escala y cilindro. La duración del recorrido vertical se guarda por separado.
+- Los ajustes de cada pestaña del Editor de pantalla se desplazan debajo del preview. Validación visual
+  pendiente en el Mac del operador.

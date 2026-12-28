@@ -112,7 +112,12 @@ final class OutputWindow: NSWindow {
 
 final class OutputView: NSView {
     var flushImmediately = true
-    var displayAppearance = DisplayAppearance() { didSet { needsLayout = true } }
+    var displayAppearance = DisplayAppearance() {
+        didSet {
+            if oldValue.type.transition != displayAppearance.type.transition { resetTransitions() }
+            needsLayout = true
+        }
+    }
     private let standby = CALayer()
     private let triggerLayer = CALayer()
     private let triggerImage = CALayer()
@@ -137,6 +142,8 @@ final class OutputView: NSView {
             CATransaction.commit()
         }
     }
+    private let animatedLyrics = CALayer()
+    private let readingMask = CALayer()
     private let phrase = CATextLayer()
     private let nextPhrase = CATextLayer()
     private let previousPhrase = CATextLayer()
@@ -198,11 +205,14 @@ final class OutputView: NSView {
             background.isHidden = true
             layer?.addSublayer(background)
         }
+        layer?.addSublayer(animatedLyrics)
+        animatedLyrics.addSublayer(phrase)
+        readingMask.backgroundColor = NSColor.black.cgColor
         for text in [phrase, timecode, cue, nextPhrase, previousPhrase, header, footer, clock, clockMessage] + fixedLyrics {
             text.alignmentMode = .center
             text.isWrapped = true
             text.foregroundColor = NSColor.white.cgColor
-            layer?.addSublayer(text)
+            if text !== phrase { layer?.addSublayer(text) }
         }
         timecode.font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
         timecode.isHidden = true
@@ -274,6 +284,10 @@ final class OutputView: NSView {
             triggerText.string = composed
             triggerText.contentsScale = scale
         }
+        animatedLyrics.frame = bounds
+        let readingBottom = max(region.minY, stageContent.minY + stageContent.height * 0.13)
+        readingMask.frame = CGRect(x: region.minX, y: readingBottom, width: region.width,
+                                   height: max(0, region.maxY - readingBottom))
         phrase.frame = box
         let secondaryHeight = StageText.secondaryHeight(in: region.size, appearance: displayAppearance)
         nextPhrase.frame = CGRect(x: box.minX, y: box.minY - secondaryHeight, width: box.width, height: secondaryHeight)
@@ -398,80 +412,133 @@ final class OutputView: NSView {
     }
 
     func resetTransitions() {
-        phrase.removeAllAnimations()
-        outgoingPhrase?.removeFromSuperlayer()
-        outgoingPhrase = nil
+        cancelPhraseAnimation()
         phraseWasVisible = false
     }
 
-    private func animatePhrase() {
-        let typography = displayAppearance.type
-        phrase.removeAnimation(forKey: "phraseTransition")
+    private func cancelPhraseAnimation() {
+        for line in [phrase, nextPhrase, previousPhrase] { line.removeAnimation(forKey: "phraseTransition") }
         outgoingPhrase?.removeFromSuperlayer()
         outgoingPhrase = nil
+        animatedLyrics.mask = nil
+    }
+
+    private func snapshotPhrase() -> CATextLayer? {
+        guard phraseWasVisible, !text.isEmpty else { return nil }
+        let snapshot = CATextLayer()
+        snapshot.frame = phrase.frame
+        snapshot.contentsScale = phrase.contentsScale
+        snapshot.isWrapped = phrase.isWrapped
+        snapshot.alignmentMode = phrase.alignmentMode
+        snapshot.string = phrase.string
+        return snapshot
+    }
+
+    private func animatePhrase(from outgoing: CATextLayer?, direction: CGFloat, wasRolling: Bool) {
+        let typography = displayAppearance.type
+        let duration = typography.duration
+        let entry: [CAPropertyAnimation]
+        let exit: [CAPropertyAnimation]
+        let timing: CAMediaTimingFunctionName
+        var clipToReadingArea = false
         switch typography.transition {
         case .cut, .highlight:
             return
-        case .fade, .vertical:
-            let transition = CATransition()
-            transition.type = typography.transition == .fade ? .fade : .push
-            transition.subtype = .fromTop
-            transition.duration = typography.duration
-            phrase.add(transition, forKey: "phraseTransition")
-        case .cylinder, .shiftFade, .shiftScale:
-            var start = CATransform3DIdentity
-            if typography.transition == .cylinder {
-                start.m34 = -1 / max(200, phrase.bounds.height * 3)
-                start = CATransform3DTranslate(start, 0, -phrase.bounds.height * 0.17, -25)
-                start = CATransform3DRotate(start, .pi / 3, 1, 0, 0)
-                start = CATransform3DScale(start, 0.82, 0.82, 1)
-            } else {
-                start = CATransform3DTranslate(start, 0, -phrase.bounds.height * 0.15, 0)
-                if typography.transition == .shiftScale { start = CATransform3DScale(start, 0.85, 0.85, 1) }
+        case .fade:
+            entry = [tween("opacity", from: 0, to: 1)]
+            exit = [tween("opacity", from: 1, to: 0)]
+            timing = .easeInEaseOut
+        case .vertical:
+            // If a new cue interrupts an active roll, show it immediately. Never queue a movement.
+            guard !wasRolling else { return }
+            let height = max(lyricHeight(phrase), outgoing.map(lyricHeight) ?? 0)
+            let travel = direction * max(lyricRegion.height * 0.23, height + lyricRegion.height * 0.04)
+            entry = [tween("transform.translation.y", from: -travel, to: 0),
+                     opacitySteps([0, 1, 1], times: [0, 0.20, 1])]
+            exit = [tween("transform.translation.y", from: 0, to: travel),
+                    opacitySteps([1, 1, 0], times: [0, 0.80, 1])]
+            timing = .linear
+            clipToReadingArea = true
+            for line in [previousPhrase, nextPhrase] where !line.isHidden {
+                let reveal = opacitySteps([0, 0, line.opacity], times: [0, 0.78, 1])
+                reveal.duration = duration
+                line.add(reveal, forKey: "phraseTransition")
             }
-            let motion = CABasicAnimation(keyPath: "transform")
-            motion.fromValue = NSValue(caTransform3D: start)
-            motion.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-            let opacity = CABasicAnimation(keyPath: "opacity")
-            opacity.fromValue = 0.0
-            opacity.toValue = 1.0
-            let group = CAAnimationGroup()
-            group.duration = typography.duration
-            motion.duration = group.duration
-            opacity.duration = group.duration
-            group.animations = [motion, opacity]
-            if phraseWasVisible, !text.isEmpty {
-                let outgoing = CATextLayer()
-                outgoing.frame = phrase.frame
-                outgoing.contentsScale = phrase.contentsScale
-                outgoing.isWrapped = phrase.isWrapped
-                outgoing.string = phrase.string
-                layer?.insertSublayer(outgoing, below: phrase)
-                outgoingPhrase = outgoing
-                var exit = start
-                exit.m42 = -start.m42
-                if typography.transition == .cylinder {
-                    exit = CATransform3DRotate(exit, -.pi * 2 / 3, 1, 0, 0)
-                }
-                let roll = CABasicAnimation(keyPath: "transform")
-                roll.fromValue = NSValue(caTransform3D: CATransform3DIdentity)
-                roll.toValue = NSValue(caTransform3D: exit)
-                roll.duration = group.duration
-                let fadeOut = CABasicAnimation(keyPath: "opacity")
-                fadeOut.fromValue = 1.0
-                fadeOut.toValue = 0.0
-                fadeOut.duration = group.duration
-                let leaving = CAAnimationGroup()
-                leaving.duration = group.duration
-                leaving.animations = [roll, fadeOut]
-                outgoing.opacity = 0
-                outgoing.add(leaving, forKey: "outgoingPhrase")
-                DispatchQueue.main.asyncAfter(deadline: .now() + group.duration) { [weak outgoing] in
-                    outgoing?.removeFromSuperlayer()
-                }
-            }
-            phrase.add(group, forKey: "phraseTransition")
+        case .cylinder:
+            let depth = max(0, phrase.bounds.height * 0.22)
+            var perspective = CATransform3DIdentity
+            perspective.m34 = -1 / max(200, depth * 8)
+            let bottom = CATransform3DTranslate(perspective, 0, -direction * depth, -depth)
+            let top = CATransform3DTranslate(perspective, 0, direction * depth, -depth)
+            let start = CATransform3DRotate(bottom, direction * .pi / 2.4, 1, 0, 0)
+            let end = CATransform3DRotate(top, -direction * .pi / 2.4, 1, 0, 0)
+            let identity = NSValue(caTransform3D: CATransform3DIdentity)
+            entry = [tween("transform", from: NSValue(caTransform3D: start), to: identity),
+                     tween("opacity", from: 0.15, to: 1)]
+            exit = [tween("transform", from: identity, to: NSValue(caTransform3D: end)),
+                    tween("opacity", from: 1, to: 0)]
+            timing = .easeInEaseOut
+            clipToReadingArea = true
+        case .shiftFade:
+            let travel = direction * phrase.bounds.width * 0.14
+            entry = [tween("transform.translation.x", from: travel, to: 0), tween("opacity", from: 0, to: 1)]
+            exit = [tween("transform.translation.x", from: 0, to: -travel), tween("opacity", from: 1, to: 0)]
+            timing = .easeInEaseOut
+            clipToReadingArea = true
+        case .shiftScale:
+            let travel = direction * lyricRegion.height * 0.13
+            entry = [tween("transform.translation.y", from: -travel, to: 0),
+                     tween("transform.scale", from: 0.60, to: 1)]
+            exit = text.isEmpty ? [tween("transform.scale", from: 1, to: 0.02)] : []
+            timing = .easeOut
+            clipToReadingArea = true
         }
+
+        animatedLyrics.mask = clipToReadingArea ? readingMask : nil
+        if !text.isEmpty { addAnimation(entry, to: phrase, duration: duration, timing: timing) }
+        if let outgoing, !exit.isEmpty {
+            animatedLyrics.insertSublayer(outgoing, below: phrase)
+            outgoingPhrase = outgoing
+            outgoing.opacity = 0
+            addAnimation(exit, to: outgoing, duration: duration, timing: timing)
+        }
+        if let outgoing, !exit.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self, weak outgoing] in
+                guard let self, let outgoing, self.outgoingPhrase === outgoing else { return }
+                outgoing.removeFromSuperlayer()
+                self.outgoingPhrase = nil
+            }
+        }
+    }
+
+    private func lyricHeight(_ line: CATextLayer) -> CGFloat {
+        guard let string = line.string as? NSAttributedString else { return 0 }
+        return ceil(string.boundingRect(with: CGSize(width: line.bounds.width, height: .greatestFiniteMagnitude),
+                                        options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
+    }
+
+    private func tween(_ path: String, from: Any, to: Any) -> CABasicAnimation {
+        let animation = CABasicAnimation(keyPath: path)
+        animation.fromValue = from
+        animation.toValue = to
+        return animation
+    }
+
+    private func opacitySteps(_ values: [Float], times: [NSNumber]) -> CAKeyframeAnimation {
+        let animation = CAKeyframeAnimation(keyPath: "opacity")
+        animation.values = values
+        animation.keyTimes = times
+        return animation
+    }
+
+    private func addAnimation(_ animations: [CAPropertyAnimation], to layer: CALayer,
+                              duration: Double, timing: CAMediaTimingFunctionName) {
+        let group = CAAnimationGroup()
+        for animation in animations { animation.duration = duration }
+        group.animations = animations
+        group.duration = duration
+        group.timingFunction = CAMediaTimingFunction(name: timing)
+        layer.add(group, forKey: "phraseTransition")
     }
 
     private func updatePhrase() {
@@ -483,7 +550,8 @@ final class OutputView: NSView {
     func apply(_ state: RenderState) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if trigger != state.trigger {
+        let triggerChanged = trigger != state.trigger
+        if triggerChanged {
             trigger = state.trigger
             triggerLayer.isHidden = trigger == nil
             triggerLayer.opacity = Float(max(0, min(100, trigger?.opacity ?? 100))) / 100
@@ -502,11 +570,13 @@ final class OutputView: NSView {
         let hasPhrase = !fixed && canShow && (!state.visibleText.isEmpty || state.lyricState == .instrumental)
         let changed = state.phraseIndex != previousPhraseIndex || state.contentRevision != previousRevision
             || state.lyricState != previousLyricState
-        if !canShow {
-            resetTransitions()
-        } else if changed && (phraseWasVisible || hasPhrase) {
-            animatePhrase()
-        }
+        let sameContent = state.contentRevision == previousRevision
+        let distance = (state.phraseIndex ?? -1) - (previousPhraseIndex ?? -1)
+        let skipped = state.phraseIndex != nil && previousPhraseIndex != nil && abs(distance) > 1
+        let animate = changed && canShow && sameContent && !skipped && !triggerChanged
+        let wasRolling = displayAppearance.type.transition == .vertical && phrase.animation(forKey: "phraseTransition") != nil
+        let outgoing = animate ? snapshotPhrase() : nil
+        if changed || !canShow || triggerChanged { cancelPhraseAnimation() }
         phraseWasVisible = hasPhrase
         previousPhraseIndex = state.phraseIndex
         previousRevision = state.contentRevision
@@ -541,6 +611,9 @@ final class OutputView: NSView {
             style = state.style
             runs = state.localFormat
             updatePhrase()
+        }
+        if animate && (hasPhrase || outgoing != nil) {
+            animatePhrase(from: outgoing, direction: distance < 0 ? -1 : 1, wasRolling: wasRolling)
         }
         timecode.string = state.timecode
         CATransaction.commit()

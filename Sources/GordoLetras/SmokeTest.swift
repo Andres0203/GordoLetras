@@ -1,6 +1,7 @@
 import AppKit
 import GordoAudio
 import GordoCore
+import QuartzCore
 
 /// `--smoke-test`: launches the real bundle in CI, without user interaction.
 /// Loads libltc, queries the HAL and drives the output window from the simulation.
@@ -15,6 +16,7 @@ enum SmokeTest {
         }
         checkLargeTextFits()
         checkLocalDisplayInheritance()
+        checkLyricAnimations()
         print("input devices: \(HAL.inputDevices().map(\.name))")
         print("screens: \(NSScreen.screens.map(\.localizedName))")
 
@@ -68,6 +70,65 @@ enum SmokeTest {
         }
         print("smoke test finished")
         exit(0)
+    }
+
+    @MainActor
+    private static func checkLyricAnimations() {
+        let view = OutputView(frame: NSRect(x: 0, y: 0, width: 640, height: 360))
+        view.flushImmediately = false
+        var state = ShowController().render(at: 0)
+        state.lyricState = .normal
+        state.stageMode = .lyrics
+        state.fullBlack = false
+        state.presentationText = nil
+        let expected: [(LyricAnimation, Set<String>)] = [
+            (.cut, []), (.highlight, []), (.fade, ["opacity"]),
+            (.vertical, ["transform.translation.y", "opacity"]), (.cylinder, ["transform", "opacity"]),
+            (.shiftFade, ["transform.translation.x", "opacity"]),
+            (.shiftScale, ["transform.translation.y", "transform.scale"])
+        ]
+        func animation(onText value: String) -> CAAnimationGroup? {
+            for container in view.layer?.sublayers ?? [] {
+                for line in (container.sublayers ?? []).compactMap({ $0 as? CATextLayer }) {
+                    if (line.string as? NSAttributedString)?.string == value,
+                       let group = line.animation(forKey: "phraseTransition") as? CAAnimationGroup {
+                        return group
+                    }
+                }
+            }
+            return nil
+        }
+        for (mode, properties) in expected {
+            view.displayAppearance.type.animation = mode
+            view.displayAppearance.type.animationMilliseconds = 180
+            view.layoutSubtreeIfNeeded()
+            state.contentRevision += 1
+            state.phraseIndex = 0
+            state.text = "Primera frase sintética"
+            view.apply(state)
+            state.phraseIndex = 1
+            state.text = "Segunda frase sintética"
+            view.apply(state)
+            let group = animation(onText: state.text)
+            let animated = Set((group?.animations ?? []).compactMap { ($0 as? CAPropertyAnimation)?.keyPath })
+            precondition(animated == properties, "Unexpected animation for \(mode.rawValue): \(animated)")
+            if mode == .vertical {
+                precondition(group?.duration == 1.2, "Legacy fast duration must not shorten the roll")
+                let travel = group?.animations?.first as? CABasicAnimation
+                precondition((travel?.fromValue as? NSNumber)?.doubleValue ?? 0 < 0, "Credits should enter from below")
+                state.phraseIndex = 2
+                state.text = "Tercera frase sintética"
+                view.apply(state)
+                precondition(animation(onText: state.text) == nil, "An interrupted roll should catch up immediately")
+            }
+            let beforeJump = state.text
+            state.phraseIndex = 8
+            state.text = "Salto de prueba"
+            view.apply(state)
+            precondition(animation(onText: beforeJump) == nil && animation(onText: state.text) == nil,
+                         "Jump should discard the old animation")
+        }
+        print("lyric animation properties and interruptions checked")
     }
 
     private static func checkLocalDisplayInheritance() {
