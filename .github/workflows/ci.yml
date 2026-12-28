@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel, macos-26]
+        runner: [macos-15, macos-15-intel, macos-26-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -57,6 +57,12 @@ jobs:
         if: matrix.runner == 'macos-15-intel'
         with:
           name: GordoLetras-diagnostic-dmg
+          path: dist/*.dmg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: matrix.runner == 'macos-26-intel'
+        with:
+          name: GordoLetras-diagnostic-dmg-macos-26
           path: dist/*.dmg
           if-no-files-found: error
       - name: Capture the packaged interface on macOS 15
