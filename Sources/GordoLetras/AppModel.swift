@@ -61,9 +61,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var displayAppearance = DisplayAppearance()
     @Published private(set) var displayProfiles: [NamedDisplayProfile] = []
 
-    func saveProfile(named name: String, appearance: DisplayAppearance) {
+    func saveProfile(named name: String, appearance: DisplayAppearance, clock: ClockAppearance?) {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        displayProfiles.append(NamedDisplayProfile(name: name, appearance: appearance))
+        displayProfiles.append(NamedDisplayProfile(name: name, appearance: appearance, clock: clock))
         defaults.set(try? JSONEncoder().encode(displayProfiles), forKey: "namedDisplayProfiles")
     }
     @Published private(set) var songAppearances: [UUID: DisplayAppearance] = [:]
@@ -439,6 +439,13 @@ final class AppModel: ObservableObject {
     func toggleBlack() {
         let now = HostClock.now()
         show.setFullBlack(!snapshot.render.fullBlack, at: now)
+        updatePlayback(at: now)
+    }
+
+    func showLyrics() {
+        let now = HostClock.now()
+        show.setStageMode(.lyrics, at: now)
+        show.setFullBlack(false, at: now)
         updatePlayback(at: now)
     }
 

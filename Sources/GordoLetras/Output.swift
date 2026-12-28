@@ -110,6 +110,7 @@ final class OutputWindow: NSWindow {
 }
 
 final class OutputView: NSView {
+    var flushImmediately = true
     var displayAppearance = DisplayAppearance() { didSet { needsLayout = true } }
     private let standby = CALayer()
     private let triggerLayer = CALayer()
@@ -118,7 +119,12 @@ final class OutputView: NSView {
     private var trigger: StageTrigger?
 
     private var stageContent: CGRect { StageText.content(in: bounds, appearance: displayAppearance) }
-    private var lyricRegion: CGRect { trigger?.layout(in: stageContent).lyrics ?? stageContent }
+    private var triggerSpace: CGRect {
+        guard trigger?.placement != .full else { return bounds }
+        let content = stageContent
+        return content.insetBy(dx: 0, dy: content.height * 0.13)
+    }
+    private var lyricRegion: CGRect { trigger?.layout(in: triggerSpace).lyrics ?? stageContent }
 
     private let cueImage = CALayer()
     private var imageData: Data?
@@ -217,7 +223,7 @@ final class OutputView: NSView {
         let box = StageText.box(in: region.size, appearance: displayAppearance)
             .offsetBy(dx: region.minX, dy: region.minY)
         if let trigger {
-            triggerLayer.frame = trigger.layout(in: stageContent).clip
+            triggerLayer.frame = trigger.layout(in: triggerSpace).clip
             triggerImage.frame = triggerLayer.bounds
             let padding = triggerLayer.bounds.width * 0.05
             triggerText.frame = triggerLayer.bounds.insetBy(dx: padding, dy: triggerLayer.bounds.height * 0.10)
@@ -257,10 +263,10 @@ final class OutputView: NSView {
         cue.fontSize = size.height / 32
         cue.isWrapped = false
         cue.truncationMode = .end
-        cue.frame = CGRect(x: size.width * 0.05, y: size.height * 0.08,
+        cue.frame = CGRect(x: size.width * 0.05, y: stageContent.minY + stageContent.height * 0.08,
                            width: size.width * 0.9, height: size.height * 0.05)
         timecode.fontSize = size.height / 24
-        timecode.frame = CGRect(x: 0, y: size.height * 0.01, width: size.width, height: size.height / 16)
+        timecode.frame = CGRect(x: 0, y: stageContent.minY + stageContent.height * 0.01, width: size.width, height: size.height / 16)
         CATransaction.commit()
     }
 
@@ -378,7 +384,7 @@ final class OutputView: NSView {
         }
         timecode.string = state.timecode
         CATransaction.commit()
-        CATransaction.flush()
+        if flushImmediately { CATransaction.flush() }
     }
 }
 

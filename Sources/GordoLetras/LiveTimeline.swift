@@ -88,25 +88,12 @@ struct LiveTimeline: View {
                             })
                     }
                 }.frame(height: 26)
-                cueTrack(song.cues, images: false).frame(height: 22)
-                cueTrack(song.cues, images: true).frame(height: 22)
+                TimelineCueTrack(cues: song.cues, images: false, zoom: zoom).frame(height: 22)
+                TimelineCueTrack(cues: song.cues, images: true, zoom: zoom).frame(height: 22)
             }
             if let cursor, cursor <= end {
                 Rectangle().fill(Color.yellow).frame(width: 2, height: 96)
                     .offset(x: Double(cursor) * zoom).allowsHitTesting(false)
-            }
-        }
-    }
-
-    private func cueTrack(_ cues: [SongCue], images: Bool) -> some View {
-        let visible = cues.filter { images ? $0.image != nil : !$0.text.isEmpty }
-        return LazyHStack(spacing: 0) {
-            ForEach(visible.indices, id: \.self) { i in
-                let cue = visible[i]
-                let previousEnd = i == 0 ? 0 : visible[i - 1].endFrame
-                Color.clear.frame(width: Double(cue.startFrame - previousEnd) * zoom)
-                block(images ? "Imagen" : cue.text, color: images ? .brown : .purple,
-                      width: Double(cue.endFrame - cue.startFrame) * zoom)
             }
         }
     }

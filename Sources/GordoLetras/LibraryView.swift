@@ -6,6 +6,9 @@ struct LibraryView: View {
     @ObservedObject var model: LibraryModel
     var focusMode = false
     var showsSetlist = true
+    var showsTimeline = true
+    var showsPreview = true
+    var showsInspector = true
     @State private var search = ""
     @State private var searching = false
     /// Selection waiting for the operator to accept losing the draft.
@@ -21,7 +24,8 @@ struct LibraryView: View {
         VStack(alignment: .leading, spacing: 8) {
             HSplitView {
                 if showsSetlist {
-                    sidebar
+                    sidebar.background(SplitPersistence(key: focusMode ? "split.focus" : "split.edit")
+                        .id(focusMode))
                 }
                 editor.frame(minWidth: 670, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
@@ -142,7 +146,8 @@ struct LibraryView: View {
                     if let start = SongText.timecode(model.draft.start, rate: model.draft.rate),
                        Song(title: "TC", rate: model.draft.rate, start: start, lines: model.draft.lines.filter(\.isTimed))
                         .problems().allSatisfy({ if case .invalidText = $0 { return true }; return false }) {
-                        SongEditor(model: model).id(model.revision)
+                        SongEditor(model: model, showsTimeline: showsTimeline, showsPreview: showsPreview,
+                                   showsInspector: showsInspector, workspaceKey: focusMode ? "focus" : "edit").id(model.revision)
                     } else {
                         Text("Revisa el TC inicial y los fps. Se conservan los TC absolutos.")
                         Button("Deshacer") { model.restore(redo: false) }

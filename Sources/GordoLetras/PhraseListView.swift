@@ -1,3 +1,4 @@
+import AppKit
 import GordoCore
 import SwiftUI
 
@@ -8,10 +9,12 @@ struct PhraseListView: View, Equatable {
     var current: Int?
     var song: Song?
     var revision: Int
+    var mode: FollowMode = .automatic
+    @State private var browsing: UUID?
     var select: (Int) -> Void
 
     static func == (a: PhraseListView, b: PhraseListView) -> Bool {
-        a.current == b.current && a.revision == b.revision
+        a.current == b.current && a.revision == b.revision && a.mode == b.mode
     }
 
     var body: some View {
@@ -21,14 +24,30 @@ struct PhraseListView: View, Equatable {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(phrases) { phrase in row(phrase) }
-                    }
+                    }.background(ManualScrollProbe { browsing = UUID() })
                 }
                 .onAppear { scroll.scrollTo(current ?? phrases.first?.id ?? 0, anchor: .center) }
                 .onChange(of: revision) { _ in
+                    browsing = nil
                     scroll.scrollTo(current ?? phrases.first?.id ?? 0, anchor: .center)
                 }
                 .onChange(of: current) { index in
-                    if let index { scroll.scrollTo(index, anchor: .center) }
+                    if browsing == nil, let index { scroll.scrollTo(index, anchor: .center) }
+                }
+                .onChange(of: mode) { mode in
+                    if mode == .automatic {
+                        browsing = nil
+                        if let current { scroll.scrollTo(current, anchor: .center) }
+                    }
+                }
+                .task(id: browsing) {
+                    guard let stamp = browsing else { return }
+                    // Trial interval for the approved idle recovery behavior.
+                    do { try await Task.sleep(nanoseconds: 5_000_000_000) }
+                    catch { return }
+                    guard !Task.isCancelled, browsing == stamp else { return }
+                    browsing = nil
+                    if let current { scroll.scrollTo(current, anchor: .center) }
                 }
             }
             if phrases.isEmpty {
@@ -40,7 +59,7 @@ struct PhraseListView: View, Equatable {
 
     private func row(_ phrase: Phrase) -> some View {
         let selected = phrase.id == current
-        return Button { select(phrase.id) } label: {
+        return Button { browsing = nil; select(phrase.id) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "chevron.right.circle.fill")
                     .foregroundColor(.accentColor)
@@ -63,5 +82,40 @@ struct PhraseListView: View, Equatable {
     private func timecode(_ phrase: Phrase) -> String {
         guard let song else { return "" }
         return Timecode(seconds: song.startSeconds + phrase.start, rate: song.rate).description
+    }
+}
+
+
+private struct ManualScrollProbe: NSViewRepresentable {
+    let action: () -> Void
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) { view.action = action }
+
+    final class Probe: NSView {
+        var action: () -> Void = {}
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .leftMouseDragged]) { [weak self] event in
+                MainActor.assumeIsolated {
+                    guard let self, let scroll = self.enclosingScrollView, event.window === self.window else { return event }
+                    let location = scroll.convert(event.locationInWindow, from: nil)
+                    if event.type == .scrollWheel, scroll.bounds.contains(location) {
+                        self.action()
+                    } else if event.type == .leftMouseDragged,
+                              scroll.verticalScroller?.frame.contains(location) == true {
+                        self.action()
+                    }
+                    return event
+                }
+            }
+        }
+
+        deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
     }
 }

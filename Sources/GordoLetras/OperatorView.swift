@@ -1,3 +1,4 @@
+import AppKit
 import GordoCore
 import SwiftUI
 
@@ -6,58 +7,65 @@ struct OperatorView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var library: LibraryModel
     var showsSongList = true
+    var showsLyrics = true
+    var showsTimeline = true
+    var showsTriggers = true
+    var showsPreview = true
+    var showsInspector = true
     @State private var seek = 0.0
     @State private var editingSetlists = false
     @State private var clockOpen = false
     @State private var consultedSong: UUID?
+    @State private var songSearch = ""
+    @State private var searchingSongs = false
+    @State private var connectionsOpen = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(spacing: 4) {
           VSplitView {
-            mainPanels
-            if let song = library.songs.first(where: { $0.id == consultedSong }) ?? model.snapshot.song {
+            mainPanels.background(SplitPersistence(key: "split.live.timeline"))
+            if showsTimeline, let song = library.songs.first(where: { $0.id == consultedSong }) ?? model.snapshot.song {
                 LiveTimeline(song: song, timecode: model.snapshot.render.timecode,
                              canEdit: song.id == model.snapshot.song?.id,
                              apply: library.applyTimeline)
                     .frame(minHeight: 150, idealHeight: 195)
             }
           }
-          HStack {
+          if showsTriggers {
+            HStack {
               ForEach(model.triggers.indices, id: \.self) { i in
                   let clip = model.triggers[i]
                   Button("\(i + 1) · \(clip.name.isEmpty ? "Clip" : clip.name)") { model.fireTrigger(i) }
                       .tint(model.snapshot.render.triggerSlot == i ? .blue : .secondary)
                       .disabled(!clip.hasContent || model.snapshot.render.fullBlack || model.snapshot.render.showsStandby)
               }
-          }.controlSize(.small).padding(6)
+            }.controlSize(.small).padding(6)
+          }
         }
         .frame(minWidth: 1120, minHeight: 670)
     }
 
     private var mainPanels: some View {
         HSplitView {
-            Form {
-                if showsSongList {
-                    songSection
-                    setlistSection
-                }
-                inputSection
-                timingSection
-                outputSection
+            if showsSongList {
+                liveSetlist.frame(minWidth: 220, idealWidth: 275, maxWidth: 420)
             }
-            .formStyle(.grouped)
-            .frame(minWidth: 350, idealWidth: 410, maxWidth: 490)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         status
                         Spacer()
+                        Button { connectionsOpen.toggle() } label: { Label("Conexiones", systemImage: "cable.connector") }
+                            .popover(isPresented: $connectionsOpen) {
+                                Form { inputSection; timingSection; outputSection }
+                                    .formStyle(.grouped).frame(width: 420, height: 545)
+                            }
                         Button { clockOpen.toggle() } label: { Label("Reloj", systemImage: "clock") }
                             .popover(isPresented: $clockOpen) { clockControls.padding().frame(width: 420) }
                     }
-                    preview
+                    if showsPreview { preview }
                     controls
                     HStack {
                         Button(model.snapshot.render.stageMode == .standby ? "Salir de Standby" : "Standby") {
@@ -67,7 +75,7 @@ struct OperatorView: View {
                             model.toggleStageMode(.blankLyrics)
                         }
                     }
-                    diagnostics
+                    if showsInspector { diagnostics }
                     if !model.message.isEmpty {
                         Text(model.message).foregroundColor(.orange)
                     }
@@ -76,13 +84,16 @@ struct OperatorView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(minWidth: 440)
+            .background(SplitPersistence(key: "split.live.main"))
 
-            let snapshot = model.snapshot
-            PhraseListView(phrases: snapshot.phrases, current: snapshot.render.phraseIndex,
-                           song: snapshot.song, revision: snapshot.render.contentRevision,
+            if showsLyrics {
+              let snapshot = model.snapshot
+              PhraseListView(phrases: snapshot.phrases, current: snapshot.render.phraseIndex,
+                           song: snapshot.song, revision: snapshot.render.contentRevision, mode: snapshot.render.mode,
                            select: { model.select(phrase: $0, revision: snapshot.render.contentRevision) })
                 .equatable()
                 .frame(minWidth: 280)
+            }
         }
         .padding(12)
         .frame(minHeight: 430)
@@ -92,61 +103,51 @@ struct OperatorView: View {
         }
     }
 
-    private var songSection: some View {
-        Section("Canción") {
-            if let song = model.snapshot.song {
-                LabeledContent("Activa", value: song.title)
-                LabeledContent("Inicio", value: "\(song.start.description) · \(song.rate.rawValue) fps")
-            } else {
-                Text("Sin canción activa: la salida queda en negro.").foregroundColor(.orange)
+    private var liveSetlist: some View {
+        let members = library.selectedSetlist == nil ? library.songs : library.setlistSongs
+        let visible = members.filter { songSearch.isEmpty || $0.title.localizedStandardContains(songSearch) }
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Setlist").font(.headline)
+                Spacer()
+                Button { openWindow(id: "library") } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Abrir el editor de canciones")
+                Button {
+                    searchingSongs.toggle()
+                    if !searchingSongs { songSearch = "" }
+                } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel("Buscar canciones")
+                Menu {
+                    Button("Todas las canciones") { library.selectSetlist(nil) }
+                    ForEach(library.setlists) { list in Button(list.title) { library.selectSetlist(list.id) } }
+                    Divider()
+                    Button("Editar listas guardadas…") { editingSetlists = true }.disabled(library.live)
+                } label: { Image(systemName: "ellipsis.circle") }
+                .accessibilityLabel("Opciones del Setlist")
             }
-            switch model.snapshot.songMatch {
-            case .waiting:
-                Text("Esperando una referencia LTC.").foregroundColor(.secondary)
-            case .outsideRanges:
-                Text("TC fuera de los rangos guardados para estos fps.").foregroundColor(.orange)
-            case .ambiguous(let ids):
-                Text("Rangos SMPTE superpuestos. Elige la canción correcta.").foregroundColor(.orange)
-                ForEach(library.songs.filter { ids.contains($0.id) }) { song in
-                    Button(songLabel(song)) { model.selectSong(song.id) }
+            if searchingSongs { TextField("Buscar canciones", text: $songSearch) }
+            List(selection: $consultedSong) {
+                ForEach(visible) { song in
+                    HStack {
+                        Image(systemName: "play.fill").opacity(model.snapshot.song?.id == song.id ? 1 : 0)
+                        VStack(alignment: .leading) {
+                            Text(song.title).lineLimit(1)
+                            Text(song.start.description).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }.tag(song.id)
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { activate(song.id) })
                 }
-            case .unique, .inactive:
-                EmptyView()
+            }.listStyle(.plain)
+            if case .ambiguous = model.snapshot.songMatch {
+                Text("Rangos LTC superpuestos. Selecciona la canción correcta.").font(.caption).foregroundStyle(.orange)
             }
-            Picker("Consultar canción", selection: $consultedSong) {
-                Text("Canción activa").tag(UUID?.none)
-                ForEach(library.songs) { song in Text(songLabel(song)).tag(Optional(song.id)) }
-            }
-            if let consultedSong {
-                Button("Activar canción") {
-                    model.selectSong(consultedSong)
-                    self.consultedSong = nil
-                }
-            }
-            Menu("Seleccionar en Manual") {
-                ForEach(library.songs) { song in
-                    Button(songLabel(song)) { model.selectSong(song.id) }
-                }
-            }.disabled(library.songs.isEmpty)
-            Button("Biblioteca… (⌘L)") { openWindow(id: "library") }
-                .keyboardShortcut("l", modifiers: .command)
-            ForEach(library.warnings, id: \.self) { Text($0).foregroundColor(.orange) }
-        }
+            Button("Activar canción") { if let consultedSong { activate(consultedSong) } }
+                .disabled(consultedSong == nil)
+        }.padding(8)
     }
 
-    private var setlistSection: some View {
-        Section("Disparadores por setlist") {
-            Picker("Setlist", selection: Binding(get: { library.selectedSetlist }, set: library.selectSetlist)) {
-                Text("—").tag(UUID?.none)
-                ForEach(library.setlists) { setlist in
-                    Text(setlist.title).tag(Optional(setlist.id))
-                }
-            }
-            ForEach(library.setlistSongs) { song in
-                Button(songLabel(song)) { model.selectSong(song.id) }
-            }
-            Button("Editar setlists…") { editingSetlists = true }.disabled(library.live)
-        }
+    private func activate(_ id: UUID) {
+        model.selectSong(id)
+        consultedSong = nil
     }
 
     private func songLabel(_ song: Song) -> String {
@@ -282,79 +283,40 @@ struct OperatorView: View {
     }
 
     private var preview: some View {
-        let render = model.snapshot.render
-        let appearance = model.appearance(for: render.songID)
-        return ZStack {
-            GeometryReader { proxy in
-                let stage = CGRect(origin: .zero, size: proxy.size)
-                let composition = render.trigger?.layout(in: stage)
-                let lyrics = composition?.lyrics ?? stage
-                if !lyrics.isEmpty {
-                    StagePreview(text: render.visibleText, style: render.style,
-                                 cueImage: render.showsCue ? render.cueImage : nil,
-                                 cueText: render.showsCue && appearance.showsDirections ? render.cueText : "",
-                                 appearance: render.fullBlack || render.showsStandby ? DisplayAppearance() : appearance,
-                                 nextText: render.showsAdjacentPhrases ? render.nextText : "",
-                                 previousText: render.showsAdjacentPhrases ? render.previousText : "",
-                                 closingLine: render.showsLyrics && render.lyricState == .closingLine,
-                                 runs: render.localFormat)
-                        .equatable()
-                        .frame(width: lyrics.width, height: lyrics.height)
-                        .position(x: lyrics.midX, y: stage.height - lyrics.midY)
-                }
-                if let clip = render.trigger, let region = composition?.clip {
-                    TriggerPreview(clip: clip).equatable()
-                        .frame(width: region.width, height: region.height)
-                        .clipped().position(x: region.midX, y: stage.height - region.midY)
-                }
-            }
-            if render.showsStandby {
-                if let image = model.standbyImage {
-                    Image(decorative: image, scale: 1).resizable().scaledToFit()
-                } else {
-                    Text("STANDBY").font(.caption).foregroundColor(.white)
-                }
-            }
-
-        }
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .overlay {
-            if render.trigger?.placement != .full && render.allowsTimecode && model.clockAppearance.visible {
-                ClockPreview(text: model.clockLabel, appearance: model.clockAppearance)
-            }
-        }
-        .overlay(alignment: .bottom) {
-            if render.trigger?.placement != .full && render.showsCue && appearance.showsDirections && !render.cueText.isEmpty {
-                Text(render.cueText).foregroundColor(.yellow).lineLimit(1).padding(.bottom, 8)
-            }
-        }
+        let state = model.snapshot.render
+        return ProgramPreview(state: state, appearance: model.appearance(for: state.songID),
+                              clockAppearance: model.clockAppearance,
+                              clockText: model.clockAppearance.visible ? model.clockLabel : "",
+                              standbyImage: model.standbyImage, showTimecode: model.showOutputTimecode)
+            .aspectRatio(16 / 9, contentMode: .fit)
     }
 
     private var controls: some View {
         HStack {
             Button("Resincronizar (⌘R)") { model.resync() }
-                .keyboardShortcut("r", modifiers: .command)
+            Button("Letras") { model.showLyrics() }
             Button(model.snapshot.render.fullBlack ? "Quitar Full Black (⌘B)" : "Full Black (⌘B)") {
                 model.toggleBlack()
             }
-            .keyboardShortcut("b", modifiers: .command)
             Text("← → cambian de frase").font(.caption).foregroundColor(.secondary)
         }
         // Invisible: they only carry the arrow key shortcuts.
         .background {
             Group {
-                Button("") { model.previous() }.keyboardShortcut(.leftArrow, modifiers: [])
-                Button("") { model.next() }.keyboardShortcut(.rightArrow, modifiers: [])
-                Button("") { model.previous() }.keyboardShortcut(.upArrow, modifiers: [])
-                Button("") { model.next() }.keyboardShortcut(.downArrow, modifiers: [])
-                Button("") { model.next() }.keyboardShortcut(.space, modifiers: [])
-                Button("") { model.showSongBoundary(closing: false) }.keyboardShortcut(.home, modifiers: [])
-                Button("") { model.showSongBoundary(closing: true) }.keyboardShortcut(.end, modifiers: [])
+                Button("") { if stageKeysAvailable { model.previous() } }.keyboardShortcut(.leftArrow, modifiers: [])
+                Button("") { if stageKeysAvailable { model.next() } }.keyboardShortcut(.rightArrow, modifiers: [])
+                Button("") { if stageKeysAvailable { model.previous() } }.keyboardShortcut(.upArrow, modifiers: [])
+                Button("") { if stageKeysAvailable { model.next() } }.keyboardShortcut(.downArrow, modifiers: [])
+                Button("") { if stageKeysAvailable { model.next() } }.keyboardShortcut(.space, modifiers: [])
+                Button("") { if stageKeysAvailable { model.showSongBoundary(closing: false) } }.keyboardShortcut(.home, modifiers: [])
+                Button("") { if stageKeysAvailable { model.showSongBoundary(closing: true) } }.keyboardShortcut(.end, modifiers: [])
             }
             .opacity(0)
             .accessibilityHidden(true)
         }
     }
+
+    private var stageKeysAvailable: Bool { !(NSApp.keyWindow?.firstResponder is NSTextView) }
 
     private var diagnostics: some View {
         let s = model.snapshot

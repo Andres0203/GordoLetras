@@ -10,6 +10,10 @@ extension LineStyle {
 
 struct SongEditor: View {
     @ObservedObject var model: LibraryModel
+    var showsTimeline = true
+    var showsPreview = true
+    var showsInspector = true
+    var workspaceKey = "edit"
     @GestureState private var drag: (index: Int, dx: CGFloat)?
     @State private var selected = Set<Int>()
     @State private var cursor = 0
@@ -56,11 +60,16 @@ struct SongEditor: View {
     var body: some View {
         VStack(alignment: .leading) {
             transport
-            preview
-            timeline
-            actions
-            if let i = first { formatting(i) }
-            lyrics
+            VSplitView {
+                VStack(alignment: .leading) {
+                    if showsPreview { preview }
+                    if showsTimeline { timeline }
+                    actions
+                    if showsInspector, let i = first { formatting(i) }
+                }
+                .background(SplitPersistence(key: "split.\(workspaceKey).editor").id(workspaceKey))
+                lyrics
+            }
         }
         .controlSize(.small)
         .onChange(of: model.live) { if $0 { anchor = nil; importing = false; editingCues = false } }
@@ -175,12 +184,14 @@ struct SongEditor: View {
                         Color.clear.frame(width: Double(song.lines.isEmpty ? 0 : song.frame(0)) * zoom)
                         ForEach(song.lines.indices, id: \.self) { i in block(i) }
                     }.frame(height: 44).offset(y: 26)
-                    Color.red.frame(width: 2, height: 72).offset(x: Double(cursor) * zoom)
+                    TimelineCueTrack(cues: song.cues, images: false, zoom: zoom).frame(height: 21).offset(y: 72)
+                    TimelineCueTrack(cues: song.cues, images: true, zoom: zoom).frame(height: 21).offset(y: 95)
+                    Color.yellow.frame(width: 2, height: 116).offset(x: Double(cursor) * zoom)
                         .allowsHitTesting(false)
-                }.frame(height: 80)
+                }.frame(height: 120)
             }
             .onChange(of: followFrame / tickFrames) { reader.scrollTo($0, anchor: .center) }
-        }.frame(height: 86)
+        }.frame(height: 126)
     }
 
     private func block(_ i: Int) -> some View {

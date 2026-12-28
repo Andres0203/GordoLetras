@@ -20,7 +20,7 @@ struct GordoLetrasApp: App {
         Window("GordoLetras", id: "operator") {
             WorkspaceView(model: delegate.model, library: delegate.model.library)
         }
-        .commands { WorkspaceCommands() }
+        .commands { WorkspaceCommands(model: delegate.model) }
         Window("GordoLetras — Editor de pantalla", id: "display-editor") {
             DisplayWindow(model: delegate.model, library: delegate.model.library)
         }

@@ -1,3 +1,4 @@
+import AppKit
 import GordoCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -29,6 +30,13 @@ struct TriggerEditor: View {
                 }
                 Stepper("Región: \(clip.percentage) %", value: $clip.percentage, in: 10...60, step: 5)
                     .disabled(clip.placement == .full)
+                ColorPicker("Fondo", selection: Binding(get: {
+                    Color(nsColor: DisplayAppearance.color(clip.backgroundRGB))
+                }, set: { color in
+                    guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return }
+                    clip.backgroundRGB = Int(rgb.redComponent * 255) << 16
+                        | Int(rgb.greenComponent * 255) << 8 | Int(rgb.blueComponent * 255)
+                }), supportsOpacity: false)
                 Stepper("Opacidad: \(clip.opacity) %", value: $clip.opacity, in: 0...100, step: 5)
                 Stepper(clip.durationSeconds == 0 ? "Duración manual" : "Duración: \(clip.durationSeconds) s",
                         value: $clip.durationSeconds, in: 0...3600)

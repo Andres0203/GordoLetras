@@ -6,6 +6,7 @@ struct NamedDisplayProfile: Codable, Equatable, Identifiable {
     var id = UUID()
     var name: String
     var appearance: DisplayAppearance
+    var clock: ClockAppearance?
 }
 
 struct DisplayEditorView: View {
@@ -16,7 +17,7 @@ struct DisplayEditorView: View {
     @State private var profileName = ""
     @State private var namingProfile = false
     let profiles: [NamedDisplayProfile]
-    let saveProfile: (String, DisplayAppearance) -> Void
+    let saveProfile: (String, DisplayAppearance, ClockAppearance?) -> Void
     let discard: () -> Void
     let title: String
     let global: Bool
@@ -25,7 +26,7 @@ struct DisplayEditorView: View {
 
     init(appearance: DisplayAppearance, clock: ClockAppearance, title: String, global: Bool,
          standbyImage: CGImage?, profiles: [NamedDisplayProfile],
-         saveProfile: @escaping (String, DisplayAppearance) -> Void, discard: @escaping () -> Void,
+         saveProfile: @escaping (String, DisplayAppearance, ClockAppearance?) -> Void, discard: @escaping () -> Void,
          save: @escaping (DisplayAppearance?, ClockAppearance?) -> Void) {
         _appearance = State(initialValue: appearance)
         _clock = State(initialValue: clock)
@@ -45,7 +46,10 @@ struct DisplayEditorView: View {
                 Spacer()
                 Menu("Perfiles") {
                     ForEach(profiles) { profile in
-                        Button(profile.name) { appearance = profile.appearance }
+                        Button(profile.name) {
+                            appearance = profile.appearance
+                            if global, let savedClock = profile.clock { clock = savedClock }
+                        }
                     }
                     Divider()
                     Button("Guardar copia del borrador…") { namingProfile = true }
@@ -86,33 +90,30 @@ struct DisplayEditorView: View {
         .alert("Guardar perfil", isPresented: $namingProfile) {
             TextField("Nombre", text: $profileName)
             Button("Cancelar", role: .cancel) { }
-            Button("Guardar") { saveProfile(profileName, appearance); profileName = "" }
+            Button("Guardar") { saveProfile(profileName, appearance, global ? clock : nil); profileName = "" }
         }
     }
 
     private var preview: some View {
-        let lyrics = !black && sampleMode == .lyrics
-        let normalBackground = !black && sampleMode != .standby
-        let direction = normalBackground && appearance.showsDirections ? "Indicación de prueba" : ""
-        return StagePreview(text: lyrics ? "FRASE DE PRUEBA\nSegunda línea" : "",
-                            style: LineStyle(), cueText: direction,
-                            appearance: normalBackground ? appearance : DisplayAppearance(),
-                            nextText: lyrics ? "SIGUIENTE FRASE\nSegunda línea" : "",
-                            previousText: lyrics ? "FRASE ANTERIOR" : "")
-            .equatable()
-            .overlay {
-                if !black, sampleMode == .standby, let standbyImage {
-                    Image(decorative: standbyImage, scale: 1).resizable().scaledToFit()
-                } else if normalBackground && clock.visible {
-                    ClockPreview(text: "00:12:34", appearance: clock)
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if !direction.isEmpty {
-                    Text(direction).foregroundStyle(.yellow).padding(.bottom, 10)
-                }
-            }
+        var state = Self.testFrame
+        state.stageMode = sampleMode
+        state.fullBlack = black
+        state.cueText = "Indicación de prueba"
+        state.timecode = "00:00:08:12"
+        return ProgramPreview(state: state, appearance: appearance,
+                              clockAppearance: clock, clockText: clock.visible ? "00:12:34" : "",
+                              standbyImage: standbyImage, showTimecode: false)
+            .aspectRatio(16 / 9, contentMode: .fit)
     }
+
+    private static let testFrame: RenderState = {
+        var state = ShowController().render(at: 0)
+        state.phraseIndex = 0
+        state.text = "FRASE DE PRUEBA\nSegunda línea"
+        state.previousText = "FRASE ANTERIOR"
+        state.nextText = "SIGUIENTE FRASE\nSegunda línea"
+        return state
+    }()
 
     private var textSettings: some View {
         Form {
@@ -254,7 +255,7 @@ struct DisplayWindow: View {
                               title: songID == nil ? "Perfil global" : "Excepción por canción",
                               global: songID == nil, standbyImage: model.standbyImage,
                               profiles: model.displayProfiles,
-                              saveProfile: { model.saveProfile(named: $0, appearance: $1) },
+                              saveProfile: { model.saveProfile(named: $0, appearance: $1, clock: $2) },
                               discard: { revision = UUID() }) { appearance, clock in
                 model.saveDisplayAppearance(appearance, songID: songID, clock: clock)
                 revision = UUID()
@@ -262,5 +263,6 @@ struct DisplayWindow: View {
         }
         .onChange(of: songID) { _ in revision = UUID() }
         .preferredColorScheme(theme.scheme)
+        .background(WindowFramePersistence(name: "GordoLetrasDisplayEditor"))
     }
 }
