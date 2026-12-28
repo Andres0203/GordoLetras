@@ -146,16 +146,44 @@ enum StageText {
     }
 
     static func attributed(_ text: String, style: LineStyle, size: CGFloat,
-                           appearance: DisplayAppearance = DisplayAppearance()) -> NSAttributedString {
+                           appearance: DisplayAppearance = DisplayAppearance(),
+                           runs: [LyricRun]? = nil) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = appearance.type.alignment.native
         paragraph.lineSpacing = spacing(appearance, size: size)
         paragraph.lineBreakMode = .byWordWrapping
-        return NSAttributedString(string: text, attributes: [
+        let result = NSMutableAttributedString(string: text, attributes: [
             .font: font(style, size: size, appearance: appearance),
             .foregroundColor: DisplayAppearance.color(appearance.type.activeRGB ?? style.rgb),
             .paragraphStyle: paragraph
         ])
+        guard let runs else { return result }
+        for run in runs where run.isValid(in: text) {
+            let range = NSRange(location: run.location, length: run.length)
+            let local = run.attributes
+            var resolved = style
+            resolved.bold = local.bold ?? style.bold
+            resolved.italic = local.italic ?? style.italic
+            let localSize = local.size.map { size * CGFloat($0) / CGFloat(max(style.size, 1)) } ?? size
+            var localFont = font(resolved, size: localSize, appearance: appearance)
+            if let family = local.font {
+                localFont = NSFontManager.shared.convert(localFont, toFamily: family)
+            }
+            result.addAttribute(.font, value: localFont, range: range)
+            if let rgb = local.rgb { result.addAttribute(.foregroundColor, value: DisplayAppearance.color(rgb), range: range) }
+            if let underline = local.underline { result.addAttribute(.underlineStyle, value: underline ? 1 : 0, range: range) }
+            if let alignment = local.alignment, let copy = paragraph.mutableCopy() as? NSMutableParagraphStyle {
+                copy.alignment = alignment == 0 ? .left : alignment == 1 ? .center : .right
+                result.addAttribute(.paragraphStyle, value: copy, range: range)
+            }
+        }
+        guard style.uppercase else { return result }
+        let uppercase = NSMutableAttributedString(string: "")
+        result.enumerateAttributes(in: NSRange(location: 0, length: result.length)) { attributes, range, _ in
+            let part = (result.string as NSString).substring(with: range).uppercased()
+            uppercase.append(NSAttributedString(string: part, attributes: attributes))
+        }
+        return uppercase
     }
 
     static func spacing(_ appearance: DisplayAppearance, size: CGFloat) -> CGFloat {
@@ -164,7 +192,7 @@ enum StageText {
 
     /// The song's size, scaled to the stage, reduced only if the text would not fit.
     static func fittedSize(_ text: String, style: LineStyle, stage: CGSize,
-                           appearance: DisplayAppearance = DisplayAppearance()) -> CGFloat {
+                           appearance: DisplayAppearance = DisplayAppearance(), runs: [LyricRun]? = nil) -> CGFloat {
         let scale = CGFloat(min(200, max(50, appearance.scale))) / 100
         let requested = stage.height / 12 * CGFloat(style.size) / 28 * scale
         guard !text.isEmpty, stage.width > 0, stage.height > 0 else { return max(requested, 1) }
@@ -175,7 +203,7 @@ enum StageText {
             // A word wider than the box would be broken in two.
             guard words.allSatisfy({ ($0 as NSString).size(withAttributes: [.font: font]).width <= box.width * 0.96 })
             else { return false }
-            let height = attributed(text, style: style, size: CGFloat(size), appearance: appearance).boundingRect(
+            let height = attributed(text, style: style, size: CGFloat(size), appearance: appearance, runs: runs).boundingRect(
                 with: CGSize(width: box.width, height: .greatestFiniteMagnitude),
                 options: [.usesLineFragmentOrigin, .usesFontLeading]).height
             return height <= box.height * 0.94
@@ -193,6 +221,7 @@ struct StagePreview: View, Equatable {
     var nextText = ""
     var previousText = ""
     var closingLine = false
+    var runs: [LyricRun]? = nil
 
     var body: some View {
         GeometryReader { geometry in
@@ -200,14 +229,13 @@ struct StagePreview: View, Equatable {
             let appearance = self.appearance.reservingSecondarySpace(!nextText.isEmpty || !previousText.isEmpty)
             let content = StageText.content(in: CGRect(origin: .zero, size: stage), appearance: appearance)
             let box = StageText.box(in: content.size, appearance: appearance).offsetBy(dx: content.minX, dy: content.minY)
-            let size = StageText.fittedSize(text, style: style, stage: content.size, appearance: appearance)
+            let size = StageText.fittedSize(text, style: style, stage: content.size, appearance: appearance, runs: runs)
             regionViews(stage: stage, content: content)
             if closingLine {
                 Rectangle().fill(.white).frame(width: box.width * 0.5, height: 2)
                     .position(x: box.midX, y: stage.height - box.midY)
             }
-            Text(text)
-                .font(Font(StageText.font(style, size: size, appearance: appearance) as CTFont))
+            renderedText(size: size, appearance: appearance)
                 .lineSpacing(StageText.spacing(appearance, size: size))
                 .multilineTextAlignment(alignment)
                 .foregroundColor(Color(nsColor: DisplayAppearance.color(appearance.type.activeRGB ?? style.rgb)))
@@ -246,6 +274,14 @@ struct StagePreview: View, Equatable {
         .aspectRatio(16 / 9, contentMode: .fit)
         .clipped()
     }
+    private func renderedText(size: CGFloat, appearance: DisplayAppearance) -> Text {
+        if let runs {
+            let attributed = StageText.attributed(text, style: style, size: size, appearance: appearance, runs: runs)
+            return Text(AttributedString(attributed))
+        }
+        return Text(text).font(Font(StageText.font(style, size: size, appearance: appearance) as CTFont))
+    }
+
     @ViewBuilder
     private func regionViews(stage: CGSize, content: CGRect) -> some View {
         if appearance.stageHeader.visible {

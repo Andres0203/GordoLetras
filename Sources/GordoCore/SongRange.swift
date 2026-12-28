@@ -9,10 +9,11 @@ public struct SongRange: Equatable, Sendable {
     private let last: Int
 
     public init?(_ song: Song) {
-        let legacyEnd = song.lines.last.flatMap { $0.isBlank ? $0.time : nil }
+        let lines = song.lines.filter(\.isTimed)
+        let legacyEnd = lines.last.flatMap { $0.isBlank ? $0.time : nil }
         let start = song.timing?.identificationStart ?? song.start
         guard let end = song.timing?.identificationEnd ?? legacyEnd,
-              song.lines.contains(where: { !$0.isBlank }),
+              lines.contains(where: { !$0.isBlank }),
               song.problems().isEmpty,
               Song.validRange(from: start, to: end, rate: song.rate) else { return nil }
         self.start = start

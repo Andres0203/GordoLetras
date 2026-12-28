@@ -60,6 +60,7 @@ public struct RenderState: Equatable, Sendable {
     public var previousText = ""
     public var lyricState = StageLyricState.normal
     public var presentationText: String?
+    public var localFormat: [LyricRun]?
     public var presentationRevision = 0
     public var visibleText: String { showsLyrics ? presentationText ?? text : "" }
     public var showsAdjacentPhrases: Bool { showsLyrics && (lyricState == .normal || lyricState == .instrumental) }
@@ -698,6 +699,7 @@ public final class ShowController: @unchecked Sendable {
             previousText: lyricState == .normal ? previous?.text ?? "" : "",
             lyricState: lyricState,
             presentationText: replacement,
+            localFormat: replacement == nil ? active?.localFormat : nil,
             presentationRevision: presentationRevision,
             timecode: position.map {
                 let rate = source == .simulation ? playback.song?.rate ?? engine.configuration.rate : engine.configuration.rate

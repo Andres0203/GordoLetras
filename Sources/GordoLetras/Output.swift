@@ -154,6 +154,7 @@ final class OutputView: NSView {
     private var previousLyricState = StageLyricState.normal
     private let cue = CATextLayer()
     private var style = LineStyle()
+    private var runs: [LyricRun]?
     private var text = ""
     private let timecode = CATextLayer()
     var scale: CGFloat = 2 { didSet { phrase.contentsScale = scale; timecode.contentsScale = scale; cue.contentsScale = scale; nextPhrase.contentsScale = scale; clock.contentsScale = scale; needsLayout = true } }
@@ -314,8 +315,8 @@ final class OutputView: NSView {
 
     private func updatePhrase() {
         phrase.string = StageText.attributed(text, style: style,
-                                             size: StageText.fittedSize(text, style: style, stage: lyricRegion.size, appearance: displayAppearance),
-                                             appearance: displayAppearance)
+                                             size: StageText.fittedSize(text, style: style, stage: lyricRegion.size, appearance: displayAppearance, runs: runs),
+                                             appearance: displayAppearance, runs: runs)
     }
 
     func apply(_ state: RenderState) {
@@ -369,9 +370,10 @@ final class OutputView: NSView {
         cue.isHidden = replaced || !state.showsCue || !displayAppearance.showsDirections || state.cueText.isEmpty
         cue.string = state.cueText
         timecode.isHidden = !showTimecode || !allowsTimecode
-        if state.visibleText != text || state.style != style {
+        if state.visibleText != text || state.style != style || state.localFormat != runs {
             text = state.visibleText
             style = state.style
+            runs = state.localFormat
             updatePhrase()
         }
         timecode.string = state.timecode

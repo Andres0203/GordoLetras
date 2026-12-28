@@ -296,7 +296,8 @@ struct OperatorView: View {
                                  appearance: render.fullBlack || render.showsStandby ? DisplayAppearance() : appearance,
                                  nextText: render.showsAdjacentPhrases ? render.nextText : "",
                                  previousText: render.showsAdjacentPhrases ? render.previousText : "",
-                                 closingLine: render.showsLyrics && render.lyricState == .closingLine)
+                                 closingLine: render.showsLyrics && render.lyricState == .closingLine,
+                                 runs: render.localFormat)
                         .equatable()
                         .frame(width: lyrics.width, height: lyrics.height)
                         .position(x: lyrics.midX, y: stage.height - lyrics.midY)

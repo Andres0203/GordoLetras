@@ -24,6 +24,21 @@ struct SongDraft: Equatable {
 }
 
 extension SongDraft {
+    mutating func replaceTimedLines(with updated: [SongLine]) {
+        var index = 0
+        var result: [SongLine] = []
+        for line in lines {
+            if !line.isTimed {
+                result.append(line)
+            } else if index < updated.count {
+                result.append(updated[index])
+                index += 1
+            }
+        }
+        result.append(contentsOf: updated.dropFirst(index))
+        lines = result
+    }
+
     func editKey(from old: SongDraft) -> String? {
         if rate != old.rate || cues != old.cues || timing != old.timing { return nil }
         if lines == old.lines {
@@ -109,6 +124,7 @@ final class LibraryModel: ObservableObject {
     private var publishingToStage = false
     var onApplyToStage: ([Song], UUID) -> Void = { _, _ in }
     var onSongsChanged: ([Song]) -> Void = { _ in }
+    var captureTimecode: (FrameRate) -> Timecode? = { _ in nil }
     var onSelectSong: (UUID?) -> Void = { _ in }
 
     private var library: SongLibrary

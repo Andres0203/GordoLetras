@@ -9,6 +9,9 @@ public struct SongLine: Equatable, Sendable {
     public var style = LineStyle()
     public var disablesAutomaticGap: Bool?
     public var gapEnd: Timecode?
+    public var localFormat: [LyricRun]?
+    public var pendingTiming: Bool?
+    public var isTimed: Bool { pendingTiming != true }
     public var isBlank: Bool { text.isEmpty }
 
     public init(time: Timecode, text: String) {
@@ -59,11 +62,12 @@ public enum SongProblem: Equatable, Sendable {
     case invalidText(line: Int)
     case invalidCue(Int)
     case invalidTiming
+    case invalidFormat(line: Int)
 
     public var line: Int? {
         switch self {
         case .emptyTitle, .invalidStart, .invalidCue, .invalidTiming: return nil
-        case .invalidTime(let line), .beforeStart(let line), .notAscending(let line), .invalidText(let line):
+        case .invalidTime(let line), .beforeStart(let line), .notAscending(let line), .invalidText(let line), .invalidFormat(let line):
             return line
         }
     }
@@ -75,6 +79,7 @@ public enum SongProblem: Equatable, Sendable {
         case .invalidTime: return "TC no válido para este frame rate"
         case .beforeStart: return "TC anterior al de inicio (o a 12 horas o más de él)"
         case .notAscending: return "TC igual o anterior al de la línea previa"
+        case .invalidFormat: return "formato de texto fuera de la frase"
         case .invalidTiming: return "revisa el rango de identificación y el TC de fin de letras"
         case .invalidCue(let index): return "indicación \(index + 1) inválida: revisa el intervalo, el texto y el tamaño de las imágenes"
         case .invalidText: return "texto con líneas vacías, espacios sobrantes o que parecen un TC"
@@ -122,11 +127,15 @@ public struct Song: Equatable, Identifiable, Sendable {
         guard start.isValid(at: rate) else { return found + [.invalidStart] }
         var previous: Double?
         for (index, line) in lines.enumerated() {
+            if let runs = line.localFormat, !runs.allSatisfy({ $0.isValid(in: line.text) }) {
+                found.append(.invalidFormat(line: index))
+            }
+            guard line.isTimed else { continue }
             if let end = line.gapEnd,
                !end.isValid(at: rate) || offset(of: end) >= Self.maximumLength || offset(of: end) < offset(of: line.time) {
                 found.append(.invalidTiming)
             }
-            if !SongText.isStorable(line.text) { found.append(.invalidText(line: index)) }
+            if line.localFormat == nil, !SongText.isStorable(line.text) { found.append(.invalidText(line: index)) }
             guard line.time.isValid(at: rate) else {
                 found.append(.invalidTime(line: index))
                 continue
@@ -195,13 +204,15 @@ public struct Song: Equatable, Identifiable, Sendable {
     /// Positions are relative to `start`. Each phrase lasts until the next line;
     /// the last one stays unless a blank line follows it.
     public func timeline() -> PhraseTimeline {
+        let lines = self.lines.filter(\.isTimed)
         let offsets = lines.map { offset(of: $0.time) }
         var phrases: [Phrase] = []
         for (index, line) in lines.enumerated() where !line.text.isEmpty {
             let end = index + 1 < lines.count ? offsets[index + 1] : Self.maximumLength
             var phrase = Phrase(id: phrases.count, start: offsets[index], end: end,
-                                text: line.style.uppercase ? line.text.uppercased() : line.text)
+                                text: line.style.uppercase && line.localFormat == nil ? line.text.uppercased() : line.text)
             phrase.style = line.style
+            phrase.localFormat = line.localFormat
             phrase.allowsAutomaticGap = line.disablesAutomaticGap != true
             phrase.gapEnd = line.gapEnd.map(offset)
             phrases.append(phrase)

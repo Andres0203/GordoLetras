@@ -132,3 +132,22 @@ extension B08OperationTests {
         XCTAssertEqual(closing.cueText, "Salida")
     }
 }
+
+extension B08OperationTests {
+    func testArchivePreservesRichRunsAndPendingLyricsWithoutShowingThem() throws {
+        var song = Song(title: "Prueba")
+        var formatted = SongLine(time: song.absolute(10), text: "Entrada de prueba")
+        var attributes = LyricAttributes()
+        attributes.bold = true
+        attributes.rgb = 0x224466
+        formatted.localFormat = [LyricRun(location: 0, length: 7, attributes: attributes)]
+        var pending = SongLine(time: Timecode(), text: "Sin sincronizar")
+        pending.pendingTiming = true
+        song.lines = [formatted, pending, SongLine(time: song.absolute(40), text: "")]
+        let reopened = try XCTUnwrap(SongArchive.decode(SongArchive.encode([song])).first)
+        XCTAssertEqual(reopened, song)
+        XCTAssertEqual(reopened.timeline().phrases.map(\.text), [formatted.text])
+        XCTAssertEqual(reopened.timeline().phrases.first?.localFormat, formatted.localFormat)
+        XCTAssertEqual(SongRange(reopened)?.end, song.absolute(40))
+    }
+}

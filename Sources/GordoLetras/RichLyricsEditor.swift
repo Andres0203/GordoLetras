@@ -1,0 +1,289 @@
+import AppKit
+import GordoCore
+import SwiftUI
+
+enum LyricFormatting {
+    case bold, italic, underline, size(Int), family(String), color(Int), alignment(Int), clear
+}
+
+struct LyricFormatCommand: Identifiable {
+    let id = UUID()
+    let operation: LyricFormatting
+}
+
+/// NSTextView keeps one selection, pasteboard and undo manager for the song.
+struct RichLyricsEditor: NSViewRepresentable {
+    @Binding var lines: [SongLine]
+    let command: LyricFormatCommand?
+    let captureEnabled: Bool
+    let capture: () -> Timecode?
+
+    func makeCoordinator() -> Coordinator { Coordinator(editor: self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        let text = Document(frame: .zero)
+        text.isRichText = true
+        text.allowsUndo = true
+        text.isAutomaticQuoteSubstitutionEnabled = false
+        text.importsGraphics = false
+        text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
+        text.autoresizingMask = [.width]
+        text.textContainer?.widthTracksTextView = true
+        text.textContainerInset = NSSize(width: 108, height: 10)
+        text.delegate = context.coordinator
+        scroll.documentView = text
+        context.coordinator.reload(text)
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let text = scroll.documentView as? Document else { return }
+        let coordinator = context.coordinator
+        coordinator.editor = self
+        if coordinator.lastLines != lines { coordinator.reload(text) }
+        text.capture = captureEnabled ? { [weak coordinator, weak text] in
+            guard let text else { return }
+            coordinator?.stamp(text)
+        } : nil
+        if let command, coordinator.lastCommand != command.id {
+            coordinator.lastCommand = command.id
+            DispatchQueue.main.async { [weak coordinator, weak text] in
+                guard let text else { return }
+                coordinator?.format(command.operation, text: text)
+            }
+        }
+    }
+
+    fileprivate static let source = NSAttributedString.Key("io.gordoletras.lyric-source")
+    fileprivate static let attributes = NSAttributedString.Key("io.gordoletras.lyric-attributes")
+    fileprivate static let blank = "\u{fffc}"
+    fileprivate static let softBreak = "\u{2028}"
+
+    final class Document: NSTextView {
+        var capture: (() -> Void)?
+        var labels: [Int: String] = [:]
+
+        override func keyDown(with event: NSEvent) {
+            let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if let capture, event.charactersIgnoringModifiers == " ", modifiers.isEmpty {
+                capture()
+            } else if event.charactersIgnoringModifiers == "\r", modifiers == .shift {
+                insertText(RichLyricsEditor.softBreak, replacementRange: selectedRange())
+            } else {
+                super.keyDown(with: event)
+            }
+        }
+
+        override func draw(_ dirtyRect: NSRect) {
+            super.draw(dirtyRect)
+            guard let manager = layoutManager, let container = textContainer else { return }
+            let sourceText = string as NSString
+            let origin = textContainerOrigin
+            let visible = manager.glyphRange(forBoundingRect: dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y),
+                                             in: container)
+            let style: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular),
+                .foregroundColor: NSColor.secondaryLabelColor
+            ]
+            manager.enumerateLineFragments(forGlyphRange: visible) { _, bounds, _, glyphs, _ in
+                let character = manager.characterIndexForGlyph(at: glyphs.location)
+                guard character < sourceText.length,
+                      character == 0 || sourceText.character(at: character - 1) == 10,
+                      let number = self.textStorage?.attribute(RichLyricsEditor.source, at: character,
+                                                                effectiveRange: nil) as? Int else { return }
+                (self.labels[number] ?? "Sin TC").draw(at: NSPoint(x: 7, y: origin.y + bounds.minY + 3),
+                                                         withAttributes: style)
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var editor: RichLyricsEditor
+        var lastLines: [SongLine] = []
+        var lastCommand: UUID?
+        private var records: [Int: SongLine] = [:]
+        private var updating = false
+
+        init(editor: RichLyricsEditor) { self.editor = editor }
+
+        func reload(_ text: Document) {
+            updating = true
+            let selection = text.selectedRange()
+            let buffer = NSMutableAttributedString(string: "")
+            let base: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 16), .foregroundColor: NSColor.labelColor]
+            records = Dictionary(uniqueKeysWithValues: editor.lines.enumerated().map { ($0.offset, $0.element) })
+            text.labels = records.mapValues { $0.isTimed ? $0.time.description : "Sin TC" }
+            for (index, line) in editor.lines.enumerated() {
+                let content = line.isBlank && line.isTimed ? Self.blank : line.text.replacingOccurrences(of: "\n", with: Self.softBreak)
+                let row = NSMutableAttributedString(string: content + "\n", attributes: base)
+                row.addAttribute(Self.source, value: index, range: NSRange(location: 0, length: row.length))
+                for run in line.localFormat ?? [] where run.isValid(in: line.text) {
+                    apply(run.attributes, to: row, range: NSRange(location: run.location, length: run.length))
+                }
+                buffer.append(row)
+            }
+            text.textStorage?.setAttributedString(buffer)
+            text.typingAttributes = base
+            text.setSelectedRange(NSRange(location: min(selection.location, buffer.length), length: 0))
+            lastLines = editor.lines
+            updating = false
+        }
+
+        func textDidChange(_ notification: Notification) {
+            guard !updating, let text = notification.object as? Document else { return }
+            publish(text)
+        }
+
+        func stamp(_ text: Document) {
+            guard let tc = editor.capture(), let storage = text.textStorage, storage.length > 0 else {
+                NSSound.beep()
+                return
+            }
+            let rows = rowRanges(storage.string)
+            let cursor = text.selectedRange().location
+            guard let index = rows.firstIndex(where: { NSLocationInRange(cursor, $0) || cursor == NSMaxRange($0) }),
+                  !content(in: rows[index], storage: storage).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return
+            }
+            let range = rows[index]
+            let source = storage.attribute(Self.source, at: range.location, effectiveRange: nil) as? Int
+            let identifier = (records.keys.max() ?? -1) + 1
+            var line = source.flatMap { records[$0] } ?? SongLine(time: tc, text: "")
+            line.time = tc
+            line.pendingTiming = nil
+            records[identifier] = line
+            text.labels[identifier] = tc.description
+            let length = min(storage.length - range.location, range.length + 1)
+            storage.addAttribute(Self.source, value: identifier, range: NSRange(location: range.location, length: length))
+            publish(text)
+            if let next = rows.dropFirst(index + 1).first(where: {
+                !content(in: $0, storage: storage).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }) {
+                text.setSelectedRange(NSRange(location: next.location, length: 0))
+                text.scrollRangeToVisible(next)
+            }
+            text.needsDisplay = true
+        }
+
+        func format(_ operation: LyricFormatting, text: Document) {
+            guard let storage = text.textStorage else { return }
+            let range = text.selectedRange()
+            guard range.length > 0, NSMaxRange(range) <= storage.length else { return }
+            var runs: [(NSRange, LyricAttributes)] = []
+            storage.enumerateAttribute(Self.attributes, in: range) { value, segment, _ in
+                runs.append((segment, Self.decode(value)))
+            }
+            let previous = NSAttributedString(attributedString: storage)
+            text.undoManager?.registerUndo(withTarget: self) { [weak text] coordinator in
+                if let text { coordinator.restore(previous, in: text) }
+            }
+            storage.beginEditing()
+            for (segment, existing) in runs {
+                var changed = existing
+                switch operation {
+                case .bold: changed.bold = !(runs.first?.1.bold ?? false)
+                case .italic: changed.italic = !(runs.first?.1.italic ?? false)
+                case .underline: changed.underline = !(runs.first?.1.underline ?? false)
+                case .size(let size): changed.size = size
+                case .family(let name): changed.font = name
+                case .color(let rgb): changed.rgb = rgb
+                case .alignment(let alignment): changed.alignment = alignment
+                case .clear: changed = LyricAttributes()
+                }
+                apply(changed, to: storage, range: segment)
+            }
+            storage.endEditing()
+            publish(text)
+        }
+
+        private func restore(_ state: NSAttributedString, in text: Document) {
+            guard let storage = text.textStorage else { return }
+            let current = NSAttributedString(attributedString: storage)
+            text.undoManager?.registerUndo(withTarget: self) { [weak text] coordinator in
+                if let text { coordinator.restore(current, in: text) }
+            }
+            storage.setAttributedString(state)
+            publish(text)
+        }
+
+        private func apply(_ local: LyricAttributes, to storage: NSMutableAttributedString, range: NSRange) {
+            let fontSize = CGFloat(local.size ?? 16)
+            var font = NSFont.systemFont(ofSize: fontSize, weight: local.bold == true ? .bold : .regular)
+            if let name = local.font { font = NSFontManager.shared.convert(font, toFamily: name) }
+            if local.italic == true { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+            storage.addAttribute(.font, value: font, range: range)
+            storage.addAttribute(.foregroundColor, value: local.rgb.map(DisplayAppearance.color) ?? NSColor.labelColor, range: range)
+            storage.addAttribute(.underlineStyle, value: local.underline == true ? 1 : 0, range: range)
+            let paragraph = NSMutableParagraphStyle()
+            if let alignment = local.alignment {
+                paragraph.alignment = alignment == 0 ? .left : alignment == 1 ? .center : .right
+            }
+            storage.addAttribute(.paragraphStyle, value: paragraph, range: range)
+            if local == LyricAttributes() {
+                storage.removeAttribute(Self.attributes, range: range)
+            } else if let data = try? JSONEncoder().encode(local) {
+                storage.addAttribute(Self.attributes, value: data, range: range)
+            }
+        }
+
+        private func publish(_ text: Document) {
+            guard let storage = text.textStorage else { return }
+            var visited = Set<Int>()
+            var result: [SongLine] = []
+            for range in rowRanges(storage.string) {
+                let value = content(in: range, storage: storage)
+                guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                let source = storage.attribute(Self.source, at: range.location, effectiveRange: nil) as? Int
+                let existing = source.flatMap { visited.insert($0).inserted ? records[$0] : nil }
+                if value == Self.blank {
+                    if let existing, existing.isTimed, existing.isBlank { result.append(existing) }
+                    continue
+                }
+                var line = existing ?? SongLine(time: Timecode(), text: "")
+                line.text = value
+                if existing == nil { line.pendingTiming = true }
+                var runs: [LyricRun] = []
+                storage.enumerateAttribute(Self.attributes, in: range) { raw, selected, _ in
+                    guard raw != nil else { return }
+                    let run = LyricRun(location: selected.location - range.location, length: selected.length,
+                                       attributes: Self.decode(raw))
+                    if run.isValid(in: value) { runs.append(run) }
+                }
+                line.localFormat = runs.isEmpty ? nil : runs
+                result.append(line)
+            }
+            if result != lastLines {
+                lastLines = result
+                editor.lines = result
+            }
+        }
+
+        private func rowRanges(_ string: String) -> [NSRange] {
+            var start = 0
+            return string.components(separatedBy: "\n").map { part in
+                let range = NSRange(location: start, length: part.utf16.count)
+                start += range.length + 1
+                return range
+            }
+        }
+
+        private func content(in range: NSRange, storage: NSAttributedString) -> String {
+            (storage.string as NSString).substring(with: range).replacingOccurrences(of: Self.softBreak, with: "\n")
+        }
+
+        private static func decode(_ value: Any?) -> LyricAttributes {
+            guard let bytes = value as? Data else { return LyricAttributes() }
+            return (try? JSONDecoder().decode(LyricAttributes.self, from: bytes)) ?? LyricAttributes()
+        }
+
+        private static let source = RichLyricsEditor.source
+        private static let attributes = RichLyricsEditor.attributes
+        private static let blank = RichLyricsEditor.blank
+        private static let softBreak = RichLyricsEditor.softBreak
+    }
+}

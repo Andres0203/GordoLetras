@@ -183,6 +183,12 @@ final class AppModel: ObservableObject {
             self.updatePlayback(at: HostClock.now())
         }
         library.onSongsChanged = { [weak self] songs in self?.show.setRepertoire(songs) }
+        library.captureTimecode = { [weak self] rate in
+            guard let self, self.source == .ltc, self.rate == rate else { return nil }
+            let state = self.show.render(at: HostClock.now())
+            guard state.syncState == .locked else { return nil }
+            return Timecode(state.timecode, rate: rate)
+        }
         library.onSelectSong = { [weak self] id in self?.selectSong(id) }
         show.setRepertoire(library.songs)
         library.restoreSelection()

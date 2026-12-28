@@ -24,7 +24,8 @@ public extension Song {
     func normalized() -> Song {
         var song = self
         song.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        for i in song.lines.indices {
+        song.lines.removeAll { !$0.isTimed && $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        for i in song.lines.indices where song.lines[i].localFormat == nil {
             song.lines[i].text = song.lines[i].text
                 .replacingOccurrences(of: "\u{FEFF}", with: "")
                 .split(whereSeparator: \.isNewline)
@@ -53,7 +54,7 @@ public extension Song {
             boundaries.identificationEnd = range.end
             candidate.timing = boundaries
         }
-        for i in lines.indices {
+        for i in lines.indices where lines[i].isTimed {
             let target = frame(i) + delta
             guard (0..<limit).contains(target) else { return false }
             candidate.lines[i].time = absolute(target)
@@ -127,11 +128,32 @@ public extension Song {
               character < candidate.lines[i].text.count,
               (0..<rate.framesPerDay / 2).contains(target) else { return false }
         let text = candidate.lines[i].text
+        let local = candidate.lines[i].localFormat ?? []
+        let leftRaw = String(text.prefix(character))
+        let rightRaw = String(text.dropFirst(character))
         var right = candidate.lines[i]
         right.time = absolute(target)
-        right.text = String(text.dropFirst(character)).trimmingCharacters(in: .whitespacesAndNewlines)
-        let left = String(text.prefix(character)).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !left.isEmpty, !right.isBlank else { return false }
+        right.gapEnd = nil
+        right.text = local.isEmpty ? rightRaw.trimmingCharacters(in: .whitespacesAndNewlines) : rightRaw
+        let left = local.isEmpty ? leftRaw.trimmingCharacters(in: .whitespacesAndNewlines) : leftRaw
+        guard !left.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !right.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        if !local.isEmpty {
+            let split = leftRaw.utf16.count
+            let first = local.compactMap { run -> LyricRun? in
+                guard run.location < split else { return nil }
+                return LyricRun(location: run.location, length: min(run.length, split - run.location),
+                                attributes: run.attributes)
+            }
+            let second = local.compactMap { run -> LyricRun? in
+                let end = run.location + run.length
+                guard end > split else { return nil }
+                let start = max(run.location, split)
+                return LyricRun(location: start - split, length: end - start, attributes: run.attributes)
+            }
+            candidate.lines[i].localFormat = first.isEmpty ? nil : first
+            right.localFormat = second.isEmpty ? nil : second
+        }
         candidate.lines[i].text = left
         candidate.lines.insert(right, at: i + 1)
         guard candidate.problems().isEmpty else { return false }
@@ -144,7 +166,15 @@ public extension Song {
         guard candidate.lines.indices.contains(i), candidate.lines.indices.contains(i + 1),
               !candidate.lines[i].isBlank, !candidate.lines[i + 1].isBlank,
               candidate.lines[i].style == candidate.lines[i + 1].style else { return false }
-        candidate.lines[i].text += "\n" + candidate.lines[i + 1].text
+        let first = candidate.lines[i]
+        let second = candidate.lines[i + 1]
+        let offset = first.text.utf16.count + 1
+        let joined = (first.localFormat ?? []) + (second.localFormat ?? []).map {
+            LyricRun(location: $0.location + offset, length: $0.length, attributes: $0.attributes)
+        }
+        candidate.lines[i].text += "\n" + second.text
+        candidate.lines[i].localFormat = joined.isEmpty ? nil : joined
+        candidate.lines[i].gapEnd = second.gapEnd ?? first.gapEnd
         candidate.lines.remove(at: i + 1)
         guard candidate.problems().isEmpty else { return false }
         self = candidate

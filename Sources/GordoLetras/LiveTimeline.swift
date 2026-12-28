@@ -52,6 +52,8 @@ struct LiveTimeline: View {
     }
 
     private func tracks(_ song: Song) -> some View {
+        var song = song
+        song.lines = song.lines.filter(\.isTimed)
         let rate = song.rate.rawValue
         let end = max(song.lines.indices.last.map(song.frame) ?? 0, song.cues.last?.endFrame ?? 0) + rate * 2
         let tick = rate * max(1, Int(ceil(74 / (zoom * Double(rate)))))
@@ -119,7 +121,9 @@ struct LiveTimeline: View {
 
     private func move(_ offset: Int) {
         guard var edited = draft, let selection else { return }
-        guard edited.move([selection], by: offset), SongRange(edited) == SongRange(song) else {
+        let indices = edited.lines.indices.filter { edited.lines[$0].isTimed }
+        guard indices.indices.contains(selection),
+              edited.move([indices[selection]], by: offset), SongRange(edited) == SongRange(song) else {
             error = "El ajuste debe respetar el orden y los límites de identificación."
             return
         }

@@ -140,7 +140,7 @@ struct LibraryView: View {
                         .frame(width: 220)
                     }
                     if let start = SongText.timecode(model.draft.start, rate: model.draft.rate),
-                       Song(title: "TC", rate: model.draft.rate, start: start, lines: model.draft.lines)
+                       Song(title: "TC", rate: model.draft.rate, start: start, lines: model.draft.lines.filter(\.isTimed))
                         .problems().allSatisfy({ if case .invalidText = $0 { return true }; return false }) {
                         SongEditor(model: model).id(model.revision)
                     } else {

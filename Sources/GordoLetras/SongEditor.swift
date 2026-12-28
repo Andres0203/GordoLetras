@@ -22,12 +22,18 @@ struct SongEditor: View {
     @State private var importing = false
     @State private var editingCues = false
     @State private var editingTiming = false
-    @FocusState private var editing: Int?
+    @State private var formatCommand: LyricFormatCommand?
+    @State private var formatSize = 28
+    @State private var formatColor = Color.white
+    @State private var capture = false
+    @State private var externalCapture = false
+    @State private var editingGap = false
+    @State private var gapEnd = ""
 
     private var song: Song {
         let draft = model.draft
         return Song(id: model.selection ?? UUID(), title: draft.title, rate: draft.rate,
-                    start: SongText.timecode(draft.start, rate: draft.rate) ?? Timecode(), lines: draft.lines, cues: draft.cues, timing: draft.timing)
+                    start: SongText.timecode(draft.start, rate: draft.rate) ?? Timecode(), lines: draft.lines.filter(\.isTimed), cues: draft.cues, timing: draft.timing)
     }
     private var fps: Int { model.draft.rate.rawValue }
     private var end: Int {
@@ -45,7 +51,7 @@ struct SongEditor: View {
         }
         return lower > 0 ? lower - 1 : nil
     }
-    private var first: Int? { selected.filter(model.draft.lines.indices.contains).min() }
+    private var first: Int? { selected.filter(song.lines.indices.contains).min() }
 
     var body: some View {
         VStack(alignment: .leading) {
@@ -57,12 +63,11 @@ struct SongEditor: View {
             lyrics
         }
         .controlSize(.small)
-        .onChange(of: editing) { if let i = $0 { pick(i, additive: false) } }
-        .onChange(of: model.live) { if $0 { anchor = nil; editing = nil; importing = false; editingCues = false } }
+        .onChange(of: model.live) { if $0 { anchor = nil; importing = false; editingCues = false } }
         .sheet(isPresented: $editingTiming) {
             SongTimingEditor(song: song) { updated in
                 var draft = model.draft
-                draft.lines = updated.lines
+                draft.replaceTimedLines(with: updated.lines)
                 draft.cues = updated.cues
                 draft.timing = updated.timing
                 model.draft = draft
@@ -115,8 +120,7 @@ struct SongEditor: View {
         HStack {
             Button("Inicio") { anchor = nil; seek(0) }
             Button(anchor == nil ? "Simular" : "Pausa") {
-                editing = nil
-                if anchor == nil {
+                        if anchor == nil {
                     if cursor >= end { seek(0) }
                     anchor = ProcessInfo.processInfo.systemUptime - Double(cursor) / Double(fps)
                 } else { anchor = nil }
@@ -136,7 +140,7 @@ struct SongEditor: View {
         let style = line?.style ?? LineStyle()
         let cue = song.cue(atFrame: cursor)
         return StagePreview(text: style.uppercase ? (line?.text ?? "").uppercased() : line?.text ?? "",
-                            style: style, cueImage: cue?.image, cueText: cue?.text ?? "")
+                            style: style, cueImage: cue?.image, cueText: cue?.text ?? "", runs: line?.localFormat)
             .equatable()
             .frame(height: 160).frame(maxWidth: .infinity)
             .overlay(alignment: .bottom) {
@@ -197,8 +201,7 @@ struct SongEditor: View {
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
                 .updating($drag) { event, state, _ in state = (i, event.translation.width) }
                 .onEnded { event in
-                editing = nil
-                let dx = event.translation.width
+                        let dx = event.translation.width
                 if abs(dx) < 3 { pick(i, additive: NSEvent.modifierFlags.contains(.command)) }
                 else {
                     let group: Set<Int> = selected.contains(i) ? selected : [i]
@@ -221,7 +224,7 @@ struct SongEditor: View {
                 commit(value, [])
             }.disabled(first == nil)
             Button("Pegar TC…") { paste = SongText.format(song.lines); importing = true }
-                .disabled(song.lines.contains { $0.style != LineStyle() })
+                .disabled(song.lines.contains { $0.style != LineStyle() || $0.localFormat != nil })
             Spacer()
             Text("\(selected.count) seleccionadas")
         }
@@ -234,6 +237,36 @@ struct SongEditor: View {
                 Button("−1 f") { move(selected, -1) }
                 Button("+1 f") { move(selected, 1) }
                 TextField("Frame relativo", text: $target).frame(width: 90)
+                Button("Vacío…") {
+                    gapEnd = song.lines[i].gapEnd?.description ?? ""
+                    editingGap = true
+                }
+                .popover(isPresented: $editingGap) {
+                    VStack(alignment: .leading) {
+                        Toggle("Omitir vacío automático", isOn: Binding(
+                            get: { song.lines.indices.contains(i) && song.lines[i].disablesAutomaticGap == true },
+                            set: {
+                                var updated = song
+                                guard updated.lines.indices.contains(i) else { return }
+                                updated.lines[i].disablesAutomaticGap = $0 ? true : nil
+                                model.draft.replaceTimedLines(with: updated.lines)
+                            }
+                        ))
+                        TextField("Ocultar en HH:MM:SS:FF", text: $gapEnd)
+                        Button("Aplicar al borrador") {
+                            var updated = song
+                            guard updated.lines.indices.contains(i) else { return }
+                            if let time = Timecode(gapEnd, rate: updated.rate) {
+                                updated.lines[i].gapEnd = time
+                            } else if gapEnd.isEmpty {
+                                updated.lines[i].gapEnd = nil
+                            } else { fail("TC de desaparición no válido."); return }
+                            guard updated.problems().isEmpty else { fail("El TC debe quedar después de la frase."); return }
+                            commit(updated, [i])
+                            editingGap = false
+                        }
+                    }.padding().frame(width: 270)
+                }
                 Button("Mover a frame") {
                     guard let n = Int(target), (0..<fps * 43200).contains(n) else { fail(); return }
                     move(selected, n - song.frame(i))
@@ -288,26 +321,53 @@ struct SongEditor: View {
     }
 
     private var lyrics: some View {
-        ScrollViewReader { reader in
-            ScrollView {
-                LazyVStack {
-                    ForEach(song.lines.indices, id: \.self) { i in
-                        HStack {
-                            Button(song.lines[i].time.description) {
-                                editing = nil
-                                pick(i, additive: NSEvent.modifierFlags.contains(.command))
-                            }.font(.body.monospaced())
-                            TextField("Blank", text: Binding(get: {
-                                song.lines.indices.contains(i) ? song.lines[i].text : ""
-                            }, set: { text in
-                                guard model.draft.lines.indices.contains(i) else { return }
-                                model.draft.lines[i].text = text
-                            }), axis: .vertical).focused($editing, equals: i)
-                        }.padding(3).background(selected.contains(i) ? Color.accentColor.opacity(0.4) : .clear).id(i)
+        VStack(spacing: 4) {
+            HStack {
+                Button("B") { format(.bold) }.accessibilityLabel("Negrita")
+                Button("I") { format(.italic) }.accessibilityLabel("Cursiva")
+                Button("U") { format(.underline) }.accessibilityLabel("Subrayado")
+                Menu("Tipografía") {
+                    ForEach(["Helvetica Neue", "Times New Roman", "Menlo"], id: \.self) { family in
+                        Button(family) { format(.family(family)) }
                     }
                 }
-            }.onChange(of: active) { if let i = $0 { reader.scrollTo(i, anchor: .center) } }
-        }.frame(minHeight: 100)
+                Stepper("\(formatSize) pt", value: $formatSize, in: 8...200)
+                    .onChange(of: formatSize) { format(.size($0)) }
+                ColorPicker("Color", selection: $formatColor, supportsOpacity: false)
+                    .labelsHidden()
+                    .onChange(of: formatColor) { value in
+                        guard let color = NSColor(value).usingColorSpace(.sRGB) else { return }
+                        format(.color(Int(color.redComponent * 255) << 16
+                                      | Int(color.greenComponent * 255) << 8 | Int(color.blueComponent * 255)))
+                    }
+                Menu("Alineación") {
+                    Button("Izquierda") { format(.alignment(0)) }
+                    Button("Centro") { format(.alignment(1)) }
+                    Button("Derecha") { format(.alignment(2)) }
+                }
+                Button("Heredar formato") { format(.clear) }
+                Spacer()
+                Toggle("Capturar TC", isOn: $capture)
+                if capture {
+                    Picker("Fuente TC", selection: $externalCapture) {
+                        Text("Interna").tag(false)
+                        Text("LTC").tag(true)
+                    }.labelsHidden()
+                }
+            }
+            RichLyricsEditor(lines: $model.draft.lines, command: formatCommand, captureEnabled: capture) {
+                if externalCapture { return model.captureTimecode(song.rate) }
+                let frame = anchor.map {
+                    max(0, min(end, Int((ProcessInfo.processInfo.systemUptime - $0) * Double(fps))))
+                } ?? cursor
+                return song.absolute(frame)
+            }
+            .frame(minHeight: 115)
+        }
+    }
+
+    private func format(_ operation: LyricFormatting) {
+        formatCommand = LyricFormatCommand(operation: operation)
     }
 
     private func pick(_ i: Int, additive: Bool) {
@@ -332,7 +392,6 @@ struct SongEditor: View {
 
     private func history(_ redo: Bool) {
         anchor = nil
-        editing = nil
         model.restore(redo: redo)
         seek(cursor)
     }
@@ -349,8 +408,7 @@ struct SongEditor: View {
 
     private func commit(_ value: Song, _ group: Set<Int>) {
         anchor = nil
-        editing = nil
-        model.draft.lines = value.lines
+        model.draft.replaceTimedLines(with: value.lines)
         if let i = group.min() { pick(i, additive: false); selected = group }
         else { seek(cursor) }
     }
