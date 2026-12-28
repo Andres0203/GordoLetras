@@ -47,7 +47,23 @@ enum WorkspaceCapture {
         second.text = "Prueba"
         model.saveTrigger(second, at: 1)
 
-        try captureHelp(to: destination)
+        try captureAuxiliary(HelpView(), size: CGSize(width: 760, height: 560), theme: .light,
+                             to: destination.appendingPathComponent("help.png"))
+        var clock = ClockAppearance()
+        clock.visible = true
+        var message = ClockAppearance.ClockMessage()
+        message.text = "Aviso de ensayo"
+        clock.message = message
+        var display = DisplayAppearance()
+        display.type.animation = .timedScroll
+        model.saveDisplayAppearance(display, songID: nil, clock: clock)
+        for (tab, theme, name) in [(1, WorkspaceTheme.dark, "composicion"), (2, .light, "reloj")] {
+            defaults.set(theme.rawValue, forKey: "workspaceTheme")
+            defaults.set(tab, forKey: "displayEditorSelectedTab")
+            let editor = DisplayWindow(model: model, library: model.library).defaultAppStorage(defaults)
+            try captureAuxiliary(editor, size: CGSize(width: 625, height: 570), theme: theme,
+                                 to: destination.appendingPathComponent("editor-\(name).png"))
+        }
 
         for mode in [WorkspaceMode.edit, .live] {
             for (theme, size) in [(WorkspaceTheme.light, CGSize(width: 900, height: 610)),
@@ -86,13 +102,15 @@ enum WorkspaceCapture {
     }
 
     @MainActor
-    private static func captureHelp(to destination: URL) throws {
-        let host = NSHostingView(rootView: HelpView())
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 760, height: 560),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+    private static func captureAuxiliary<Content: View>(_ content: Content, size: CGSize,
+                                                       theme: WorkspaceTheme, to url: URL) throws {
+        let host = NSHostingView(rootView: content)
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
+                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .aqua)
+        window.appearance = NSAppearance(named: theme == .dark ? .darkAqua : .aqua)
         window.contentView = host
+        window.setContentSize(size)
         window.orderFrontRegardless()
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.35))
         host.layoutSubtreeIfNeeded()
@@ -100,8 +118,11 @@ enum WorkspaceCapture {
             throw CocoaError(.fileWriteUnknown)
         }
         host.cacheDisplay(in: host.bounds, to: bitmap)
-        try bitmap.representation(using: .png, properties: [:])?
-            .write(to: destination.appendingPathComponent("help.png"), options: .atomic)
+        guard let data = bitmap.representation(using: .png, properties: [:]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try data.write(to: url, options: .atomic)
+        print("Captured \(url.lastPathComponent): \(Int(host.bounds.width)) × \(Int(host.bounds.height)) points")
         window.close()
     }
 

@@ -17,6 +17,7 @@ enum SmokeTest {
         checkLargeTextFits()
         checkLocalDisplayInheritance()
         checkLyricAnimations()
+        checkScrollingAndClockLayout()
         print("input devices: \(HAL.inputDevices().map(\.name))")
         print("screens: \(NSScreen.screens.map(\.localizedName))")
 
@@ -129,6 +130,62 @@ enum SmokeTest {
                          "Jump should discard the old animation")
         }
         print("lyric animation properties and interruptions checked")
+    }
+
+    @MainActor
+    private static func checkScrollingAndClockLayout() {
+        let view = OutputView(frame: NSRect(x: 0, y: 0, width: 640, height: 360))
+        view.flushImmediately = false
+        view.displayAppearance.type.highlightRGB = 0x38b8ff
+        view.displayAppearance.type.highlightsActivePhrase = true
+        var state = ShowController().render(at: 0)
+        state.stageMode = .lyrics
+        state.fullBlack = false
+        state.lyricState = .normal
+        state.phraseIndex = 0
+        state.text = "Prueba activa"
+        state.nextText = "Prueba siguiente"
+        state.presentationText = nil
+        view.apply(state)
+
+        func find(_ string: String, in layer: CALayer?) -> CATextLayer? {
+            if let text = layer as? CATextLayer,
+               (text.string as? String) == string
+               || (text.string as? NSAttributedString)?.string == string { return text }
+            for child in layer?.sublayers ?? [] {
+                if let found = find(string, in: child) { return found }
+            }
+            return nil
+        }
+
+        let active = find(state.text, in: view.layer)?.string as? NSAttributedString
+        precondition(active?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+                     == DisplayAppearance.color(0x38b8ff), "Highlight must work with Cut")
+
+        view.displayAppearance.type.animation = .timedScroll
+        view.layoutSubtreeIfNeeded()
+        state.scrollNext = Phrase(id: 1, start: 2, end: 5, text: state.nextText)
+        state.scrollProgress = 0.25
+        view.apply(state)
+        let arriving = find(state.nextText, in: view.layer)
+        let firstY = arriving?.superlayer?.transform.m42 ?? 0
+        state.scrollProgress = 0.75
+        view.apply(state)
+        precondition((arriving?.superlayer?.transform.m42 ?? 0) > firstY, "SMPTE must move the next phrase upwards")
+
+        var message = ClockAppearance.ClockMessage()
+        message.text = "Aviso de ensayo"
+        view.clockAppearance.visible = true
+        view.clockAppearance.message = message
+        view.clockText = "00:00:20"
+        view.layoutSubtreeIfNeeded()
+        let clock = find(view.clockText, in: view.layer)
+        let info = find(message.text, in: view.layer)
+        precondition((info?.frame.maxX ?? 640) < (clock?.frame.minX ?? 0), "Message should sit across from a right clock")
+        view.clockAppearance.right = false
+        view.layoutSubtreeIfNeeded()
+        precondition((info?.frame.minX ?? 0) > (clock?.frame.maxX ?? 640), "Message should sit across from a left clock")
+        print("SMPTE movement, active color and opposite clock message checked")
     }
 
     private static func checkLocalDisplayInheritance() {

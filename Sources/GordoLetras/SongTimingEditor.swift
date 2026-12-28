@@ -3,7 +3,7 @@ import SwiftUI
 
 struct SongTimingEditor: View {
     @Environment(\.dismiss) private var dismiss
-    let song: Song
+    @State private var song: Song
     let apply: (Song) -> Void
     @State private var identificationStart: String
     @State private var identificationEnd: String
@@ -12,7 +12,7 @@ struct SongTimingEditor: View {
     @State private var error = ""
 
     init(song: Song, apply: @escaping (Song) -> Void) {
-        self.song = song
+        _song = State(initialValue: song)
         self.apply = apply
         _identificationStart = State(initialValue: song.timing?.identificationStart?.description ?? "")
         _identificationEnd = State(initialValue: song.timing?.identificationEnd?.description ?? "")
@@ -30,12 +30,13 @@ struct SongTimingEditor: View {
             if !error.isEmpty { Text(error).foregroundStyle(.red) }
             HStack {
                 Button("Cancelar") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Aplicar al borrador") { commit() }.keyboardShortcut(.defaultAction)
+                Button("Aplicar") { commit(close: false) }.help("Aplicar al borrador y continuar")
+                Button("Aplicar y cerrar") { commit(close: true) }.keyboardShortcut(.defaultAction)
             }
         }.padding().frame(width: 490)
     }
 
-    private func commit() {
+    private func commit(close: Bool) {
         let fields = [identificationStart, identificationEnd, lyricsEnd]
         let codes = fields.map { Timecode($0, rate: song.rate) }
         guard zip(fields, codes).allSatisfy({ $0.0.isEmpty || $0.1 != nil }) else {
@@ -60,6 +61,9 @@ struct SongTimingEditor: View {
             return
         }
         apply(updated)
-        dismiss()
+        song = updated
+        shift = ""
+        error = ""
+        if close { dismiss() }
     }
 }

@@ -160,6 +160,8 @@ final class OutputView: NSView {
     private let scrollNext = CATextLayer()
     private var nextScrollingPhrase: Phrase?
     private var scrollProgress: Double?
+    private var scrollFrameKey: String?
+    private var highlightsCurrentText = false
     private var cueAppearance: SongCue.TextAppearance?
     var clockText = "" {
         didSet {
@@ -376,7 +378,6 @@ final class OutputView: NSView {
         footer.isHidden = !clockAllowed || !displayAppearance.stageFooter.visible
         let showingMessage = !clock.isHidden && !(clockAppearance.message?.text.isEmpty ?? true)
         clockMessage.isHidden = !showingMessage
-
     }
 
     private func layoutCue() {
@@ -452,6 +453,7 @@ final class OutputView: NSView {
     func resetTransitions() {
         cancelPhraseAnimation()
         phraseWasVisible = false
+        scrollFrameKey = nil
     }
 
     private func cancelPhraseAnimation() {
@@ -586,7 +588,7 @@ final class OutputView: NSView {
                                         heightLimit: rolling ? scrollActive.bounds.height : nil)
         let attributed = StageText.attributed(text, style: style, size: size,
                                                appearance: displayAppearance, runs: runs,
-                                               forcedRGB: displayAppearance.type.activeHighlight)
+                                               forcedRGB: highlightsCurrentText ? displayAppearance.type.activeHighlight : nil)
         if rolling { scrollActive.string = attributed }
         else { phrase.string = attributed }
     }
@@ -594,6 +596,16 @@ final class OutputView: NSView {
     func apply(_ state: RenderState) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        let rolling = displayAppearance.type.transition == .timedScroll
+        let frameKey = rolling ? state.outputKey(includingTimecode: showTimecode, includingScroll: false) : nil
+        if let frameKey, frameKey == scrollFrameKey, state.scrollProgress != scrollProgress,
+           !needsLayout, state.scrollNext == nextScrollingPhrase {
+            scrollProgress = state.scrollProgress
+            scrollToProgress()
+            CATransaction.commit()
+            return
+        }
+        scrollFrameKey = frameKey
         let triggerChanged = trigger != state.trigger
         if triggerChanged {
             trigger = state.trigger
@@ -610,7 +622,6 @@ final class OutputView: NSView {
         standby.isHidden = !state.showsStandby
         layer?.backgroundColor = (state.fullBlack || state.showsStandby ? NSColor.black : displayAppearance.backgroundColor).cgColor
         let canShow = !replaced && state.showsLyrics
-        let rolling = displayAppearance.type.transition == .timedScroll
         let hasPhrase = canShow && (!state.visibleText.isEmpty || state.lyricState == .instrumental)
         let changed = state.phraseIndex != previousPhraseIndex || state.contentRevision != previousRevision
             || state.lyricState != previousLyricState
@@ -661,7 +672,9 @@ final class OutputView: NSView {
         }
         cue.string = state.cueText
         timecode.isHidden = !showTimecode || !allowsTimecode
-        if state.visibleText != text || state.style != style || state.localFormat != runs {
+        let highlight = state.phraseIndex != nil && (state.lyricState == .normal || state.lyricState == .lastPhrase)
+        if state.visibleText != text || state.style != style || state.localFormat != runs || highlight != highlightsCurrentText {
+            highlightsCurrentText = highlight
             text = state.visibleText
             style = state.style
             runs = state.localFormat

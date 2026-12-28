@@ -81,8 +81,8 @@ Arrastra un bloque por la pista para moverlo sin cambiar su duración. Haz doble
 - **Reloj en salida** lo muestra u oculta en la pantalla con un clic. El botón de al lado lo inicia o pausa.
 - El reloj de la barra superior abre los ajustes: **Elapsed** (tiempo transcurrido) o **Remain** (cuenta atrás). Para una cuenta atrás, escribe las horas, minutos y segundos restantes. Se ajusta automáticamente, incluso si está contando.
 - **Formato** alterna entre HH:MM:SS, MM:SS y Automático. MM:SS muestra los minutos totales si hay horas.
-- **Formato y mensaje…** abre **Editor de pantalla → Reloj**. Allí se ajustan el color, tamaño y esquina del reloj, y el mensaje que se muestra a su lado. El mensaje tiene tipografía, tamaño, negrita, cursiva y color propios.
-- Si el mensaje del reloj y el texto del encabezado o pie comparten la misma franja, se muestra el mensaje sin cambiar el texto guardado del encabezado o pie.
+- **Formato y mensaje…** abre **Editor de pantalla → Reloj**. Allí se ajustan el color, tamaño y esquina del reloj, y el mensaje que se muestra en el extremo opuesto de la misma franja. El mensaje tiene tipografía, tamaño, negrita, cursiva y color propios.
+- Si el mensaje del reloj y el texto del encabezado o pie comparten la misma franja, el texto del encabezado o pie queda en el centro de la franja.
 
 ## Editor de pantalla
 - **Letras** configura tipografía, tamaño, alineación, colores y frases secundarias. **Composición** reúne el desplazamiento y las animaciones, márgenes, fondo, indicaciones, título, cierre y vacíos instrumentales.

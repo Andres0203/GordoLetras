@@ -85,7 +85,6 @@ struct DisplayEditorView: View {
                         clock = ClockAppearance()
                     } else {
                         save(nil, nil, false)
-
                     }
                 }
                 Spacer()
@@ -372,7 +371,7 @@ struct DisplayWindow: View {
                               discard: { revision = UUID() }) { appearance, clock, close in
                 model.saveDisplayAppearance(appearance, songID: songID, clock: clock)
                 if close { closeWindow?() }
-                else { revision = UUID() }
+                else if appearance == nil { revision = UUID() }
             }.id(revision)
         }
         .onChange(of: songID) { _ in revision = UUID() }

@@ -687,12 +687,15 @@ public final class ShowController: @unchecked Sendable {
                     }
                 }
             }
-            if lyricState == .normal, index != nil {
-                if rules.scrollWithTimecode == true {
+            if rules.scrollWithTimecode == true {
+                if lyricState == .normal, let active {
                     scrollProgress = 0
-                    if mode == .automatic, let relative, let active, let next, !next.text.isEmpty {
+                    if mode == .automatic, let relative, let next, !next.text.isEmpty {
                         scrollProgress = LyricPresentation.scrollProgress(position: relative, from: active.start, to: next.start)
                     }
+                } else if lyricState == .instrumental, let relative, let next, rules.anticipationSeconds > 0 {
+                    scrollProgress = LyricPresentation.scrollProgress(
+                        position: relative, from: next.start - Double(rules.anticipationSeconds), to: next.start)
                 }
             }
         }
