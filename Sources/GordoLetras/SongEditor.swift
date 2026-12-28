@@ -82,6 +82,7 @@ struct SongEditor: View {
                 }
             }
             .frame(minHeight: 285)
+            .layoutPriority(1)
             .background(SplitPersistence(key: "studio.\(workspaceKey).timeline").id(workspaceKey))
             if showsTimeline {
                 VStack(alignment: .leading, spacing: 4) {

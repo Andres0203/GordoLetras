@@ -94,17 +94,20 @@ struct OperatorView: View {
                     .frame(minWidth: 158, idealWidth: 230, maxWidth: 370)
                     .background(palette.panel)
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    if showsPreview { preview }
-                    if showsTriggers { triggerGrid }
-                    controls
-                    if !model.message.isEmpty {
-                        Text(model.message).font(.caption).foregroundStyle(palette.warning)
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if showsPreview { preview }
+                        if showsTriggers { triggerGrid }
+                        if !model.message.isEmpty {
+                            Text(model.message).font(.caption).foregroundStyle(palette.warning)
+                        }
                     }
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // Output controls never scroll out of reach in a small window.
+                controls.padding(.horizontal, 8).padding(.bottom, 6)
             }
             .frame(minWidth: 320, idealWidth: 510)
             .background(SplitPersistence(key: "studio.live.columns"))
@@ -120,6 +123,7 @@ struct OperatorView: View {
             }
         }
         .frame(minHeight: 325)
+        .layoutPriority(1)
         .onChange(of: library.live) { if $0 { editingSetlists = false } }
         .sheet(isPresented: $editingSetlists) {
             SetlistEditor(setlists: library.setlists, songs: library.songs, save: library.saveSetlists)
@@ -353,7 +357,7 @@ struct OperatorView: View {
                 HStack(spacing: 5) { blanking }.fixedSize(horizontal: true, vertical: false)
             }
         }
-        .padding(6)
+        .padding(5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(palette.panel, in: RoundedRectangle(cornerRadius: 6))
         // Invisible: they only carry the arrow key shortcuts.
@@ -437,7 +441,7 @@ private struct TriggerTile: View {
                     Text("Vacío").font(.caption2).foregroundStyle(.secondary)
                 }
             }
-            .frame(height: 38).clipped()
+            .frame(height: 32).clipped()
             HStack(spacing: 4) {
                 Text("\(number)").font(.caption2.monospacedDigit().weight(.bold))
                 Text(clip.name.isEmpty ? "Clip" : clip.name).font(.caption2.weight(.medium)).lineLimit(1)

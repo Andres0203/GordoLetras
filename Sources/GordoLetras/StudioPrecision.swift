@@ -52,7 +52,7 @@ enum StudioTimelineMetrics {
     static var minimum: CGFloat { fixed + 30 }
     /// Leaves room below the tracks for a horizontal scroller.
     static func lyric(in height: CGFloat) -> CGFloat {
-        min(64, max(30, height - fixed - 12))
+        min(96, max(30, height - fixed - 12))
     }
 }
 
