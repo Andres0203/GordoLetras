@@ -23,8 +23,28 @@ public struct StageTrigger: Codable, Equatable, Sendable {
     public var percentage = 25
     public var backgroundRGB = 0
     public var opacity = 100
+    /// Keyboard key that fires this slot: one lowercase letter or digit.
+    public var key: String?
 
     public init() {}
+
+    /// The stored form of what the operator typed; nil when it cannot be used.
+    /// Space, arrows, Home and End stay reserved for lyric control.
+    public static func normalizedKey(_ text: String) -> String? {
+        guard let last = text.lowercased().last, last.isASCII, last.isLetter || last.isNumber else { return nil }
+        return String(last)
+    }
+
+    /// Stores `clip` in `slot`. A key belongs to one slot: the latest assignment wins.
+    public static func saving(_ clip: StageTrigger, at slot: Int, in clips: [StageTrigger]) -> [StageTrigger] {
+        guard clips.indices.contains(slot) else { return clips }
+        var result = clips
+        if let key = clip.key {
+            for index in result.indices where result[index].key == key { result[index].key = nil }
+        }
+        result[slot] = clip
+        return result
+    }
 
     public var hasContent: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || image != nil }
 

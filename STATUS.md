@@ -214,3 +214,13 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   acciones de guardado encima del timeline.
 - Sin confirmar: el origen de las canciones repetidas, los espacios anchos y el bloque único en Edit
   requiere el proyecto del operador. No se modifica el repertorio.
+
+### B08.2 — Comentarios de la primera prueba del DMG B08.1
+- Doble clic activa la canción (Edit y Live); **Aplicar a salida** siempre disponible en Edit; reloj en
+  salida con un clic; más tipografías; edición rápida (•••) y teclas para los disparadores; acceso a la
+  imagen de Standby; ayuda dentro de la app (`docs/AYUDA.md`).
+- La edición de disparadores desde Live cambia lo indicado en la especificación (solo desde Edit), a
+  petición del propietario.
+- Pendiente de decisión: las maquetas sitúan los disparadores en una barra inferior a todo el ancho (y en
+  Edit, el timeline sobre el editor), distinto de las instrucciones escritas de B08.1.
+- Sin probar en físico.

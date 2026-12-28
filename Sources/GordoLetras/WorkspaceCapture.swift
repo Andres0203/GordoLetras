@@ -40,11 +40,14 @@ enum WorkspaceCapture {
         var clip = StageTrigger()
         clip.name = "Ensayo"
         clip.text = "Preparados"
+        clip.key = "q"
         model.saveTrigger(clip, at: 0)
         var second = StageTrigger()
         second.name = "Entrada"
         second.text = "Prueba"
         model.saveTrigger(second, at: 1)
+
+        try captureHelp(to: destination)
 
         for mode in [WorkspaceMode.edit, .live] {
             for (theme, size) in [(WorkspaceTheme.light, CGSize(width: 900, height: 610)),
@@ -80,6 +83,26 @@ enum WorkspaceCapture {
                 window.close()
             }
         }
+    }
+
+    @MainActor
+    private static func captureHelp(to destination: URL) throws {
+        let host = NSHostingView(rootView: HelpView())
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 760, height: 560),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+        window.orderFrontRegardless()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.35))
+        host.layoutSubtreeIfNeeded()
+        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        try bitmap.representation(using: .png, properties: [:])?
+            .write(to: destination.appendingPathComponent("help.png"), options: .atomic)
+        window.close()
     }
 
     private static func fixture() -> Song {

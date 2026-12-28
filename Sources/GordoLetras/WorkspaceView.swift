@@ -67,6 +67,8 @@ struct WorkspaceView: View {
                 HStack {
                     workspaceControls
                     Spacer()
+                    Button { openWindow(id: "help") } label: { Image(systemName: "questionmark.circle") }
+                        .buttonStyle(StudioButtonStyle()).accessibilityLabel("Ayuda").help("Ayuda de GordoLetras")
                     Button { openWindow(id: "display-editor") } label: {
                         Label("Pantalla", systemImage: "display")
                     }.buttonStyle(StudioButtonStyle()).help("Abrir Editor de pantalla")
@@ -177,7 +179,11 @@ struct WorkspaceCommands: Commands {
             Button("Full Black") { model.toggleBlack() }
             Button("Iniciar o pausar reloj") { model.toggleClock() }
         }
+        CommandGroup(replacing: .help) {
+            Button("Ayuda de GordoLetras") { openWindow(id: "help") }.keyboardShortcut("?")
+        }
         CommandMenu("Configuración") {
+            Button("Imagen de Standby…") { model.chooseStandbyImage() }
             Button("Editor de pantalla…") { openWindow(id: "display-editor") }
             Picker("Apariencia", selection: $theme) {
                 ForEach(WorkspaceTheme.allCases, id: \.self) { Text($0.rawValue).tag($0) }

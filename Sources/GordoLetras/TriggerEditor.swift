@@ -20,6 +20,10 @@ struct TriggerEditor: View {
             Form {
                 TextField("Nombre", text: $clip.name)
                 TextField("Texto", text: $clip.text)
+                TextField("Tecla (letra o número)", text: Binding(
+                    get: { clip.key?.uppercased() ?? "" },
+                    set: { clip.key = StageTrigger.normalizedKey($0) }
+                )).help("Dispara este clip en Live. Si otra casilla usa la tecla, la pierde al guardar.")
                 HStack {
                     Button(clip.image == nil ? "Adjuntar imagen…" : "Cambiar imagen…") { choosingImage = true }
                     if clip.image != nil { Button("Quitar imagen") { clip.image = nil } }

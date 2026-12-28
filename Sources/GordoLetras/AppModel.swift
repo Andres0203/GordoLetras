@@ -48,7 +48,7 @@ final class AppModel: ObservableObject {
 
     func saveTrigger(_ trigger: StageTrigger, at slot: Int) {
         guard triggers.indices.contains(slot) else { return }
-        triggers[slot] = trigger
+        triggers = StageTrigger.saving(trigger, at: slot, in: triggers)
         defaults.set(try? JSONEncoder().encode(triggers), forKey: "showTriggers")
     }
 
@@ -109,6 +109,13 @@ final class AppModel: ObservableObject {
         let now = HostClock.now()
         show.presentBoundary(closing: closing, at: now)
         updatePlayback(at: now)
+    }
+
+    /// Shows or hides the show clock on the output with a single action.
+    func toggleClockOnOutput() {
+        var clock = clockAppearance
+        clock.visible.toggle()
+        saveDisplayAppearance(nil, songID: nil, clock: clock)
     }
 
     func resetClock() {
@@ -465,7 +472,10 @@ final class AppModel: ObservableObject {
     }
 
     func chooseStandbyImage() {
-        guard !library.live else { return }
+        guard !library.live else {
+            message = "Para cambiar la imagen de Standby, detén la captura y cierra la salida."
+            return
+        }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.begin { [weak self] result in

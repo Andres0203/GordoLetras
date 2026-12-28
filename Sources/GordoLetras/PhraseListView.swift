@@ -33,7 +33,10 @@ struct PhraseListView: View, Equatable {
             ScrollViewReader { scroll in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
-                        ForEach(phrases) { phrase in row(phrase) }
+                        ForEach(phrases) { phrase in
+                            row(phrase)
+                            Divider()
+                        }
                     }.background(ManualScrollProbe { browsing = UUID() })
                 }
                 .onAppear {
@@ -65,6 +68,8 @@ struct PhraseListView: View, Equatable {
                     if let latestPhrase { scroll.scrollTo(latestPhrase, anchor: .center) }
                 }
             }
+            Text("Clic o ← → · control Manual · ⌘R vuelve al LTC")
+                .font(.caption2).foregroundStyle(.secondary)
             if phrases.isEmpty {
                 Text(song == nil ? "Sin canción activa." : "La canción no tiene frases.").foregroundColor(.secondary)
                 Spacer()
@@ -82,7 +87,7 @@ struct PhraseListView: View, Equatable {
                     .accessibilityHidden(true)
                 Text(timecode(phrase)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     .frame(width: 82, alignment: .leading)
-                Text(phrase.text).font(.callout.weight(selected ? .semibold : .regular))
+                Text(phrase.text).font(.system(size: 15, weight: selected ? .bold : .regular))
                     .foregroundStyle(palette.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)

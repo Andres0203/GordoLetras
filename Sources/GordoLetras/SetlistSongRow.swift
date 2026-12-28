@@ -5,11 +5,15 @@ struct SetlistSongRow: View {
     let song: Song
     let isActive: Bool
     let version: String?
+    var number: Int?
 
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
             Image(systemName: "play.fill").font(.caption2)
                 .opacity(isActive ? 1 : 0).accessibilityHidden(true)
+            if let number {
+                Text(String(format: "%02d", number)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title).font(.callout.weight(isActive ? .semibold : .regular)).lineLimit(2)
                 HStack(spacing: 6) {

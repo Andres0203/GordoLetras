@@ -460,7 +460,7 @@ struct SongEditor: View {
             formatButton("Cursiva", icon: "italic", .italic)
             formatButton("Subrayado", icon: "underline", .underline)
             Menu("Fuente") {
-                ForEach(["Helvetica Neue", "Times New Roman", "Menlo"], id: \.self) { family in
+                ForEach(DisplayFont.textFamilies, id: \.self) { family in
                     Button(family) { format(.family(family)) }
                 }
             }.fixedSize()

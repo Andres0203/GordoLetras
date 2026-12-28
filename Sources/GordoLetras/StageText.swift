@@ -17,7 +17,16 @@ enum DisplayAlignment: String, CaseIterable, Identifiable, Codable {
 
 enum DisplayFont: String, CaseIterable, Identifiable, Codable {
     case system = "Sistema", serif = "Serif", mono = "Monoespaciada"
+    case helveticaNeue = "Helvetica Neue", avenirNext = "Avenir Next"
+    case avenirCondensed = "Avenir Next Condensed", futura = "Futura", gillSans = "Gill Sans"
+    case optima = "Optima", verdana = "Verdana", arial = "Arial", arialNarrow = "Arial Narrow"
+    case dinAlternate = "DIN Alternate", dinCondensed = "DIN Condensed", georgia = "Georgia"
     var id: Self { self }
+
+    /// Families shipped with macOS, offered for lyric fragments in the editor.
+    static var textFamilies: [String] {
+        allCases.filter { ![.system, .serif, .mono].contains($0) }.map(\.rawValue) + ["Times New Roman", "Menlo"]
+    }
 }
 
 enum LyricAnimation: String, CaseIterable, Identifiable, Codable {
@@ -141,6 +150,11 @@ enum StageText {
         case .serif:
             let name = style.bold ? "TimesNewRomanPS-BoldMT" : "TimesNewRomanPSMT"
             font = NSFont(name: name, size: size) ?? NSFont.systemFont(ofSize: size, weight: weight)
+        default:
+            font = NSFontManager.shared.font(withFamily: appearance.type.font.rawValue,
+                                             traits: style.bold ? .boldFontMask : [],
+                                             weight: style.bold ? 9 : 5, size: size)
+                ?? NSFont.systemFont(ofSize: size, weight: weight)
         }
         return style.italic ? NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) : font
     }

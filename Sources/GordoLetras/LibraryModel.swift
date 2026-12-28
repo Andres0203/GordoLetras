@@ -221,6 +221,22 @@ final class LibraryModel: ObservableObject {
         }
     }
 
+    var selectionIsOnStage: Bool { selection != nil && active?.id == selection }
+
+    /// One action to make the edited lyrics effective on stage, saving first if needed.
+    func applyToStage() {
+        guard let id = selection, library.song(id) != nil else { return }
+        if isDirty {
+            save(applyToStage: true)
+            guard !isDirty else { return }
+        } else {
+            // Publishing without saving keeps the previous version as backup.
+            publishSongs(for: id)
+        }
+        message = selectionIsOnStage ? "Cambios aplicados a salida."
+            : "Guardada. Actívala para verla en la salida."
+    }
+
     func applyTimeline(_ updated: Song, replacing original: Song) -> Bool {
         guard active?.id == original.id, library.song(original.id) == original,
               updated.id == original.id, updated.start == original.start, updated.rate == original.rate,

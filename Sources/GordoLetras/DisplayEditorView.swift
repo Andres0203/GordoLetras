@@ -251,6 +251,15 @@ struct DisplayWindow: View {
                     Text("Excepción: \(song.title)").tag(Optional(song.id))
                 }
             }.padding(.horizontal)
+            HStack {
+                Text("Imagen de Standby")
+                Text(model.standbyImage == nil ? "Sin imagen" : "Cargada").foregroundStyle(.secondary)
+                Spacer()
+                Button(model.standbyImage == nil ? "Elegir imagen…" : "Cambiar imagen…") { model.chooseStandbyImage() }
+            }.padding(.horizontal)
+            if !model.message.isEmpty {
+                Text(model.message).font(.caption).foregroundStyle(.secondary).padding(.horizontal)
+            }
             DisplayEditorView(appearance: model.appearance(for: songID), clock: model.clockAppearance,
                               title: songID == nil ? "Perfil global" : "Excepción por canción",
                               global: songID == nil, standbyImage: model.standbyImage,

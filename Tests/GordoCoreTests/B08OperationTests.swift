@@ -196,3 +196,22 @@ extension B08OperationTests {
         XCTAssertEqual(library.songs.count, 3)
     }
 }
+
+extension B08OperationTests {
+    func testTriggerKeyBelongsToOneSlotAndOldClipsStillDecode() throws {
+        XCTAssertEqual(StageTrigger.normalizedKey("Q"), "q")
+        XCTAssertEqual(StageTrigger.normalizedKey("q7"), "7")
+        XCTAssertNil(StageTrigger.normalizedKey(" "))
+        XCTAssertNil(StageTrigger.normalizedKey(""))
+        var clip = StageTrigger()
+        clip.key = "q"
+        var clips = StageTrigger.saving(clip, at: 0, in: Array(repeating: StageTrigger(), count: 8))
+        clips = StageTrigger.saving(clip, at: 3, in: clips)
+        XCTAssertNil(clips[0].key)
+        XCTAssertEqual(clips[3].key, "q")
+        // Clips saved before keys existed have no such field.
+        let old = try JSONEncoder().encode(StageTrigger())
+        XCTAssertFalse(String(decoding: old, as: UTF8.self).contains("\"key\""))
+        XCTAssertNil(try JSONDecoder().decode(StageTrigger.self, from: old).key)
+    }
+}

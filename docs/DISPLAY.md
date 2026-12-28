@@ -45,3 +45,8 @@ Standby y Full Black lo ocultan mientras siguen activos.
 Verificar la reconexión HDMI a la pantalla elegida, latencia de transiciones y cambios bajo carga con
 SoundGrid, tamaños de paneles, legibilidad con textos largos, navegación por teclado y coincidencia
 entre monitor externo y preview. Consultar [validación](VALIDATION.md).
+
+## B08.2
+
+La ayuda de uso está en [AYUDA.md](AYUDA.md) y se incluye en la app. Desde Live se puede editar cada
+disparador (•••) y asignarle una tecla. **Reloj en salida** muestra u oculta el reloj con un clic.

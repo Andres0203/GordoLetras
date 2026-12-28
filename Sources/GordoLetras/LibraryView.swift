@@ -75,6 +75,9 @@ struct LibraryView: View {
                     .tag(song.id)
                 }
             }.listStyle(.plain).scrollContentBackground(.hidden)
+            .contextMenu(forSelectionType: UUID.self) { ids in
+                Button("Activar en Manual") { activate(ids.first) }
+            } primaryAction: { ids in activate(ids.first) }
             Menu {
                 Button("Importar…") { model.importFile() }.disabled(model.live)
                 Button("Exportar todo…") { model.export(all: true) }.disabled(model.songs.isEmpty)
@@ -100,6 +103,13 @@ struct LibraryView: View {
         guard let plan = model.pendingHiWire?.plan else { return "" }
         return "Nuevas: \(plan.new.count). Distintas de las guardadas: \(plan.changed.count). "
             + "Iguales: \(plan.unchanged). HiWire se lee como texto plano sin atributos. Actualizar reemplaza texto, tiempos, estilos e indicaciones de las canciones distintas."
+    }
+
+    /// Double click: put the song on stage. An unsaved draft is never discarded by it.
+    private func activate(_ id: UUID?) {
+        guard let id else { return }
+        if id != model.selection { request(.select(id)) }
+        if model.selection == id, !model.isDirty { model.activate() }
     }
 
     private func request(_ action: Pending) {
@@ -168,10 +178,14 @@ struct LibraryView: View {
 
     private var editorActions: some View {
         HStack(spacing: 6) {
-            Button(model.live ? "Aplicar a salida" : "Guardar") { model.save(applyToStage: model.live) }
+            Button("Guardar") { model.save() }
+                .keyboardShortcut(model.live ? nil : KeyboardShortcut("s")).help("Guardar sin cambiar la salida (⌘S)")
+                .disabled(!model.isDirty || model.live)
+            Button("Aplicar a salida") { model.applyToStage() }
                 .buttonStyle(StudioButtonStyle(selected: true))
-                .keyboardShortcut("s", modifiers: .command).help("⌘S")
-                .disabled(!model.isDirty)
+                .keyboardShortcut(model.live ? KeyboardShortcut("s") : KeyboardShortcut(.return))
+                .help(model.live ? "Guarda y publica en la salida (⌘S)" : "Guarda y publica en la salida (⌘↩)")
+                .disabled(!model.isDirty && !(model.selectionIsOnStage && model.activeIsStale))
             Button("Descartar") { model.select(model.selection) }.disabled(!model.isDirty)
             Button("Activar en Manual") { model.activate() }.disabled(model.isDirty)
             Button { model.deactivate() } label: { Image(systemName: "eject") }

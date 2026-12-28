@@ -24,6 +24,9 @@ struct OperatorView: View {
     @State private var songSearch = ""
     @State private var searchingSongs = false
     @State private var connectionsOpen = false
+    @State private var editedTrigger: TriggerSlot?
+
+    private struct TriggerSlot: Identifiable { let id: Int }
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -46,6 +49,10 @@ struct OperatorView: View {
         }
         .frame(minWidth: 780, minHeight: 510)
         .background(palette.canvas)
+        .background(TriggerKeyMonitor(keys: model.triggers.map(\.key), fire: fireFromKeyboard))
+        .sheet(item: $editedTrigger) { slot in
+            TriggerEditor(clip: model.triggers[slot.id]) { model.saveTrigger($0, at: slot.id) }
+        }
     }
 
     private var header: some View {
@@ -74,6 +81,8 @@ struct OperatorView: View {
             }
                 .accessibilityLabel("Reloj del show \(model.clockLabel)").help("Reloj del show")
                 .popover(isPresented: $clockOpen) { clockControls.padding().frame(width: 420) }
+            Button { openWindow(id: "help") } label: { Image(systemName: "questionmark.circle") }
+                .accessibilityLabel("Ayuda").help("Ayuda de GordoLetras")
             Button(action: openDisplayEditor) { Image(systemName: "display") }
                 .accessibilityLabel("Editor de pantalla").help("Abrir Editor de pantalla")
             if showsInspector {
@@ -130,6 +139,14 @@ struct OperatorView: View {
         }
     }
 
+    private var triggersBlocked: Bool {
+        model.snapshot.render.fullBlack || model.snapshot.render.showsStandby
+    }
+
+    private func fireFromKeyboard(_ slot: Int) {
+        if !triggersBlocked { model.fireTrigger(slot) }
+    }
+
     private var triggerGrid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 64), spacing: 4), count: 4), spacing: 4) {
             ForEach(model.triggers.indices, id: \.self) { index in
@@ -141,7 +158,19 @@ struct OperatorView: View {
                 .buttonStyle(.plain)
                 .help(clip.name.isEmpty ? "Disparador \(index + 1)" : clip.name)
                 .accessibilityAddTraits(active ? [.isSelected] : [])
-                .disabled(!clip.hasContent || model.snapshot.render.fullBlack || model.snapshot.render.showsStandby)
+                .disabled(!clip.hasContent || triggersBlocked)
+                .overlay(alignment: .topTrailing) {
+                    Button { editedTrigger = TriggerSlot(id: index) } label: {
+                        Image(systemName: "ellipsis").font(.caption2.weight(.bold))
+                            .foregroundStyle(.white).frame(width: 22, height: 13)
+                            .background(Color.black.opacity(0.65), in: Capsule())
+                            .overlay { Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1) }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).padding(3)
+                    .help("Editar disparador \(index + 1)")
+                    .accessibilityLabel("Editar disparador \(index + 1)")
+                }
             }
         }
     }
@@ -171,12 +200,15 @@ struct OperatorView: View {
             List(selection: $consultedSong) {
                 ForEach(visible) { song in
                     SetlistSongRow(song: song, isActive: model.snapshot.song?.id == song.id,
-                                   version: library.songVersions[song.id])
+                                   version: library.songVersions[song.id],
+                                   number: members.firstIndex { $0.id == song.id }.map { $0 + 1 })
                     .listRowBackground(model.snapshot.song?.id == song.id ? palette.selection.opacity(0.45) : Color.clear)
                     .tag(song.id)
-                    .simultaneousGesture(TapGesture(count: 2).onEnded { activate(song.id) })
                 }
             }.listStyle(.plain).scrollContentBackground(.hidden)
+            .contextMenu(forSelectionType: UUID.self) { ids in
+                Button("Activar canción") { if let id = ids.first { activate(id) } }
+            } primaryAction: { ids in if let id = ids.first { activate(id) } }
             if case .ambiguous = model.snapshot.songMatch {
                 Text("Rangos LTC superpuestos. Selecciona la canción correcta.").font(.caption).foregroundStyle(.orange)
             }
@@ -305,7 +337,11 @@ struct OperatorView: View {
     }
 
     private var clockControls: some View {
-        DisclosureGroup("Reloj del show · \(model.clockLabel)") {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Reloj del show · \(model.clockLabel)").font(.headline).monospacedDigit()
+            Toggle("Mostrar en la pantalla de salida", isOn: Binding(
+                get: { model.clockAppearance.visible }, set: { _ in model.toggleClockOnOutput() }
+            ))
             HStack {
                 Picker("Modo", selection: $model.clockMode) {
                     ForEach(ShowClock.Mode.allCases) { Text($0.rawValue).tag($0) }
@@ -342,6 +378,18 @@ struct OperatorView: View {
             outputButton("Letras", icon: "textformat", help: "Restaurar letras") { model.showLyrics() }
             outputButton("Standby", icon: "photo", help: "Mostrar imagen de espera",
                          active: render.showsStandby) { model.toggleStageMode(.standby) }
+            Button { model.chooseStandbyImage() } label: { Image(systemName: "photo.badge.plus") }
+                .buttonStyle(StudioButtonStyle())
+                .accessibilityLabel("Elegir imagen de Standby")
+                .help(model.standbyImage == nil ? "Elegir imagen de Standby…" : "Cambiar imagen de Standby…")
+        }
+        let clock = Group {
+            outputButton("Reloj en salida", icon: "clock", help: "Mostrar u ocultar el reloj en la pantalla de salida",
+                         active: model.clockAppearance.visible) { model.toggleClockOnOutput() }
+            Button { model.toggleClock() } label: { Image(systemName: model.clockRunning ? "pause.fill" : "play.fill") }
+                .buttonStyle(StudioButtonStyle())
+                .accessibilityLabel(model.clockRunning ? "Pausar reloj" : "Iniciar reloj")
+                .help(model.clockRunning ? "Pausar reloj" : "Iniciar reloj")
         }
         let blanking = Group {
             outputButton("Blank Lyrics Only", icon: "textformat.abc", help: "Ocultar solo las letras",
@@ -351,10 +399,11 @@ struct OperatorView: View {
                 .keyboardShortcut("b", modifiers: .command)
         }
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 5) { sync; blanking }.fixedSize(horizontal: true, vertical: false)
+            HStack(spacing: 5) { sync; blanking; clock }.fixedSize(horizontal: true, vertical: false)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 5) { sync }.fixedSize(horizontal: true, vertical: false)
                 HStack(spacing: 5) { blanking }.fixedSize(horizontal: true, vertical: false)
+                HStack(spacing: 5) { clock }.fixedSize(horizontal: true, vertical: false)
             }
         }
         .padding(5)
@@ -447,6 +496,11 @@ private struct TriggerTile: View {
                 Text(clip.name.isEmpty ? "Clip" : clip.name).font(.caption2.weight(.medium)).lineLimit(1)
                 Spacer(minLength: 0)
                 if active { Image(systemName: "play.fill").font(.caption2) }
+                if let key = clip.key {
+                    Text(key.uppercased()).font(.caption2.monospaced().weight(.bold))
+                        .padding(.horizontal, 3)
+                        .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(lineWidth: 1) }
+                }
             }
             .padding(.horizontal, 5).frame(height: 20)
             .foregroundStyle(active ? Color.black : palette.text)
@@ -459,5 +513,44 @@ private struct TriggerTile: View {
         }
         .contentShape(Rectangle())
         .opacity(enabled ? 1 : 0.5)
+    }
+}
+
+/// Fires clips from the keys chosen by the operator, never while typing.
+private struct TriggerKeyMonitor: NSViewRepresentable {
+    let keys: [String?]
+    let fire: (Int) -> Void
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) {
+        view.keys = keys
+        view.fire = fire
+    }
+
+    final class Probe: NSView {
+        var keys: [String?] = []
+        var fire: (Int) -> Void = { _ in }
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                let handled = MainActor.assumeIsolated { () -> Bool in
+                    guard let self, let window = self.window, event.window === window,
+                          window.attachedSheet == nil, !(window.firstResponder is NSTextView), !event.isARepeat,
+                          event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+                          let typed = event.charactersIgnoringModifiers?.lowercased(),
+                          let slot = self.keys.firstIndex(of: typed) else { return false }
+                    self.fire(slot)
+                    return true
+                }
+                return handled ? nil : event
+            }
+        }
+
+        deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
     }
 }

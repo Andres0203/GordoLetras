@@ -47,6 +47,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$APP/Contents/Info.plist"
 
+cp docs/AYUDA.md "$APP/Contents/Resources/"
+
 codesign --force --sign - "$APP/Contents/Frameworks/libCLibLTC.dylib"
 codesign --force --sign - "$APP"
 codesign --verify --deep --strict "$APP"
