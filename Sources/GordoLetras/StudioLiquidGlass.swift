@@ -24,12 +24,12 @@ enum StudioGlassSurface: Equatable {
 }
 
 private struct StudioOpaqueCaptureKey: EnvironmentKey {
-    static let defaultValue = false
+    static let defaultValue: Bool? = nil
 }
 
 extension EnvironmentValues {
     // Test fixtures can exercise the solid path without changing runner preferences.
-    var studioOpaqueCapture: Bool {
+    var studioOpaqueCapture: Bool? {
         get { self[StudioOpaqueCaptureKey.self] }
         set { self[StudioOpaqueCaptureKey.self] = newValue }
     }
@@ -49,7 +49,7 @@ private struct StudioGlassBackground: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.studioOpaqueCapture) private var opaqueCapture
     private var colors: StudioPalette { StudioPalette(dark: scheme == .dark) }
-    private var level: Double { StudioGlassPreset.strength(intensity, opaque: reduceTransparency || opaqueCapture) }
+    private var level: Double { StudioGlassPreset.strength(intensity, opaque: opaqueCapture ?? reduceTransparency) }
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: surface == .floating ? 9 : 0)
     }
@@ -108,7 +108,7 @@ struct StudioBackdrop: View {
     @Environment(\.studioOpaqueCapture) private var opaqueCapture
 
     var body: some View {
-        LinearGradient(colors: [palette.canvas, opaque || opaqueCapture ? palette.canvas : palette.depth, palette.canvas],
+        LinearGradient(colors: [palette.canvas, (opaqueCapture ?? opaque) ? palette.canvas : palette.depth, palette.canvas],
                        startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
@@ -118,7 +118,9 @@ struct StudioAppearanceView: View {
     @AppStorage(StudioGlassPreset.storageKey) private var intensity = StudioGlassPreset.glass.rawValue
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.accessibilityReduceTransparency) private var systemOpaque
+    @Environment(\.studioOpaqueCapture) private var opaqueCapture
+    private var opaque: Bool { opaqueCapture ?? systemOpaque }
 
     var body: some View {
         let palette = StudioPalette(dark: (theme.scheme ?? scheme) == .dark)

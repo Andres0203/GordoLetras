@@ -46,7 +46,7 @@ struct StudioButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let colors = StudioPalette(dark: scheme == .dark)
-        let level = StudioGlassPreset.strength(intensity, opaque: opaque || opaqueCapture)
+        let level = StudioGlassPreset.strength(intensity, opaque: opaqueCapture ?? opaque)
         return configuration.label
             .font(.callout.weight(selected ? .semibold : .medium))
             .foregroundStyle(destructive && enabled ? colors.danger : colors.text)

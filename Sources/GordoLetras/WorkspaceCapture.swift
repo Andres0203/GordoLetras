@@ -61,7 +61,9 @@ enum WorkspaceCapture {
         for (tab, theme, name) in [(1, WorkspaceTheme.dark, "composicion"), (2, .light, "reloj")] {
             defaults.set(theme.rawValue, forKey: "workspaceTheme")
             defaults.set(tab, forKey: "displayEditorSelectedTab")
-            let editor = DisplayWindow(model: model, library: model.library).defaultAppStorage(defaults)
+            let editor = DisplayWindow(model: model, library: model.library)
+                .environment(\.studioOpaqueCapture, false)
+                .defaultAppStorage(defaults)
             try captureAuxiliary(editor, size: CGSize(width: 625, height: 570), theme: theme,
                                  to: destination.appendingPathComponent("editor-\(name).png"))
         }
@@ -75,7 +77,9 @@ enum WorkspaceCapture {
                     let sizes = preset == .glass ? [CGSize(width: 900, height: 610), CGSize(width: 1400, height: 850)]
                         : [CGSize(width: 1040, height: 675)]
                     for size in sizes {
-                        let root = WorkspaceView(model: model, library: model.library).defaultAppStorage(defaults)
+                        let root = WorkspaceView(model: model, library: model.library)
+                            .environment(\.studioOpaqueCapture, false)
+                            .defaultAppStorage(defaults)
                         let filename = "\(mode.rawValue.lowercased())-\(theme.rawValue.lowercased())-\(preset.rawValue)-\(Int(size.width)).png"
                         try captureAuxiliary(root, size: size, theme: theme,
                                              to: destination.appendingPathComponent(filename))
@@ -91,7 +95,8 @@ enum WorkspaceCapture {
             .defaultAppStorage(defaults)
         try captureAuxiliary(opaque, size: CGSize(width: 1040, height: 675), theme: .dark,
                              to: destination.appendingPathComponent("live-reducir-transparencia.png"))
-        try captureAuxiliary(StudioAppearanceView().defaultAppStorage(defaults),
+        try captureAuxiliary(StudioAppearanceView()
+            .environment(\.studioOpaqueCapture, false).defaultAppStorage(defaults),
                              size: CGSize(width: 510, height: 310), theme: .dark,
                              to: destination.appendingPathComponent("apariencia.png"))
     }
@@ -100,7 +105,7 @@ enum WorkspaceCapture {
     private static func captureAuxiliary<Content: View>(_ content: Content, size: CGSize,
                                                        theme: WorkspaceTheme, to url: URL) throws {
         let host = NSHostingView(rootView: content)
-        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
+        let window = CaptureWindow(contentRect: CGRect(origin: .zero, size: size),
                               styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: theme == .dark ? .darkAqua : .aqua)
@@ -109,7 +114,9 @@ enum WorkspaceCapture {
         window.orderFrontRegardless()
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.35))
         host.layoutSubtreeIfNeeded()
-        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+        let actual = host.bounds.size
+        guard abs(actual.width - size.width) < 1, abs(actual.height - size.height) < 1,
+              let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
             throw CocoaError(.fileWriteUnknown)
         }
         host.cacheDisplay(in: host.bounds, to: bitmap)
@@ -119,6 +126,10 @@ enum WorkspaceCapture {
         try data.write(to: url, options: .atomic)
         print("Captured \(url.lastPathComponent): \(Int(host.bounds.width)) × \(Int(host.bounds.height)) points")
         window.close()
+    }
+
+    private final class CaptureWindow: NSWindow {
+        override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     }
 
     private static func fixture() -> Song {
