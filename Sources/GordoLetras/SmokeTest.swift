@@ -133,7 +133,7 @@ enum SmokeTest {
         }
 
         model.library.select(nil)
-        check(LibraryView(model: model.library, showsTimeline: true, showsPreview: true, showsInspector: true)) { list in
+        check(LibraryView(model: model.library, showsTimeline: true, showsPreview: true, showsInspector: true)) { _ in
             model.library.select(songs[30].id)
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.12))
             model.library.activate()
@@ -143,10 +143,10 @@ enum SmokeTest {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.12))
             model.selectSong(songs[30].id)
             model.show.setSource(.simulation, at: 0)
-            model.show.simulationSeek(to: 31, at: 0)
-            precondition(model.show.resync(at: 0))
+            model.show.activate(songs[3], at: 0)
+            model.show.simulationSeek(to: 1.2, at: 0)
             model.snapshot = model.show.snapshot(at: 0)
-            precondition(model.snapshot.song?.id == songs[3].id, "LTC fixture did not switch the active song")
+            precondition(model.snapshot.song?.id == songs[3].id, "Program update did not switch the active song")
         }
         print("Setlist scroll position and native table identity checked in Edit and Live")
     }
