@@ -7,6 +7,8 @@ public struct SongLine: Equatable, Sendable {
     /// Lines separated by "\n"; empty for a blank.
     public var text: String
     public var style = LineStyle()
+    public var disablesAutomaticGap: Bool?
+    public var gapEnd: Timecode?
     public var isBlank: Bool { text.isEmpty }
 
     public init(time: Timecode, text: String) {
@@ -120,6 +122,10 @@ public struct Song: Equatable, Identifiable, Sendable {
         guard start.isValid(at: rate) else { return found + [.invalidStart] }
         var previous: Double?
         for (index, line) in lines.enumerated() {
+            if let end = line.gapEnd,
+               !end.isValid(at: rate) || offset(of: end) >= Self.maximumLength || offset(of: end) < offset(of: line.time) {
+                found.append(.invalidTiming)
+            }
             if !SongText.isStorable(line.text) { found.append(.invalidText(line: index)) }
             guard line.time.isValid(at: rate) else {
                 found.append(.invalidTime(line: index))
@@ -196,6 +202,8 @@ public struct Song: Equatable, Identifiable, Sendable {
             var phrase = Phrase(id: phrases.count, start: offsets[index], end: end,
                                 text: line.style.uppercase ? line.text.uppercased() : line.text)
             phrase.style = line.style
+            phrase.allowsAutomaticGap = line.disablesAutomaticGap != true
+            phrase.gapEnd = line.gapEnd.map(offset)
             phrases.append(phrase)
         }
         return PhraseTimeline(phrases: phrases)

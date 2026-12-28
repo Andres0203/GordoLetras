@@ -290,11 +290,13 @@ struct OperatorView: View {
                 let composition = render.trigger?.layout(in: stage)
                 let lyrics = composition?.lyrics ?? stage
                 if !lyrics.isEmpty {
-                    StagePreview(text: render.showsLyrics ? render.text : "", style: render.style,
+                    StagePreview(text: render.visibleText, style: render.style,
                                  cueImage: render.showsCue ? render.cueImage : nil,
                                  cueText: render.showsCue && appearance.showsDirections ? render.cueText : "",
                                  appearance: render.fullBlack || render.showsStandby ? DisplayAppearance() : appearance,
-                                 nextText: render.showsLyrics ? render.nextText : "")
+                                 nextText: render.showsAdjacentPhrases ? render.nextText : "",
+                                 previousText: render.showsAdjacentPhrases ? render.previousText : "",
+                                 closingLine: render.showsLyrics && render.lyricState == .closingLine)
                         .equatable()
                         .frame(width: lyrics.width, height: lyrics.height)
                         .position(x: lyrics.midX, y: stage.height - lyrics.midY)
@@ -342,6 +344,11 @@ struct OperatorView: View {
             Group {
                 Button("") { model.previous() }.keyboardShortcut(.leftArrow, modifiers: [])
                 Button("") { model.next() }.keyboardShortcut(.rightArrow, modifiers: [])
+                Button("") { model.previous() }.keyboardShortcut(.upArrow, modifiers: [])
+                Button("") { model.next() }.keyboardShortcut(.downArrow, modifiers: [])
+                Button("") { model.next() }.keyboardShortcut(.space, modifiers: [])
+                Button("") { model.showSongBoundary(closing: false) }.keyboardShortcut(.home, modifiers: [])
+                Button("") { model.showSongBoundary(closing: true) }.keyboardShortcut(.end, modifiers: [])
             }
             .opacity(0)
             .accessibilityHidden(true)

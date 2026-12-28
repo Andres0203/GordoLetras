@@ -57,6 +57,12 @@ public extension Song {
             let target = frame(i) + delta
             guard (0..<limit).contains(target) else { return false }
             candidate.lines[i].time = absolute(target)
+            if let end = lines[i].gapEnd {
+                let frame = (end.frameNumber(at: rate) - start.frameNumber(at: rate) + rate.framesPerDay)
+                    % rate.framesPerDay + delta
+                guard (0..<limit).contains(frame) else { return false }
+                candidate.lines[i].gapEnd = absolute(frame)
+            }
         }
         for i in cues.indices {
             let start = cues[i].startFrame + delta
@@ -103,6 +109,12 @@ public extension Song {
             let target = frame(i) + delta
             guard (0..<limit).contains(target) else { return false }
             candidate.lines[i].time = absolute(target)
+            if let end = lines[i].gapEnd {
+                let frame = (end.frameNumber(at: rate) - start.frameNumber(at: rate) + rate.framesPerDay)
+                    % rate.framesPerDay + delta
+                guard (0..<limit).contains(frame) else { return false }
+                candidate.lines[i].gapEnd = absolute(frame)
+            }
         }
         guard candidate.problems().isEmpty else { return false }
         self = candidate

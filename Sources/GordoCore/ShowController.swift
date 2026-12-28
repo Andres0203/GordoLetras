@@ -57,6 +57,12 @@ public struct RenderState: Equatable, Sendable {
     public var triggerSlot: Int?
     public var trigger: StageTrigger?
     public var nextText = ""
+    public var previousText = ""
+    public var lyricState = StageLyricState.normal
+    public var presentationText: String?
+    public var presentationRevision = 0
+    public var visibleText: String { showsLyrics ? presentationText ?? text : "" }
+    public var showsAdjacentPhrases: Bool { showsLyrics && (lyricState == .normal || lyricState == .instrumental) }
     public var showsCue: Bool { !fullBlack && stageMode != .standby }
     public var showsLyrics: Bool { !fullBlack && stageMode == .lyrics }
     public var showsStandby: Bool { !fullBlack && stageMode == .standby }
@@ -70,7 +76,7 @@ public struct RenderState: Equatable, Sendable {
 
     /// The output is redrawn only when this changes.
     public func outputKey(includingTimecode: Bool) -> String {
-        "\(contentRevision)|\(fullBlack)|\(stageMode.rawValue)|\(phraseIndex ?? -1)|\(includingTimecode ? timecode : "")|\(showsCue ? cueID?.uuidString ?? "" : "")|\(triggerSlot ?? -1)"
+        "\(contentRevision)|\(fullBlack)|\(stageMode.rawValue)|\(phraseIndex ?? -1)|\(includingTimecode ? timecode : "")|\(showsCue ? cueID?.uuidString ?? "" : "")|\(triggerSlot ?? -1)|\(lyricState.rawValue)|\(presentationRevision)|\(lyricState == .instrumental && !nextText.isEmpty)"
     }
 }
 
@@ -103,11 +109,17 @@ public final class ShowController: @unchecked Sendable {
     private var fullBlack = false
     private var stageMode: StageMode = .lyrics
     private var triggerPlayback = TriggerPlayback()
+    private var globalPresentation: LyricPresentation?
+    private var presentationOverrides: [UUID: LyricPresentation] = [:]
+    private var presentationRevision = 0
+    private var manualBoundary: StageLyricState?
+
     private struct Playback {
         var song: Song?
         var origin: Double
         var timeline: PhraseTimeline
         var revision: Int
+        var range: SongRange? = nil
     }
     private var selected: Playback
     private var repertoire: [UUID: Playback]?
@@ -228,6 +240,7 @@ public final class ShowController: @unchecked Sendable {
                     .flatMap { playback.timeline.index(at: $0) }
                 : nil
             manualIndex = current ?? playback.timeline.phrases.indices.first
+            if globalPresentation != nil { manualBoundary = .title }
             mode = .manual
         }
     }
@@ -243,7 +256,7 @@ public final class ShowController: @unchecked Sendable {
         }) else {
             return Playback(song: song, origin: 0, timeline: Self.empty.timeline, revision: nextRevision)
         }
-        return Playback(song: song, origin: song.startSeconds, timeline: song.timeline(), revision: nextRevision)
+        return Playback(song: song, origin: song.startSeconds, timeline: song.timeline(), revision: nextRevision, range: SongRange(song))
     }
 
     private func selectLocked(_ playback: Playback, at time: Double) {
@@ -251,6 +264,7 @@ public final class ShowController: @unchecked Sendable {
         clock.pause(at: time)
         clock.seek(to: playback.origin, at: time)
         manualIndex = nil
+        manualBoundary = nil
         lastPresented = nil
         note(time, "operator", playback.song == nil ? "song deactivated"
              : "song selected, \(playback.timeline.phrases.count) phrases")
@@ -479,6 +493,7 @@ public final class ShowController: @unchecked Sendable {
                   playback.timeline.phrases.indices.contains(index) else { return }
             selected = playback
             manualIndex = index
+            manualBoundary = nil
             mode = .manual
             note(time, "operator", "manual phrase \(index + 1)")
         }
@@ -496,7 +511,9 @@ public final class ShowController: @unchecked Sendable {
             guard !timeline.phrases.isEmpty else { return }
             let current: Int
             if mode == .manual {
-                current = manualIndex ?? -1
+                if manualBoundary == .title { current = -1 }
+                else if manualBoundary == .closingLine { current = timeline.phrases.count }
+                else { current = manualIndex ?? -1 }
             } else if let position = relativePosition(absolute, in: playback), let i = timeline.lastStarted(at: position) {
                 // In a gap "previous" returns to the phrase just heard.
                 current = delta < 0 && timeline.index(at: position) == nil ? i + 1 : i
@@ -504,7 +521,10 @@ public final class ShowController: @unchecked Sendable {
                 current = -1
             }
             selected = playback
-            manualIndex = min(max(current + delta, 0), timeline.phrases.count - 1)
+            let target = current + delta
+            manualBoundary = globalPresentation == nil ? nil
+                : target < 0 ? .title : target >= timeline.phrases.count ? .closingLine : nil
+            manualIndex = min(max(target, 0), timeline.phrases.count - 1)
             mode = .manual
             note(time, "operator", "manual phrase \(manualIndex! + 1)")
         }
@@ -520,6 +540,7 @@ public final class ShowController: @unchecked Sendable {
             if available {
                 mode = .automatic
                 manualIndex = nil
+                manualBoundary = nil
                 lastPresented = nil
             }
             note(time, "operator", available ? "resync" : "resync refused: \(engine.state.rawValue)")
@@ -541,6 +562,25 @@ public final class ShowController: @unchecked Sendable {
             stageMode = mode
             if mode == .standby { triggerPlayback = TriggerPlayback() }
             note(time, "operator", "stage mode: \(mode.rawValue)")
+        }
+    }
+
+    public func setPresentation(_ global: LyricPresentation, overrides: [UUID: LyricPresentation]) {
+        locked {
+            globalPresentation = global
+            presentationOverrides = overrides
+            presentationRevision += 1
+        }
+    }
+
+    public func presentBoundary(closing: Bool, at time: Double) {
+        locked {
+            let playback = playback(for: match(at: absolutePosition(at: time)))
+            guard playback.song != nil else { return }
+            selected = playback
+            mode = .manual
+            manualBoundary = closing ? .closingLine : .title
+            manualIndex = closing ? playback.timeline.phrases.indices.last : playback.timeline.phrases.indices.first
         }
     }
 
@@ -596,6 +636,52 @@ public final class ShowController: @unchecked Sendable {
             return song.cue(atFrame: Timecode(seconds: offset, rate: song.rate).frameNumber(at: song.rate))
         }
         let clip = triggerPlayback.visible(at: time, songID: playback.song?.id)
+        let active = index.map { timeline.phrases[$0] }
+        let previous = index.flatMap { timeline.phrases.indices.contains($0 - 1) ? timeline.phrases[$0 - 1] : nil }
+        var next = index.flatMap { timeline.phrases.indices.contains($0 + 1) ? timeline.phrases[$0 + 1] : nil }
+        var lyricState = StageLyricState.normal
+        var replacement: String?
+        if let song = playback.song, let rules = presentationOverrides[song.id] ?? globalPresentation {
+            let closing = song.timing?.lyricsEnd.map {
+                SyncEngine.difference(Double($0.frameNumber(at: song.rate)) * song.rate.frameDuration, playback.origin)
+            }
+            let inClosing = relative.flatMap { value in closing.map { value >= $0 } } ?? false
+            if mode == .manual && manualBoundary == .title {
+                lyricState = .title
+                replacement = song.title
+            } else if (mode == .manual && manualBoundary == .closingLine) || (mode == .automatic && inClosing) {
+                switch rules.closing {
+                case .hold:
+                    lyricState = .lastPhrase
+                    let last = closing.flatMap { timeline.lastStarted(at: $0 - song.rate.frameDuration) }
+                        ?? timeline.phrases.indices.last
+                    replacement = last.map { timeline.phrases[$0].text } ?? ""
+                case .hide:
+                    lyricState = .hidden
+                    replacement = ""
+                case .line:
+                    lyricState = .closingLine
+                    replacement = ""
+                }
+            } else if mode == .automatic, let relative {
+                let firstStart = timeline.phrases.first?.start ?? 0
+                let titleStart = playback.range.map {
+                    SyncEngine.difference(Double($0.start.frameNumber(at: song.rate)) * song.rate.frameDuration, playback.origin)
+                } ?? 0
+                let titleEnd = rules.title == .firstPhrase ? firstStart
+                    : min(firstStart, titleStart + Double(max(0, rules.titleSeconds)))
+                if relative >= titleStart, relative < titleEnd {
+                    lyricState = .title
+                    replacement = song.title
+                } else if let active, rules.isInstrumental(position: relative, phrase: active, next: next) {
+                    lyricState = .instrumental
+                    replacement = ""
+                    if let following = next, following.start - relative > Double(max(0, rules.anticipationSeconds)) {
+                        next = nil
+                    }
+                }
+            }
+        }
         return RenderState(
             phraseIndex: index,
             text: index.map { timeline.phrases[$0].text } ?? "",
@@ -608,10 +694,11 @@ public final class ShowController: @unchecked Sendable {
             songID: playback.song?.id,
             triggerSlot: clip == nil ? nil : triggerPlayback.slot,
             trigger: clip,
-            nextText: index.flatMap { current in
-                let next = current + 1
-                return timeline.phrases.indices.contains(next) ? timeline.phrases[next].text : nil
-            } ?? "",
+            nextText: next?.text ?? "",
+            previousText: lyricState == .normal ? previous?.text ?? "" : "",
+            lyricState: lyricState,
+            presentationText: replacement,
+            presentationRevision: presentationRevision,
             timecode: position.map {
                 let rate = source == .simulation ? playback.song?.rate ?? engine.configuration.rate : engine.configuration.rate
                 return Timecode(seconds: $0, rate: rate).description

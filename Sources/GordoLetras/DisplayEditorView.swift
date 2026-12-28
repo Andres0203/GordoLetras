@@ -2,30 +2,55 @@ import AppKit
 import GordoCore
 import SwiftUI
 
+struct NamedDisplayProfile: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var name: String
+    var appearance: DisplayAppearance
+}
+
 struct DisplayEditorView: View {
-    @Environment(\.dismiss) private var dismiss
     @State private var appearance: DisplayAppearance
     @State private var clock: ClockAppearance
     @State private var sampleMode = StageMode.lyrics
     @State private var black = false
+    @State private var profileName = ""
+    @State private var namingProfile = false
+    let profiles: [NamedDisplayProfile]
+    let saveProfile: (String, DisplayAppearance) -> Void
+    let discard: () -> Void
     let title: String
     let global: Bool
     let standbyImage: CGImage?
     let save: (DisplayAppearance?, ClockAppearance?) -> Void
 
     init(appearance: DisplayAppearance, clock: ClockAppearance, title: String, global: Bool,
-         standbyImage: CGImage?, save: @escaping (DisplayAppearance?, ClockAppearance?) -> Void) {
+         standbyImage: CGImage?, profiles: [NamedDisplayProfile],
+         saveProfile: @escaping (String, DisplayAppearance) -> Void, discard: @escaping () -> Void,
+         save: @escaping (DisplayAppearance?, ClockAppearance?) -> Void) {
         _appearance = State(initialValue: appearance)
         _clock = State(initialValue: clock)
         self.title = title
         self.global = global
         self.standbyImage = standbyImage
         self.save = save
+        self.profiles = profiles
+        self.saveProfile = saveProfile
+        self.discard = discard
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.headline)
+            HStack {
+                Text(title).font(.headline)
+                Spacer()
+                Menu("Perfiles") {
+                    ForEach(profiles) { profile in
+                        Button(profile.name) { appearance = profile.appearance }
+                    }
+                    Divider()
+                    Button("Guardar copia del borrador…") { namingProfile = true }
+                }
+            }
             preview
             HStack {
                 Picker("Prueba de salida", selection: $sampleMode) {
@@ -48,16 +73,21 @@ struct DisplayEditorView: View {
                         clock = ClockAppearance()
                     } else {
                         save(nil, nil)
-                        dismiss()
+
                     }
                 }
                 Spacer()
-                Button("Cancelar") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Descartar") { discard() }.keyboardShortcut(.cancelAction)
                 Button("Aplicar a salida") { save(appearance, global ? clock : nil) }.keyboardShortcut(.defaultAction)
             }
         }
         .padding()
-        .frame(width: 625)
+        .frame(minWidth: 525, idealWidth: 625)
+        .alert("Guardar perfil", isPresented: $namingProfile) {
+            TextField("Nombre", text: $profileName)
+            Button("Cancelar", role: .cancel) { }
+            Button("Guardar") { saveProfile(profileName, appearance); profileName = "" }
+        }
     }
 
     private var preview: some View {
@@ -67,7 +97,8 @@ struct DisplayEditorView: View {
         return StagePreview(text: lyrics ? "FRASE DE PRUEBA\nSegunda línea" : "",
                             style: LineStyle(), cueText: direction,
                             appearance: normalBackground ? appearance : DisplayAppearance(),
-                            nextText: lyrics ? "SIGUIENTE FRASE\nSegunda línea" : "")
+                            nextText: lyrics ? "SIGUIENTE FRASE\nSegunda línea" : "",
+                            previousText: lyrics ? "FRASE ANTERIOR" : "")
             .equatable()
             .overlay {
                 if !black, sampleMode == .standby, let standbyImage {
@@ -121,14 +152,56 @@ struct DisplayEditorView: View {
                 get: { appearance.backgroundRGB }, set: { appearance.backgroundRGB = $0 }
             ), supportsOpacity: false)
             Toggle("Mostrar indicaciones", isOn: $appearance.showsDirections)
-            Picker("Desplazamiento", selection: $appearance.type.smoothScroll) {
-                Text("Por frases").tag(false)
-                Text("Fluido").tag(true)
+            Toggle("Mostrar frase anterior", isOn: previousPhrase)
+            Picker("Animación", selection: animation) {
+                ForEach(LyricAnimation.allCases) { Text($0.rawValue).tag($0) }
             }
-            Picker("Transición", selection: $appearance.type.fade) {
-                Text("Corte").tag(false)
-                Text("Fundido").tag(true)
-            }.disabled(appearance.type.smoothScroll)
+            Stepper("Duración: \(animationDuration.wrappedValue) ms", value: animationDuration, in: 40...1000, step: 20)
+            Picker("Título de entrada", selection: $appearance.rules.title) {
+                ForEach(LyricPresentation.Title.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            if appearance.rules.title == .fixed {
+                Stepper("Título: \(appearance.rules.titleSeconds) s", value: $appearance.rules.titleSeconds, in: 1...30)
+            }
+            Picker("Fin de letras", selection: $appearance.rules.closing) {
+                ForEach(LyricPresentation.Closing.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            Toggle("Vacíos instrumentales", isOn: $appearance.rules.clearsInstrumentalGaps)
+            if appearance.rules.clearsInstrumentalGaps {
+                Stepper("Umbral: \(appearance.rules.gapSeconds) s", value: $appearance.rules.gapSeconds, in: 1...60)
+                Stepper("Permanencia: \(appearance.rules.holdSeconds) s", value: $appearance.rules.holdSeconds, in: 0...30)
+                Stepper("Anticipación: \(appearance.rules.anticipationSeconds) s",
+                        value: $appearance.rules.anticipationSeconds, in: 0...10)
+            }
+            region("Encabezado", settings: $appearance.stageHeader)
+            region("Pie", settings: $appearance.stageFooter)
+        }
+    }
+
+    private var previousPhrase: Binding<Bool> {
+        Binding(get: { appearance.type.previousPhrase ?? false }, set: { appearance.type.previousPhrase = $0 })
+    }
+
+    private var animation: Binding<LyricAnimation> {
+        Binding(get: { appearance.type.transition }, set: { appearance.type.animation = $0 })
+    }
+
+    private var animationDuration: Binding<Int> {
+        Binding(get: { appearance.type.animationMilliseconds ?? 180 }, set: { appearance.type.animationMilliseconds = $0 })
+    }
+
+    private func region(_ title: String, settings: Binding<StageRegion>) -> some View {
+        DisclosureGroup(title) {
+            Toggle("Visible", isOn: settings.visible)
+            TextField("Texto", text: settings.text)
+            Stepper("Altura: \(settings.wrappedValue.height) %", value: settings.height, in: 4...20)
+            Stepper("Opacidad: \(settings.wrappedValue.opacity) %", value: settings.opacity, in: 0...100, step: 5)
+            ColorPicker("Fondo", selection: color(
+                get: { settings.wrappedValue.background }, set: { settings.wrappedValue.background = $0 }
+            ), supportsOpacity: false)
+            ColorPicker("Texto", selection: color(
+                get: { settings.wrappedValue.color }, set: { settings.wrappedValue.color = $0 }
+            ), supportsOpacity: false)
         }
     }
 
@@ -163,7 +236,7 @@ struct DisplayEditorView: View {
 
 /// An independent native window. The local form is a draft until explicitly applied.
 struct DisplayWindow: View {
-    let model: AppModel
+    @ObservedObject var model: AppModel
     @ObservedObject var library: LibraryModel
     @State private var songID: UUID?
     @State private var revision = UUID()
@@ -179,7 +252,10 @@ struct DisplayWindow: View {
             }.padding(.horizontal)
             DisplayEditorView(appearance: model.appearance(for: songID), clock: model.clockAppearance,
                               title: songID == nil ? "Perfil global" : "Excepción por canción",
-                              global: songID == nil, standbyImage: model.standbyImage) { appearance, clock in
+                              global: songID == nil, standbyImage: model.standbyImage,
+                              profiles: model.displayProfiles,
+                              saveProfile: { model.saveProfile(named: $0, appearance: $1) },
+                              discard: { revision = UUID() }) { appearance, clock in
                 model.saveDisplayAppearance(appearance, songID: songID, clock: clock)
                 revision = UUID()
             }.id(revision)

@@ -45,18 +45,25 @@ public enum SongArchive {
         var tc: String
         var text: String
         var style: LineStyle?
+        var disablesAutomaticGap: Bool?
+        var gapEnd: Timecode?
     }
 
     public static func encode(_ songs: [Song]) throws -> Data {
         let records = songs.map { song in
             Record(id: song.id, title: song.title, frameRate: song.rate.rawValue,
                    start: song.start.description,
-                   lines: song.lines.map { Line(tc: $0.time.description, text: $0.text, style: $0.style) },
+                   lines: song.lines.map { Line(tc: $0.time.description, text: $0.text, style: $0.style,
+                                               disablesAutomaticGap: $0.disablesAutomaticGap, gapEnd: $0.gapEnd) },
                    cues: song.cues.isEmpty ? nil : song.cues, timing: song.timing)
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(Document(format: format, version: records.contains { $0.timing != nil } ? version : records.contains { $0.cues != nil } ? 3 : 2, songs: records))
+        let needsLatest = records.contains {
+            $0.timing != nil || $0.lines.contains { $0.disablesAutomaticGap != nil || $0.gapEnd != nil }
+        }
+        let archiveVersion = needsLatest ? version : records.contains { $0.cues != nil } ? 3 : 2
+        return try encoder.encode(Document(format: format, version: archiveVersion, songs: records))
     }
 
     /// All or nothing: one invalid song rejects the whole document.
@@ -75,6 +82,8 @@ public enum SongArchive {
                 else { throw Failure.invalidSong("«\(record.title)»: TC «\(line.tc)»") }
                 var result = SongLine(time: time, text: line.text)
                 result.style = line.style ?? LineStyle()
+                result.disablesAutomaticGap = line.disablesAutomaticGap
+                result.gapEnd = line.gapEnd
                 guard (8...200).contains(result.style.size), (0...0xffffff).contains(result.style.rgb) else { throw Failure.invalidSong("Estilo no válido") }
                 return result
             }

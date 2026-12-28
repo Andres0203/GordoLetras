@@ -86,3 +86,49 @@ extension B08OperationTests {
         XCTAssertEqual(try SongArchive.decode(SongArchive.encode([song])), [song])
     }
 }
+
+extension B08OperationTests {
+    func testInstrumentalGapKeepsLogicalPhraseAndManualCanOverride() {
+        var song = Song(title: "Prueba")
+        song.lines = [
+            SongLine(time: song.absolute(25), text: "Entrada"),
+            SongLine(time: song.absolute(350), text: "Regreso")
+        ]
+        let show = ShowController()
+        var rules = LyricPresentation()
+        rules.clearsInstrumentalGaps = true
+        show.setPresentation(rules, overrides: [:])
+        show.activate(song, at: 0)
+        show.setSource(.simulation, at: 0)
+        show.simulationStart(at: 0)
+        XCTAssertEqual(show.render(at: 0).lyricState, .title)
+        XCTAssertEqual(show.render(at: 1).visibleText, "Entrada")
+        let gap = show.render(at: 4)
+        XCTAssertEqual(gap.phraseIndex, 0)
+        XCTAssertEqual(gap.lyricState, .instrumental)
+        XCTAssertTrue(gap.visibleText.isEmpty)
+        XCTAssertEqual(show.render(at: 14).visibleText, "Regreso")
+        show.selectPhrase(0, at: 4)
+        let manual = show.render(at: 4.1)
+        XCTAssertEqual(manual.visibleText, "Entrada")
+        XCTAssertEqual(manual.mode, .manual)
+    }
+
+    func testExplicitClosingLetsClockAndCuesContinue() {
+        var song = Song(title: "Prueba")
+        song.lines = [SongLine(time: song.absolute(10), text: "Entrada")]
+        song.timing = SongTiming(identificationEnd: song.absolute(100), lyricsEnd: song.absolute(50))
+        song.cues = [SongCue(startFrame: 50, endFrame: 100, text: "Salida")]
+        let show = ShowController()
+        var rules = LyricPresentation()
+        rules.closing = .line
+        show.setPresentation(rules, overrides: [:])
+        show.activate(song, at: 0)
+        show.setSource(.simulation, at: 0)
+        show.simulationStart(at: 0)
+        let closing = show.render(at: 2.1)
+        XCTAssertEqual(closing.lyricState, .closingLine)
+        XCTAssertTrue(closing.allowsTimecode)
+        XCTAssertEqual(closing.cueText, "Salida")
+    }
+}

@@ -59,6 +59,13 @@ final class AppModel: ObservableObject {
     }
 
     @Published private(set) var displayAppearance = DisplayAppearance()
+    @Published private(set) var displayProfiles: [NamedDisplayProfile] = []
+
+    func saveProfile(named name: String, appearance: DisplayAppearance) {
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        displayProfiles.append(NamedDisplayProfile(name: name, appearance: appearance))
+        defaults.set(try? JSONEncoder().encode(displayProfiles), forKey: "namedDisplayProfiles")
+    }
     @Published private(set) var songAppearances: [UUID: DisplayAppearance] = [:]
     @Published private(set) var clockAppearance = ClockAppearance()
     @Published private(set) var clockLabel = "00:00:00"
@@ -83,12 +90,24 @@ final class AppModel: ObservableObject {
             displayAppearance = appearance
             output.appearance = appearance
         }
+        updatePresentationRules()
         if let clock {
             clockAppearance = clock
             defaults.set(try? JSONEncoder().encode(clock), forKey: "clockAppearance")
             output.clockAppearance = clock
             updateClock(at: HostClock.now())
         }
+    }
+
+    private func updatePresentationRules() {
+        show.setPresentation(displayAppearance.rules, overrides: songAppearances.mapValues(\.rules))
+        updatePlayback(at: HostClock.now())
+    }
+
+    func showSongBoundary(closing: Bool) {
+        let now = HostClock.now()
+        show.presentBoundary(closing: closing, at: now)
+        updatePlayback(at: now)
     }
 
     func resetClock() {
@@ -173,6 +192,10 @@ final class AppModel: ObservableObject {
            let values = try? JSONDecoder().decode([StageTrigger].self, from: data), values.count == 8 {
             triggers = values
         }
+        if let data = defaults.data(forKey: "namedDisplayProfiles"),
+           let profiles = try? JSONDecoder().decode([NamedDisplayProfile].self, from: data) {
+            displayProfiles = profiles
+        }
         if let data = defaults.data(forKey: "displayAppearance"),
            let appearance = try? JSONDecoder().decode(DisplayAppearance.self, from: data) {
             displayAppearance = appearance
@@ -188,6 +211,7 @@ final class AppModel: ObservableObject {
             clockAppearance = value
             output.clockAppearance = value
         }
+        updatePresentationRules()
         updateClock(at: HostClock.now())
         if let source = CGImageSourceCreateWithURL(Self.standbyURL as CFURL, nil) {
             standbyImage = CGImageSourceCreateImageAtIndex(source, 0, nil)

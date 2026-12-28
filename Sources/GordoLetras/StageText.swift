@@ -20,6 +20,21 @@ enum DisplayFont: String, CaseIterable, Identifiable, Codable {
     var id: Self { self }
 }
 
+enum LyricAnimation: String, CaseIterable, Identifiable, Codable {
+    case cut = "Corte", fade = "Fundido cruzado", vertical = "Desplazamiento vertical"
+    case cylinder = "Cilindro 3D", shiftFade = "Desplazamiento con fundido", shiftScale = "Desplazamiento con escala"
+    var id: Self { self }
+}
+
+struct StageRegion: Codable, Equatable {
+    var visible = false
+    var text = ""
+    var height = 8
+    var background = 0
+    var opacity = 100
+    var color = 0xffffff
+}
+
 struct DisplayTypography: Codable, Equatable {
     var font = DisplayFont.system
     var alignment = DisplayAlignment.center
@@ -30,6 +45,12 @@ struct DisplayTypography: Codable, Equatable {
     var secondaryLines = 0
     var smoothScroll = false
     var fade = false
+    var animation: LyricAnimation?
+    var animationMilliseconds: Int?
+    var previousPhrase: Bool?
+
+    var transition: LyricAnimation { animation ?? (smoothScroll ? .vertical : fade ? .fade : .cut) }
+    var duration: Double { Double(min(1000, max(40, animationMilliseconds ?? 180))) / 1000 }
 }
 
 struct ClockAppearance: Codable, Equatable {
@@ -45,6 +66,21 @@ struct DisplayAppearance: Codable, Equatable {
     var margin = 5
     var backgroundRGB = 0
     var showsDirections = true
+    var presentation: LyricPresentation?
+    var header: StageRegion?
+    var footer: StageRegion?
+    var rules: LyricPresentation {
+        get { presentation ?? LyricPresentation() }
+        set { presentation = newValue }
+    }
+    var stageHeader: StageRegion {
+        get { header ?? StageRegion() }
+        set { header = newValue }
+    }
+    var stageFooter: StageRegion {
+        get { footer ?? StageRegion() }
+        set { footer = newValue }
+    }
     private var typography: DisplayTypography?
     var type: DisplayTypography {
         get { typography ?? DisplayTypography() }
@@ -75,11 +111,21 @@ enum StageText {
     /// Fraction of the stage; origin at the bottom left. The top stays at 70 %.
     static let area = CGRect(x: 0.05, y: 0.13, width: 0.9, height: 0.57)
 
+    static func content(in bounds: CGRect, appearance: DisplayAppearance) -> CGRect {
+        let header = appearance.stageHeader
+        let footer = appearance.stageFooter
+        let top = header.visible ? CGFloat(min(20, max(4, header.height))) / 100 * bounds.height : 0
+        let bottom = footer.visible ? CGFloat(min(20, max(4, footer.height))) / 100 * bounds.height : 0
+        return CGRect(x: bounds.minX, y: bounds.minY + bottom,
+                      width: bounds.width, height: max(0, bounds.height - top - bottom))
+    }
+
     static func box(in stage: CGSize, appearance: DisplayAppearance = DisplayAppearance()) -> CGRect {
         let margin = CGFloat(min(25, max(0, appearance.margin))) / 100
         let reserve = secondaryHeight(in: stage, appearance: appearance)
+        let upperReserve = appearance.type.previousPhrase == true ? reserve : 0
         return CGRect(x: stage.width * margin, y: stage.height * area.minY + reserve,
-                      width: stage.width * (1 - 2 * margin), height: stage.height * area.height - reserve)
+                      width: stage.width * (1 - 2 * margin), height: stage.height * area.height - reserve - upperReserve)
     }
 
     static func secondaryHeight(in stage: CGSize, appearance: DisplayAppearance) -> CGFloat {
@@ -145,13 +191,21 @@ struct StagePreview: View, Equatable {
     var cueText = ""
     var appearance = DisplayAppearance()
     var nextText = ""
+    var previousText = ""
+    var closingLine = false
 
     var body: some View {
         GeometryReader { geometry in
             let stage = geometry.size
-            let appearance = self.appearance.reservingSecondarySpace(!nextText.isEmpty)
-            let box = StageText.box(in: stage, appearance: appearance)
-            let size = StageText.fittedSize(text, style: style, stage: stage, appearance: appearance)
+            let appearance = self.appearance.reservingSecondarySpace(!nextText.isEmpty || !previousText.isEmpty)
+            let content = StageText.content(in: CGRect(origin: .zero, size: stage), appearance: appearance)
+            let box = StageText.box(in: content.size, appearance: appearance).offsetBy(dx: content.minX, dy: content.minY)
+            let size = StageText.fittedSize(text, style: style, stage: content.size, appearance: appearance)
+            regionViews(stage: stage, content: content)
+            if closingLine {
+                Rectangle().fill(.white).frame(width: box.width * 0.5, height: 2)
+                    .position(x: box.midX, y: stage.height - box.midY)
+            }
             Text(text)
                 .font(Font(StageText.font(style, size: size, appearance: appearance) as CTFont))
                 .lineSpacing(StageText.spacing(appearance, size: size))
@@ -159,6 +213,17 @@ struct StagePreview: View, Equatable {
                 .foregroundColor(Color(nsColor: DisplayAppearance.color(appearance.type.activeRGB ?? style.rgb)))
                 .frame(width: box.width, height: box.height, alignment: frameAlignment)
                 .offset(x: box.minX, y: stage.height - box.maxY)
+            if appearance.type.previousPhrase == true, appearance.type.secondaryLines > 0, !previousText.isEmpty {
+                Text(previousText)
+                    .font(.system(size: max(1, stage.height / 32))).multilineTextAlignment(alignment)
+                    .lineLimit(appearance.type.secondaryLines)
+                    .foregroundStyle(Color(nsColor: DisplayAppearance.color(appearance.type.secondaryRGB)))
+                    .opacity(Double(appearance.type.secondaryOpacity) / 100)
+                    .frame(width: box.width, height: StageText.secondaryHeight(in: content.size, appearance: appearance),
+                           alignment: frameAlignment)
+                    .clipped()
+                    .offset(x: box.minX, y: stage.height - box.maxY - StageText.secondaryHeight(in: content.size, appearance: appearance))
+            }
             if appearance.type.secondaryLines > 0, !nextText.isEmpty {
                 Text(nextText)
                     .font(.system(size: max(1, stage.height / 32)))
@@ -166,7 +231,7 @@ struct StagePreview: View, Equatable {
                     .lineLimit(appearance.type.secondaryLines)
                     .foregroundStyle(Color(nsColor: DisplayAppearance.color(appearance.type.secondaryRGB)))
                     .opacity(Double(appearance.type.secondaryOpacity) / 100)
-                    .frame(width: box.width, height: StageText.secondaryHeight(in: stage, appearance: appearance),
+                    .frame(width: box.width, height: StageText.secondaryHeight(in: content.size, appearance: appearance),
                            alignment: frameAlignment)
                     .clipped()
                     .offset(x: box.minX, y: stage.height - box.minY)
@@ -181,6 +246,24 @@ struct StagePreview: View, Equatable {
         .aspectRatio(16 / 9, contentMode: .fit)
         .clipped()
     }
+    @ViewBuilder
+    private func regionViews(stage: CGSize, content: CGRect) -> some View {
+        if appearance.stageHeader.visible {
+            regionView(appearance.stageHeader, width: stage.width, height: stage.height - content.maxY)
+        }
+        if appearance.stageFooter.visible {
+            regionView(appearance.stageFooter, width: stage.width, height: content.minY)
+                .offset(y: stage.height - content.minY)
+        }
+    }
+
+    private func regionView(_ region: StageRegion, width: CGFloat, height: CGFloat) -> some View {
+        Text(region.text).lineLimit(1).padding(.horizontal, 8)
+            .foregroundStyle(Color(nsColor: DisplayAppearance.color(region.color)))
+            .frame(width: width, height: height)
+            .background(Color(nsColor: DisplayAppearance.color(region.background)).opacity(Double(region.opacity) / 100))
+    }
+
     private var alignment: TextAlignment {
         switch appearance.type.alignment {
         case .left: return .leading
