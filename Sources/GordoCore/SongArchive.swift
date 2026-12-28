@@ -4,7 +4,7 @@ import Foundation
 public enum SongArchive {
     public static let fileExtension = "gordoletras"
     static let format = "gordoletras.songs"
-    static let version = 3
+    static let version = 4
 
     public enum Failure: Error, Equatable, LocalizedError {
         case unrecognized
@@ -38,6 +38,7 @@ public enum SongArchive {
         var start: String
         var lines: [Line]
         var cues: [SongCue]?
+        var timing: SongTiming?
     }
 
     private struct Line: Codable {
@@ -51,11 +52,11 @@ public enum SongArchive {
             Record(id: song.id, title: song.title, frameRate: song.rate.rawValue,
                    start: song.start.description,
                    lines: song.lines.map { Line(tc: $0.time.description, text: $0.text, style: $0.style) },
-                   cues: song.cues.isEmpty ? nil : song.cues)
+                   cues: song.cues.isEmpty ? nil : song.cues, timing: song.timing)
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(Document(format: format, version: records.contains { $0.cues != nil } ? version : 2, songs: records))
+        return try encoder.encode(Document(format: format, version: records.contains { $0.timing != nil } ? version : records.contains { $0.cues != nil } ? 3 : 2, songs: records))
     }
 
     /// All or nothing: one invalid song rejects the whole document.
@@ -77,7 +78,7 @@ public enum SongArchive {
                 guard (8...200).contains(result.style.size), (0...0xffffff).contains(result.style.rgb) else { throw Failure.invalidSong("Estilo no válido") }
                 return result
             }
-            let song = Song(id: record.id, title: record.title, rate: rate, start: start, lines: lines, cues: record.cues ?? [])
+            let song = Song(id: record.id, title: record.title, rate: rate, start: start, lines: lines, cues: record.cues ?? [], timing: record.timing)
             if let problem = song.problems().first {
                 throw Failure.invalidSong("«\(record.title)»: \(problem.reason)")
             }

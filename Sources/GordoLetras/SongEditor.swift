@@ -21,12 +21,13 @@ struct SongEditor: View {
     @State private var paste = ""
     @State private var importing = false
     @State private var editingCues = false
+    @State private var editingTiming = false
     @FocusState private var editing: Int?
 
     private var song: Song {
         let draft = model.draft
         return Song(id: model.selection ?? UUID(), title: draft.title, rate: draft.rate,
-                    start: SongText.timecode(draft.start, rate: draft.rate) ?? Timecode(), lines: draft.lines, cues: draft.cues)
+                    start: SongText.timecode(draft.start, rate: draft.rate) ?? Timecode(), lines: draft.lines, cues: draft.cues, timing: draft.timing)
     }
     private var fps: Int { model.draft.rate.rawValue }
     private var end: Int {
@@ -58,6 +59,15 @@ struct SongEditor: View {
         .controlSize(.small)
         .onChange(of: editing) { if let i = $0 { pick(i, additive: false) } }
         .onChange(of: model.live) { if $0 { anchor = nil; editing = nil; importing = false; editingCues = false } }
+        .sheet(isPresented: $editingTiming) {
+            SongTimingEditor(song: song) { updated in
+                var draft = model.draft
+                draft.lines = updated.lines
+                draft.cues = updated.cues
+                draft.timing = updated.timing
+                model.draft = draft
+            }
+        }
         .sheet(isPresented: $editingCues) {
             CueEditor(song: song, cursor: cursor) { cues in
                 model.draft.cues = cues
@@ -202,6 +212,7 @@ struct SongEditor: View {
             Button("Deshacer") { history(false) }.disabled(!model.canUndo)
             Button("Rehacer") { history(true) }.disabled(!model.canRedo)
             Button("+ Frase") { insert("Frase") }
+            Button("TC y rango…") { anchor = nil; editingTiming = true }
             Button("Indicaciones…") { anchor = nil; editingCues = true }
             Button("+ Blank") { insert("") }
             Button("Eliminar") {

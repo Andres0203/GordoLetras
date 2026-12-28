@@ -69,3 +69,20 @@ final class B08OperationTests: XCTestCase {
         XCTAssertEqual(show.snapshot(at: 0).song, song)
     }
 }
+
+extension B08OperationTests {
+    func testOffsetKeepsLegacyIdentificationRange() throws {
+        var song = Song(title: "Prueba")
+        song.lines = [
+            SongLine(time: song.absolute(10), text: "Entrada"),
+            SongLine(time: song.absolute(100), text: "")
+        ]
+        song.cues = [SongCue(startFrame: 20, endFrame: 30, text: "Indicación")]
+        let range = SongRange(song)
+        XCTAssertTrue(song.offsetEvents(by: 5))
+        XCTAssertEqual(SongRange(song), range)
+        XCTAssertEqual(song.frame(0), 15)
+        XCTAssertEqual(song.cues[0].startFrame, 25)
+        XCTAssertEqual(try SongArchive.decode(SongArchive.encode([song])), [song])
+    }
+}

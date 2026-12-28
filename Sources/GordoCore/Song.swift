@@ -33,6 +33,19 @@ public struct SongCue: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+public struct SongTiming: Codable, Equatable, Sendable {
+    public var identificationStart: Timecode?
+    public var identificationEnd: Timecode?
+    public var lyricsEnd: Timecode?
+
+    public init(identificationStart: Timecode? = nil, identificationEnd: Timecode? = nil,
+                lyricsEnd: Timecode? = nil) {
+        self.identificationStart = identificationStart
+        self.identificationEnd = identificationEnd
+        self.lyricsEnd = lyricsEnd
+    }
+}
+
 /// Why a song cannot be saved or loaded. `line` is the index into `Song.lines`.
 public enum SongProblem: Equatable, Sendable {
     case emptyTitle
@@ -43,10 +56,11 @@ public enum SongProblem: Equatable, Sendable {
     case notAscending(line: Int)
     case invalidText(line: Int)
     case invalidCue(Int)
+    case invalidTiming
 
     public var line: Int? {
         switch self {
-        case .emptyTitle, .invalidStart, .invalidCue: return nil
+        case .emptyTitle, .invalidStart, .invalidCue, .invalidTiming: return nil
         case .invalidTime(let line), .beforeStart(let line), .notAscending(let line), .invalidText(let line):
             return line
         }
@@ -59,6 +73,7 @@ public enum SongProblem: Equatable, Sendable {
         case .invalidTime: return "TC no válido para este frame rate"
         case .beforeStart: return "TC anterior al de inicio (o a 12 horas o más de él)"
         case .notAscending: return "TC igual o anterior al de la línea previa"
+        case .invalidTiming: return "revisa el rango de identificación y el TC de fin de letras"
         case .invalidCue(let index): return "indicación \(index + 1) inválida: revisa el intervalo, el texto y el tamaño de las imágenes"
         case .invalidText: return "texto con líneas vacías, espacios sobrantes o que parecen un TC"
         }
@@ -73,15 +88,17 @@ public struct Song: Equatable, Identifiable, Sendable {
     public var start: Timecode
     public var lines: [SongLine]
     public var cues: [SongCue]
+    public var timing: SongTiming?
 
     public init(id: UUID = UUID(), title: String, rate: FrameRate = .fps25,
-                start: Timecode = Timecode(), lines: [SongLine] = [], cues: [SongCue] = []) {
+                start: Timecode = Timecode(), lines: [SongLine] = [], cues: [SongCue] = [], timing: SongTiming? = nil) {
         self.id = id
         self.title = title
         self.rate = rate
         self.start = start
         self.lines = lines
         self.cues = cues
+        self.timing = timing
     }
 
     /// Phrases are limited to half a day after the start so that "before" and
@@ -116,7 +133,23 @@ public struct Song: Equatable, Identifiable, Sendable {
             if let previous, offset <= previous { found.append(.notAscending(line: index)) }
             previous = offset
         }
+        if let timing {
+            let bounds = [timing.identificationStart, timing.identificationEnd, timing.lyricsEnd].compactMap { $0 }
+            if !bounds.allSatisfy({ $0.isValid(at: rate) }) {
+                found.append(.invalidTiming)
+            } else if let end = timing.identificationEnd,
+                      !Self.validRange(from: timing.identificationStart ?? start, to: end, rate: rate) {
+                found.append(.invalidTiming)
+            } else if let end = timing.lyricsEnd, offset(of: end) >= Self.maximumLength {
+                found.append(.invalidTiming)
+            }
+        }
         return found + cueProblems
+    }
+
+    static func validRange(from start: Timecode, to end: Timecode, rate: FrameRate) -> Bool {
+        let distance = (end.frameNumber(at: rate) - start.frameNumber(at: rate) + rate.framesPerDay) % rate.framesPerDay
+        return distance > 0 && distance < rate.framesPerDay / 2
     }
 
     public var cueProblems: [SongProblem] {

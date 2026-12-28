@@ -9,11 +9,14 @@ public struct SongRange: Equatable, Sendable {
     private let last: Int
 
     public init?(_ song: Song) {
-        guard let last = song.lines.last, last.text.isEmpty,
-              song.lines.contains(where: { !$0.text.isEmpty }),
-              song.problems().isEmpty else { return nil }
-        start = song.start
-        end = last.time
+        let legacyEnd = song.lines.last.flatMap { $0.isBlank ? $0.time : nil }
+        let start = song.timing?.identificationStart ?? song.start
+        guard let end = song.timing?.identificationEnd ?? legacyEnd,
+              song.lines.contains(where: { !$0.isBlank }),
+              song.problems().isEmpty,
+              Song.validRange(from: start, to: end, rate: song.rate) else { return nil }
+        self.start = start
+        self.end = end
         rate = song.rate
         first = start.frameNumber(at: rate)
         self.last = end.frameNumber(at: rate)

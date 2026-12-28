@@ -10,7 +10,7 @@ public enum FrameRate: Int, CaseIterable, Identifiable, Sendable {
     public var framesPerDay: Int { 86_400 * rawValue }
 }
 
-public struct Timecode: Equatable, Sendable {
+public struct Timecode: Codable, Equatable, Sendable {
     public var hours, minutes, seconds, frames: Int
 
     public init(hours: Int = 0, minutes: Int = 0, seconds: Int = 0, frames: Int = 0) {

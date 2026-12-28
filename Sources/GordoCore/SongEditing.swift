@@ -42,6 +42,40 @@ public extension Song {
         }
     }
 
+    /// Compensates song events while retaining an existing identification range.
+    mutating func offsetEvents(by delta: Int) -> Bool {
+        let limit = rate.framesPerDay / 2
+        guard delta.magnitude < UInt(limit) else { return false }
+        var candidate = self
+        if let range = SongRange(self) {
+            var boundaries = timing ?? SongTiming()
+            boundaries.identificationStart = range.start
+            boundaries.identificationEnd = range.end
+            candidate.timing = boundaries
+        }
+        for i in lines.indices {
+            let target = frame(i) + delta
+            guard (0..<limit).contains(target) else { return false }
+            candidate.lines[i].time = absolute(target)
+        }
+        for i in cues.indices {
+            let start = cues[i].startFrame + delta
+            let end = cues[i].endFrame + delta
+            guard start >= 0, end <= limit else { return false }
+            candidate.cues[i].startFrame = start
+            candidate.cues[i].endFrame = end
+        }
+        if let end = timing?.lyricsEnd {
+            let relative = (end.frameNumber(at: rate) - start.frameNumber(at: rate) + rate.framesPerDay)
+                % rate.framesPerDay + delta
+            guard (0..<limit).contains(relative) else { return false }
+            candidate.timing?.lyricsEnd = absolute(relative)
+        }
+        guard candidate.problems().isEmpty else { return false }
+        self = candidate
+        return true
+    }
+
     /// Inserts at `cursor`, or halfway to the next line when that frame is taken
     /// (two seconds later after the last one). Returns the new index.
     mutating func insert(_ text: String, atFrame cursor: Int) -> Int? {

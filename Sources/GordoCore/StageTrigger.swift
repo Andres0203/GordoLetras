@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 public struct StageTrigger: Codable, Equatable, Sendable {
     public enum Placement: String, Codable, CaseIterable, Sendable {
