@@ -17,6 +17,7 @@ struct SongEditor: View {
     var setlist: AnyView?
     var songHeader: AnyView?
     var triggerControls: AnyView?
+    var footer: AnyView?
     @Environment(\.colorScheme) private var scheme
     private var palette: StudioPalette { StudioPalette(dark: scheme == .dark) }
     @GestureState private var drag: (index: Int, dx: CGFloat)?
@@ -70,6 +71,7 @@ struct SongEditor: View {
                     songHeader
                     if !showsInspector { triggerControls }
                     lyrics
+                    footer
                 }
                 .padding(8)
                 .frame(minWidth: 290, idealWidth: 650, maxWidth: .infinity, maxHeight: .infinity)
@@ -93,7 +95,7 @@ struct SongEditor: View {
                     }
                 }
                 .padding(7).background(palette.panel)
-                .frame(minHeight: 145, idealHeight: 175)
+                .frame(minHeight: 180, idealHeight: 195)
             }
         }
         .controlSize(.small)
@@ -220,13 +222,16 @@ struct SongEditor: View {
         let duration = end + 1
         let step = fps * max(1, Int(ceil(86 / (zoom * Double(fps)))))
         let count = (duration - 1) / step + 1
-        return HStack(alignment: .top, spacing: 0) {
-            StudioTimelineLabels(lyricHeight: 30)
+        return GeometryReader { geometry in
+          let lyricHeight = StudioTimelineMetrics.lyric(in: geometry.size.height)
+          let ticks = max(count, Int(ceil(Double(geometry.size.width) / (Double(step) * zoom))))
+          HStack(alignment: .top, spacing: 0) {
+            StudioTimelineLabels(lyricHeight: lyricHeight)
             ScrollViewReader { reader in
                 ScrollView(.horizontal) {
                     ZStack(alignment: .topLeading) {
                         VStack(alignment: .leading, spacing: 3) {
-                            StudioTimelineRuler(count: count, width: Double(step) * zoom) {
+                            StudioTimelineRuler(count: ticks, width: Double(step) * zoom) {
                                 song.absolute($0 * step).description
                             }
                             .gesture(DragGesture(minimumDistance: 0).onChanged {
@@ -235,25 +240,26 @@ struct SongEditor: View {
                             })
                             LazyHStack(spacing: 0) {
                                 Color.clear.frame(width: Double(song.lines.isEmpty ? 0 : song.frame(0)) * zoom)
-                                ForEach(song.lines.indices, id: \.self) { i in block(i) }
-                            }.frame(height: 30)
+                                ForEach(song.lines.indices, id: \.self) { i in block(i, height: lyricHeight) }
+                            }.frame(height: lyricHeight)
                             TimelineCueTrack(cues: song.cues, images: false, zoom: zoom).frame(height: 20)
                             TimelineCueTrack(cues: song.cues, images: true, zoom: zoom).frame(height: 20)
                         }
-                        StudioPalette.playhead.frame(width: 2, height: 101).offset(x: Double(cursor) * zoom)
+                        StudioPalette.playhead.frame(width: 2, height: StudioTimelineMetrics.fixed + lyricHeight).offset(x: Double(cursor) * zoom)
                             .allowsHitTesting(false)
                     }
                 }
                 .onChange(of: followFrame / step) { reader.scrollTo($0, anchor: .center) }
             }
+          }
         }
-        .frame(height: 112)
+        .frame(minHeight: StudioTimelineMetrics.minimum + 12)
         .background(palette.canvas)
         .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(palette.divider.opacity(0.8), lineWidth: 1) }
         .clipped()
     }
 
-    private func block(_ i: Int) -> some View {
+    private func block(_ i: Int, height: CGFloat) -> some View {
         let line = song.lines[i]
         let stop = i + 1 < song.lines.count ? song.frame(i + 1) : end
         let width = max(1, Double(stop - song.frame(i)) * zoom)
@@ -262,7 +268,7 @@ struct SongEditor: View {
         } ?? 0
         return Text(line.isBlank ? "Blank" : line.text)
             .lineLimit(1).padding(.horizontal, 3)
-            .frame(width: width, height: 29, alignment: .leading).clipped()
+            .frame(width: width, height: height - 1, alignment: .leading).clipped()
             .background(line.isBlank ? palette.control : StudioPalette.lyrics.opacity(0.63))
             .foregroundColor(palette.text)
             .overlay { RoundedRectangle(cornerRadius: 3)
@@ -410,41 +416,16 @@ struct SongEditor: View {
 
     private var lyrics: some View {
         VStack(spacing: 4) {
-            ScrollView(.horizontal, showsIndicators: false) {
-              HStack(spacing: 5) {
-                Button("B") { format(.bold) }.accessibilityLabel("Negrita")
-                Button("I") { format(.italic) }.accessibilityLabel("Cursiva")
-                Button("U") { format(.underline) }.accessibilityLabel("Subrayado")
-                Menu("Tipografía") {
-                    ForEach(["Helvetica Neue", "Times New Roman", "Menlo"], id: \.self) { family in
-                        Button(family) { format(.family(family)) }
-                    }
-                }
-                Stepper("\(formatSize) pt", value: $formatSize, in: 8...200)
-                    .onChange(of: formatSize) { format(.size($0)) }
-                ColorPicker("Color", selection: $formatColor, supportsOpacity: false)
-                    .labelsHidden()
-                    .onChange(of: formatColor) { value in
-                        guard let color = NSColor(value).usingColorSpace(.sRGB) else { return }
-                        format(.color(Int(color.redComponent * 255) << 16
-                                      | Int(color.greenComponent * 255) << 8 | Int(color.blueComponent * 255)))
-                    }
-                Menu("Alineación") {
-                    Button("Izquierda") { format(.alignment(0)) }
-                    Button("Centro") { format(.alignment(1)) }
-                    Button("Derecha") { format(.alignment(2)) }
-                }
-                Button("Heredar formato") { format(.clear) }
-                Spacer()
-                Toggle("Capturar TC", isOn: $capture)
-                if capture {
-                    Picker("Fuente TC", selection: $externalCapture) {
-                        Text("Interna").tag(false)
-                        Text("LTC").tag(true)
-                    }.labelsHidden()
-                }
-              }.fixedSize(horizontal: true, vertical: false)
+            formatBar
+            captureBar
+            HStack(spacing: 0) {
+                Text("TC absoluto").padding(.leading, 8)
+                    .frame(width: RichLyricsEditor.rulerWidth, alignment: .leading)
+                Text("Letra").padding(.leading, 17)
+                Spacer(minLength: 0)
             }
+            .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            .padding(.vertical, 3).background(palette.control)
             RichLyricsEditor(lines: $model.draft.lines, command: formatCommand, captureEnabled: capture) {
                 if externalCapture { return model.captureTimecode(song.rate) }
                 let frame = anchor.map {
@@ -452,7 +433,80 @@ struct SongEditor: View {
                 } ?? cursor
                 return song.absolute(frame)
             }
-            .frame(minHeight: 115)
+            .frame(minHeight: 100)
+            .overlay { Rectangle().strokeBorder(palette.divider, lineWidth: 1).allowsHitTesting(false) }
+        }
+    }
+
+    /// One row when it fits, two when the column is narrow; nothing is clipped.
+    private var formatBar: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                characterControls
+                paragraphControls
+                Spacer(minLength: 0)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                characterControls
+                paragraphControls
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var characterControls: some View {
+        HStack(spacing: 4) {
+            formatButton("Negrita", icon: "bold", .bold)
+            formatButton("Cursiva", icon: "italic", .italic)
+            formatButton("Subrayado", icon: "underline", .underline)
+            Menu("Fuente") {
+                ForEach(["Helvetica Neue", "Times New Roman", "Menlo"], id: \.self) { family in
+                    Button(family) { format(.family(family)) }
+                }
+            }.fixedSize()
+            Stepper("\(formatSize) pt", value: $formatSize, in: 8...200)
+                .monospacedDigit().fixedSize()
+                .onChange(of: formatSize) { format(.size($0)) }
+            ColorPicker("Color del texto", selection: $formatColor, supportsOpacity: false)
+                .labelsHidden().help("Color del texto")
+                .onChange(of: formatColor) { value in
+                    guard let color = NSColor(value).usingColorSpace(.sRGB) else { return }
+                    format(.color(Int(color.redComponent * 255) << 16
+                                  | Int(color.greenComponent * 255) << 8 | Int(color.blueComponent * 255)))
+                }
+        }.fixedSize()
+    }
+
+    private var paragraphControls: some View {
+        HStack(spacing: 4) {
+            formatButton("Alinear a la izquierda", icon: "text.alignleft", .alignment(0))
+            formatButton("Centrar", icon: "text.aligncenter", .alignment(1))
+            formatButton("Alinear a la derecha", icon: "text.alignright", .alignment(2))
+            Button("Heredar formato") { format(.clear) }
+                .buttonStyle(StudioButtonStyle()).help("Restablecer el formato del perfil")
+        }.fixedSize()
+    }
+
+    private func formatButton(_ title: String, icon: String, _ operation: LyricFormatting) -> some View {
+        Button { format(operation) } label: { Image(systemName: icon).frame(width: 14, height: 14) }
+            .buttonStyle(StudioButtonStyle()).accessibilityLabel(title).help(title)
+    }
+
+    private var captureBar: some View {
+        HStack(spacing: 6) {
+            Toggle("Capturar TC", isOn: $capture)
+                .toggleStyle(.checkbox).help("Con la captura activa, Espacio marca el TC de la frase")
+            if capture {
+                Picker("Fuente TC", selection: $externalCapture) {
+                    Text("Interna").tag(false)
+                    Text("LTC").tag(true)
+                }.labelsHidden().fixedSize().help("Espacio marca el TC de la frase")
+            }
+            Spacer(minLength: 0)
+            Button { anchor = nil; editingTiming = true } label: {
+                Label("Compensar TC…", systemImage: "arrow.left.arrow.right")
+            }
+            .buttonStyle(StudioButtonStyle()).fixedSize()
+            .help("Desplazar tiempos y ajustar el rango de identificación")
         }
     }
 

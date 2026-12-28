@@ -27,7 +27,15 @@ struct RichLyricsEditor: NSViewRepresentable {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
-        let text = Document(frame: .zero)
+        // TextKit 1 from the start: the timecode ruler reads the layout manager.
+        let storage = NSTextStorage()
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
+        let text = Document(frame: .zero, textContainer: container)
+        text.ownedStorage = storage
+        text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         text.isRichText = true
         text.allowsUndo = true
         text.usesFindBar = true
@@ -42,7 +50,9 @@ struct RichLyricsEditor: NSViewRepresentable {
         scroll.documentView = text
         let ruler = TimecodeRuler(scrollView: scroll, orientation: .verticalRuler)
         ruler.clientView = text
-        ruler.ruleThickness = 104
+        ruler.ruleThickness = RichLyricsEditor.rulerWidth
+        // Since macOS 14 views draw outside their bounds unless told otherwise.
+        if #available(macOS 14.0, *) { ruler.clipsToBounds = true }
         scroll.verticalRulerView = ruler
         scroll.hasVerticalRuler = true
         scroll.rulersVisible = true
@@ -73,12 +83,15 @@ struct RichLyricsEditor: NSViewRepresentable {
         }
     }
 
+    static let rulerWidth: CGFloat = 104
     fileprivate static let source = NSAttributedString.Key("io.gordoletras.lyric-source")
     fileprivate static let attributes = NSAttributedString.Key("io.gordoletras.lyric-attributes")
     fileprivate static let blank = "\u{fffc}"
     fileprivate static let softBreak = "\u{2028}"
 
     final class Document: NSTextView {
+        /// A view built on its own text stack does not keep the storage alive.
+        var ownedStorage: NSTextStorage?
         var capture: (() -> Void)?
         var labels: [Int: String] = [:]
 
@@ -148,29 +161,49 @@ struct RichLyricsEditor: NSViewRepresentable {
         var dark = false
 
         override func drawHashMarksAndLabels(in rect: NSRect) {
+            let area = rect.intersection(bounds)
             DisplayAppearance.color(dark ? 0x2d313a : 0xe5e8ed).setFill()
-            NSBezierPath(rect: rect).fill()
+            NSBezierPath(rect: area).fill()
             guard let text = clientView as? Document,
                   let manager = text.layoutManager, let container = text.textContainer else { return }
             let divider = DisplayAppearance.color(dark ? 0x414753 : 0xc5cbd4)
             divider.setFill()
-            NSBezierPath(rect: CGRect(x: bounds.maxX - 1, y: rect.minY, width: 1, height: rect.height)).fill()
+            NSBezierPath(rect: CGRect(x: bounds.maxX - 1, y: area.minY, width: 1, height: area.height)).fill()
             let sourceText = text.string as NSString
             let origin = text.textContainerOrigin
             let visible = manager.glyphRange(forBoundingRect: text.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y),
                                              in: container)
             let style: [NSAttributedString.Key: Any] = [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
+                .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium),
                 .foregroundColor: DisplayAppearance.color(dark ? 0xc5cbd4 : 0x414753)
             ]
+            let untimed: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: 11),
+                .foregroundColor: NSColor.tertiaryLabelColor
+            ]
+            // As in publish(): only the first phrase that carries an identifier owns its time.
+            // A phrase typed with Return inherits the attribute, never the timecode.
+            var owners: [Int: Int] = [:]
+            var claimed = Set<Int>()
+            var start = 0
+            for part in text.string.components(separatedBy: "\n") {
+                if !part.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, start < sourceText.length,
+                   let id = text.textStorage?.attribute(RichLyricsEditor.source, at: start, effectiveRange: nil) as? Int,
+                   claimed.insert(id).inserted {
+                    owners[start] = id
+                }
+                start += part.utf16.count + 1
+            }
             manager.enumerateLineFragments(forGlyphRange: visible) { _, used, _, glyphs, _ in
                 let offset = manager.characterIndexForGlyph(at: glyphs.location)
                 guard offset < sourceText.length,
                       offset == 0 || sourceText.character(at: offset - 1) == 10 else { return }
-                let id = text.textStorage?.attribute(RichLyricsEditor.source, at: offset, effectiveRange: nil) as? Int
-                let label = id.flatMap { text.labels[$0] } ?? "Sin TC"
+                // Empty rows are not phrases and get no marker.
+                guard sourceText.character(at: offset) != 10 else { return }
+                let label = owners[offset].flatMap { text.labels[$0] } ?? "Sin TC"
                 let point = self.convert(NSPoint(x: origin.x, y: origin.y + used.minY), from: text)
-                label.draw(at: NSPoint(x: 8, y: point.y + 2), withAttributes: style)
+                label.draw(at: NSPoint(x: 8, y: point.y + 2),
+                           withAttributes: label == "Sin TC" ? untimed : style)
             }
         }
     }

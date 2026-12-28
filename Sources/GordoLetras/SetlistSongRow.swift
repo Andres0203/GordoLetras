@@ -16,6 +16,7 @@ struct SetlistSongRow: View {
                     Text(song.timelineHasTimedLyrics ? song.start.description : "Sin tiempos")
                         .font(.caption2.monospacedDigit())
                     if let version { Text(version).font(.caption2.weight(.medium)) }
+                    if isActive { Text("En escena").font(.caption2.weight(.semibold)) }
                 }.foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)

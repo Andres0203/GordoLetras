@@ -44,14 +44,21 @@ struct LiveTimeline: View {
                 Toggle("Seguir LTC", isOn: $followsLTC).toggleStyle(.checkbox)
                 Slider(value: $zoom, in: 0.25...4) { Text("Zoom") }.frame(width: 105)
             }
-            HStack(alignment: .top, spacing: 0) {
-                StudioTimelineLabels(lyricHeight: 30)
-                ScrollViewReader { scroll in
-                    ScrollView(.horizontal) { tracks(working) }
+            GeometryReader { geometry in
+                let lyricHeight = StudioTimelineMetrics.lyric(in: geometry.size.height)
+                HStack(alignment: .top, spacing: 0) {
+                    StudioTimelineLabels(lyricHeight: lyricHeight)
+                    ScrollViewReader { scroll in
+                        ScrollView(.horizontal) {
+                            tracks(working, lyricHeight: lyricHeight, visibleWidth: geometry.size.width)
+                        }
                         .onChange(of: followTick) { if let tick = $0 { scroll.scrollTo(tick, anchor: .center) } }
                         .onAppear { if let tick = followTick { scroll.scrollTo(tick, anchor: .center) } }
+                    }
                 }
-            }.background(palette.canvas)
+            }
+            .frame(minHeight: StudioTimelineMetrics.minimum)
+            .background(palette.canvas)
             if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.red) }
         }
         .padding(7)
@@ -73,7 +80,7 @@ struct LiveTimeline: View {
         rate.rawValue * max(1, Int(ceil(86 / (zoom * Double(rate.rawValue)))))
     }
 
-    private func tracks(_ song: Song) -> some View {
+    private func tracks(_ song: Song, lyricHeight: CGFloat, visibleWidth: CGFloat) -> some View {
         var song = song
         song.lines = song.lines.filter(\.isTimed)
         let rate = song.rate.rawValue
@@ -83,9 +90,11 @@ struct LiveTimeline: View {
             ($0.frameNumber(at: song.rate) - song.start.frameNumber(at: song.rate) + song.rate.framesPerDay)
                 % song.rate.framesPerDay
         }
+        // The ruler always reaches the right edge, also for short songs.
+        let ticks = max(end / tick + 1, Int(ceil(Double(visibleWidth) / (Double(tick) * zoom))))
         return ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 3) {
-                StudioTimelineRuler(count: end / tick + 1, width: Double(tick) * zoom) {
+                StudioTimelineRuler(count: ticks, width: Double(tick) * zoom) {
                     song.absolute($0 * tick).description
                 }
                 LazyHStack(spacing: 0) {
@@ -105,12 +114,12 @@ struct LiveTimeline: View {
                                 if offset != 0 { move(offset) }
                             })
                     }
-                }.frame(height: 30)
+                }.frame(height: lyricHeight)
                 TimelineCueTrack(cues: song.cues, images: false, zoom: zoom).frame(height: 20)
                 TimelineCueTrack(cues: song.cues, images: true, zoom: zoom).frame(height: 20)
             }
             if let cursor, cursor <= end {
-                Rectangle().fill(StudioPalette.playhead).frame(width: 2, height: 101)
+                Rectangle().fill(StudioPalette.playhead).frame(width: 2, height: StudioTimelineMetrics.fixed + lyricHeight)
                     .offset(x: Double(cursor) * zoom).allowsHitTesting(false)
             }
         }

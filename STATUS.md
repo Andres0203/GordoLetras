@@ -208,3 +208,9 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   en Edit distinta de la que está activa con el mismo título. No se modifica el repertorio existente.
 - La coherencia visual se revisa con ventanas de macOS renderizadas con contenido de ensayo.
   La reconexión HDMI y la prueba larga con SoundGrid siguen reservadas al Mac del operador.
+- Segunda pasada de B08.1 sobre las capturas de `ad4a1d7`: la regla de TC pintaba encima del editor
+  (texto, cabecera y formato invisibles desde macOS 14) y la regla del timeline de Live se estiraba hasta
+  descuadrar las pistas. Corregidos ambos, con disparadores con miniatura, controles fijos con texto y
+  acciones de guardado encima del timeline.
+- Sin confirmar: el origen de las canciones repetidas, los espacios anchos y el bloque único en Edit
+  requiere el proyecto del operador. No se modifica el repertorio.

@@ -25,7 +25,6 @@ struct LibraryView: View {
 
     var body: some View {
         editor
-        .padding(8)
         .frame(minWidth: showsSetlist ? 780 : 570, minHeight: 530)
         .background(palette.canvas)
         .confirmationDialog(hiWireTitle,
@@ -126,15 +125,15 @@ struct LibraryView: View {
                 }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
-            VStack(alignment: .leading, spacing: 4) {
-                SongEditor(model: model, showsTimeline: showsTimeline, showsPreview: showsPreview,
-                           showsInspector: showsInspector, workspaceKey: focusMode ? "focus" : "edit",
-                           setlist: showsSetlist ? AnyView(sidebar) : nil,
-                           songHeader: AnyView(songHeader), triggerControls: triggerControls)
-                    .id(model.revision)
-                notices
-                editorActions
-            }
+            SongEditor(model: model, showsTimeline: showsTimeline, showsPreview: showsPreview,
+                       showsInspector: showsInspector, workspaceKey: focusMode ? "focus" : "edit",
+                       setlist: showsSetlist ? AnyView(sidebar) : nil,
+                       songHeader: AnyView(songHeader), triggerControls: triggerControls,
+                       footer: AnyView(VStack(alignment: .leading, spacing: 4) {
+                           notices
+                           editorActions
+                       }))
+                .id(model.revision)
             .confirmationDialog("¿Borrar «\(model.savedDraft.title)»? No se puede deshacer.",
                                 isPresented: $confirmingDelete) {
                 Button("Borrar", role: .destructive) { model.deleteSelected() }
@@ -175,7 +174,9 @@ struct LibraryView: View {
                 .disabled(!model.isDirty)
             Button("Descartar") { model.select(model.selection) }.disabled(!model.isDirty)
             Button("Activar en Manual") { model.activate() }.disabled(model.isDirty)
-            Button("Quitar de escena") { model.deactivate() }.disabled(model.active == nil)
+            Button { model.deactivate() } label: { Image(systemName: "eject") }
+                .accessibilityLabel("Quitar de escena").help("Quitar de escena")
+                .disabled(model.active == nil)
             Spacer(minLength: 0)
             Menu {
                 Button("Exportar…") { model.export(all: false) }.disabled(model.isDirty)

@@ -98,6 +98,9 @@ enum WorkspaceCapture {
             SongLine(time: song.absolute(index * 90), text: text)
         }
         song.lines.append(SongLine(time: song.absolute(750), text: ""))
+        var pending = SongLine(time: Timecode(), text: "Frase pendiente de sincronizar")
+        pending.pendingTiming = true
+        song.lines.append(pending)
         song.cues = [SongCue(startFrame: 125, endFrame: 185, text: "Indicación de prueba")]
         return song
     }

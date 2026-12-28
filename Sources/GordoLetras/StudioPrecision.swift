@@ -43,6 +43,19 @@ struct StudioButtonStyle: ButtonStyle {
     }
 }
 
+/// Lane heights shared by the Edit and Live timelines.
+enum StudioTimelineMetrics {
+    static let ruler: CGFloat = 22
+    static let cue: CGFloat = 20
+    static let spacing: CGFloat = 3
+    static var fixed: CGFloat { ruler + cue * 2 + spacing * 3 }
+    static var minimum: CGFloat { fixed + 30 }
+    /// Leaves room below the tracks for a horizontal scroller.
+    static func lyric(in height: CGFloat) -> CGFloat {
+        min(64, max(30, height - fixed - 12))
+    }
+}
+
 struct StudioTimelineLabels: View {
     var lyricHeight: CGFloat
     @Environment(\.colorScheme) private var scheme
@@ -92,6 +105,8 @@ struct StudioTimelineRuler: View {
                     .id(tick)
             }
         }
+        // A lazy stack takes all the height it is offered and would centre the ruler.
+        .frame(height: StudioTimelineMetrics.ruler)
         .background(palette.panel)
     }
 }

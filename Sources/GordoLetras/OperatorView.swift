@@ -53,6 +53,11 @@ struct OperatorView: View {
             workspaceControls
             status
             Spacer(minLength: 6)
+            if model.outputStatus == .disconnected {
+                Label("HDMI", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption.weight(.bold)).foregroundStyle(palette.danger).fixedSize()
+                    .help("La pantalla de salida está desconectada")
+            }
             Button { connectionsOpen.toggle() } label: {
                 Label("Conexiones", systemImage: "cable.connector")
             }
@@ -64,7 +69,10 @@ struct OperatorView: View {
                     outputSection
                 }.formStyle(.grouped).frame(width: 420, height: 545)
             }
-            Button { clockOpen.toggle() } label: { Label("Reloj", systemImage: "clock") }
+            Button { clockOpen.toggle() } label: {
+                Label(model.clockLabel, systemImage: "clock").monospacedDigit()
+            }
+                .accessibilityLabel("Reloj del show \(model.clockLabel)").help("Reloj del show")
                 .popover(isPresented: $clockOpen) { clockControls.padding().frame(width: 420) }
             Button(action: openDisplayEditor) { Image(systemName: "display") }
                 .accessibilityLabel("Editor de pantalla").help("Abrir Editor de pantalla")
@@ -119,23 +127,14 @@ struct OperatorView: View {
     }
 
     private var triggerGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 64), spacing: 5), count: 4), spacing: 5) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 64), spacing: 4), count: 4), spacing: 4) {
             ForEach(model.triggers.indices, id: \.self) { index in
                 let clip = model.triggers[index]
                 let active = model.snapshot.render.triggerSlot == index
                 Button { model.fireTrigger(index) } label: {
-                    HStack(spacing: 4) {
-                        Text("\(index + 1)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                        if let image = clip.image {
-                            CueImagePreview(data: image, dimmed: false).equatable().frame(width: 22, height: 18)
-                        } else {
-                            Image(systemName: active ? "play.fill" : "bolt").font(.caption2)
-                        }
-                        Text(clip.name.isEmpty ? "Clip" : clip.name).font(.caption2).lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
+                    TriggerTile(number: index + 1, clip: clip, active: active)
                 }
-                .buttonStyle(StudioButtonStyle(selected: active))
+                .buttonStyle(.plain)
                 .help(clip.name.isEmpty ? "Disparador \(index + 1)" : clip.name)
                 .accessibilityAddTraits(active ? [.isSelected] : [])
                 .disabled(!clip.hasContent || model.snapshot.render.fullBlack || model.snapshot.render.showsStandby)
@@ -292,6 +291,8 @@ struct OperatorView: View {
             Text(render.timecode).font(.system(.callout, design: .monospaced)).fixedSize()
             Label(render.syncState == .waiting ? "NO LTC" : render.syncState.rawValue.uppercased(), systemImage: "circle.fill")
                 .font(.caption2.weight(.bold)).foregroundStyle(color(render.syncState))
+            Rectangle().fill(palette.divider).frame(width: 1, height: 16)
+            Text("Modo").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             Text(render.mode.rawValue).font(.caption.weight(.semibold))
                 .foregroundStyle(render.mode == .manual ? palette.warning : palette.text)
                 .padding(.horizontal, 6).padding(.vertical, 3)
@@ -331,31 +332,30 @@ struct OperatorView: View {
 
     private var controls: some View {
         let render = model.snapshot.render
+        let sync = Group {
+            outputButton("Resincronizar", icon: "arrow.clockwise", help: "Resincronizar con LTC (⌘R)") { model.resync() }
+                .keyboardShortcut("r", modifiers: .command)
+            outputButton("Letras", icon: "textformat", help: "Restaurar letras") { model.showLyrics() }
+            outputButton("Standby", icon: "photo", help: "Mostrar imagen de espera",
+                         active: render.showsStandby) { model.toggleStageMode(.standby) }
+        }
+        let blanking = Group {
+            outputButton("Blank Lyrics Only", icon: "textformat.abc", help: "Ocultar solo las letras",
+                         active: render.stageMode == .blankLyrics && !render.fullBlack) { model.toggleStageMode(.blankLyrics) }
+            outputButton("Full Black", icon: "rectangle.fill", help: "Ocultar toda la salida (⌘B)",
+                         active: render.fullBlack, destructive: true) { model.toggleBlack() }
+                .keyboardShortcut("b", modifiers: .command)
+        }
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 5) {
-                outputButton("Resincronizar", icon: "arrow.clockwise", help: "Resincronizar con LTC (⌘R)") { model.resync() }
-                    .keyboardShortcut("r", modifiers: .command)
-                outputButton("Letras", icon: "textformat", help: "Restaurar letras") { model.showLyrics() }
-                outputButton("Standby", icon: "photo", help: "Mostrar imagen de espera", active: render.showsStandby) { model.toggleStageMode(.standby) }
-                outputButton("Blank Lyrics Only", icon: "textformat.abc", help: "Ocultar solo las letras",
-                             active: render.stageMode == .blankLyrics && !render.fullBlack) { model.toggleStageMode(.blankLyrics) }
-                outputButton("Full Black", icon: "rectangle.fill", help: "Ocultar toda la salida (⌘B)",
-                             active: render.fullBlack, destructive: true) { model.toggleBlack() }
-                    .keyboardShortcut("b", modifiers: .command)
-            }.fixedSize(horizontal: true, vertical: false)
-            HStack(spacing: 5) {
-                iconAction("Resincronizar con LTC (⌘R)", icon: "arrow.clockwise") { model.resync() }
-                    .keyboardShortcut("r", modifiers: .command)
-                iconAction("Restaurar letras", icon: "textformat") { model.showLyrics() }
-                iconAction("Standby", icon: "photo", active: render.showsStandby) { model.toggleStageMode(.standby) }
-                iconAction("Blank Lyrics Only", icon: "textformat.abc", active: render.stageMode == .blankLyrics && !render.fullBlack) {
-                    model.toggleStageMode(.blankLyrics)
-                }
-                iconAction("Full Black (⌘B)", icon: "rectangle.fill", active: render.fullBlack, destructive: true) { model.toggleBlack() }
-                    .keyboardShortcut("b", modifiers: .command)
+            HStack(spacing: 5) { sync; blanking }.fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) { sync }.fixedSize(horizontal: true, vertical: false)
+                HStack(spacing: 5) { blanking }.fixedSize(horizontal: true, vertical: false)
             }
         }
-        .padding(.top, 3)
+        .padding(6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.panel, in: RoundedRectangle(cornerRadius: 6))
         // Invisible: they only carry the arrow key shortcuts.
         .background {
             Group {
@@ -377,13 +377,6 @@ struct OperatorView: View {
                               destructive: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) { Label(title, systemImage: icon).fixedSize() }
             .buttonStyle(StudioButtonStyle(selected: active, destructive: destructive)).help(help)
-    }
-
-    private func iconAction(_ title: String, icon: String, active: Bool = false,
-                            destructive: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: icon).frame(width: 18) }
-            .buttonStyle(StudioButtonStyle(selected: active, destructive: destructive))
-            .accessibilityLabel(title).help(title)
     }
 
     private var stageKeysAvailable: Bool { !(NSApp.keyWindow?.firstResponder is NSTextView) }
@@ -417,5 +410,50 @@ struct OperatorView: View {
         case .freewheel: return palette.warning
         case .hold: return palette.danger
         }
+    }
+}
+
+/// A clip slot in the style of a media server: thumbnail over number and name.
+private struct TriggerTile: View {
+    let number: Int
+    let clip: StageTrigger
+    let active: Bool
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let palette = StudioPalette(dark: scheme == .dark)
+        let activeColor = StudioPalette.rgb(0x48b981)
+        VStack(spacing: 0) {
+            ZStack {
+                // Stage content is shown on black, as on the output.
+                (clip.hasContent ? Color.black : palette.canvas)
+                if let image = clip.image {
+                    CueImagePreview(data: image, dimmed: false).equatable()
+                } else if clip.hasContent {
+                    Text(clip.text).font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                        .lineLimit(2).multilineTextAlignment(.center).padding(.horizontal, 3)
+                } else {
+                    Text("Vacío").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .frame(height: 38).clipped()
+            HStack(spacing: 4) {
+                Text("\(number)").font(.caption2.monospacedDigit().weight(.bold))
+                Text(clip.name.isEmpty ? "Clip" : clip.name).font(.caption2.weight(.medium)).lineLimit(1)
+                Spacer(minLength: 0)
+                if active { Image(systemName: "play.fill").font(.caption2) }
+            }
+            .padding(.horizontal, 5).frame(height: 20)
+            .foregroundStyle(active ? Color.black : palette.text)
+            .background(active ? activeColor : palette.control)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .overlay {
+            RoundedRectangle(cornerRadius: 4)
+                .strokeBorder(active ? activeColor : palette.divider, lineWidth: active ? 2 : 1)
+        }
+        .contentShape(Rectangle())
+        .opacity(enabled ? 1 : 0.5)
     }
 }
