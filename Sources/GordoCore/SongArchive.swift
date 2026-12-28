@@ -93,7 +93,7 @@ public enum SongArchive {
             let lines = try record.lines.map { line -> SongLine in
                 let time = line.tc.flatMap { SongText.timecode($0, rate: rate) }
                 guard time != nil || (header.version >= 6 && line.tc == nil && line.pendingTiming == true)
-                else { throw Failure.invalidSong("«\(record.title)»: TC «\(line.tc)»") }
+                else { throw Failure.invalidSong("«\(record.title)»: TC «\(line.tc ?? "sin valor")»") }
                 var result = SongLine(time: time ?? Timecode(), text: line.text)
                 result.style = line.style ?? LineStyle()
                 result.disablesAutomaticGap = line.disablesAutomaticGap

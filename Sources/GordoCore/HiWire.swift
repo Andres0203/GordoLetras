@@ -95,8 +95,10 @@ public struct HiWireProject {
             let id = text(1).flatMap(UUID.init(uuidString:))
             let textArchive = blob(2)
             let timelineArchive = blob(3)
-            let lyrics = decode(textArchive, kind: "letra", title: displayTitle)
-            let timeline = decode(timelineArchive, kind: "timeline", title: displayTitle)
+            let lyrics = sqlite3_column_type(statement, 2) == SQLITE_TEXT
+                ? (text(2) ?? "") : decode(textArchive, kind: "letra", title: displayTitle)
+            let timeline = sqlite3_column_type(statement, 3) == SQLITE_TEXT
+                ? (text(3) ?? "") : decode(timelineArchive, kind: "timeline", title: displayTitle)
             let entries = Self.entries(timeline)
             let source = HiWireSource(sourceID: id, row: id == nil ? sqlite3_column_int64(statement, 4) : nil,
                                       title: rawTitle, textArchive: textArchive, timelineArchive: timelineArchive,

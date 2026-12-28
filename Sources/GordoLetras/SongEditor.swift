@@ -615,6 +615,16 @@ struct SongEditor: View {
 
     private func insert(_ text: String) {
         var value = song
+        if value.startTimecode == nil && value.lines.isEmpty {
+            guard !text.isEmpty else {
+                fail("Asigna el TC de inicio antes de insertar un Blank.")
+                return
+            }
+            var pending = SongLine(time: Timecode(), text: text)
+            pending.pendingTiming = true
+            model.draft.lines.append(pending)
+            return
+        }
         if let position = value.insert(text, atFrame: cursor) { commit(value, [position]) } else { fail() }
     }
 

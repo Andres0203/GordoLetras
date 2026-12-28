@@ -92,7 +92,7 @@ struct SetlistEditor: View {
             }
             Menu("Añadir canción") {
                 ForEach(available) { song in
-                    Button("\(song.title) · \(song.start.description)") { setlists[index].songs.append(song.id) }
+                    Button("\(song.title) · \(song.startTimecode?.description ?? "Sin inicio")") { setlists[index].songs.append(song.id) }
                 }
             }.disabled(available.isEmpty)
         }
