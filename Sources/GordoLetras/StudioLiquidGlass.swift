@@ -89,9 +89,10 @@ private struct StudioGlassBackground: ViewModifier {
 
     private var fallback: some View {
         ZStack {
-            shape.fill(.thinMaterial)
+            shape.fill(colors.panel).opacity(surface == .auxiliary ? 0.48 : 0.12)
+            shape.fill(.thinMaterial).opacity(0.86 - level * 0.34)
             shape.fill(LinearGradient(colors: [
-                colors.glassTint.opacity(0.11 + level * 0.18),
+                colors.glassTint.opacity(0.12 + level * 0.24),
                 colors.panel.opacity(0.90 - level * 0.44)
             ], startPoint: .topLeading, endPoint: .bottomTrailing))
             shape.strokeBorder(colors.reflection.opacity(level * 0.17), lineWidth: 1)
@@ -104,9 +105,10 @@ private struct StudioGlassBackground: ViewModifier {
 struct StudioBackdrop: View {
     let palette: StudioPalette
     @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.studioOpaqueCapture) private var opaqueCapture
 
     var body: some View {
-        LinearGradient(colors: [palette.canvas, opaque ? palette.canvas : palette.depth, palette.canvas],
+        LinearGradient(colors: [palette.canvas, opaque || opaqueCapture ? palette.canvas : palette.depth, palette.canvas],
                        startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }

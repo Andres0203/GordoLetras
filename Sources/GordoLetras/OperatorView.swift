@@ -416,11 +416,11 @@ struct OperatorView: View {
             outputButton("Letras", icon: "textformat", help: "Restaurar letras") { model.showLyrics() }
             outputButton("Standby", icon: "photo", help: "Mostrar imagen de espera",
                          active: render.showsStandby) { model.toggleStageMode(.standby) }
-            Button { model.chooseStandbyImage() } label: { Image(systemName: "photo.badge.plus") }
+        }
+        let standbyImage = Button { model.chooseStandbyImage() } label: { Image(systemName: "photo.badge.plus") }
                 .buttonStyle(StudioButtonStyle())
                 .accessibilityLabel("Elegir imagen de Standby")
                 .help(model.standbyImage == nil ? "Elegir imagen de Standby…" : "Cambiar imagen de Standby…")
-        }
         let clock = Group {
             outputButton("Reloj en salida", icon: "clock", help: "Mostrar u ocultar el reloj en la pantalla de salida",
                          active: model.clockAppearance.visible) { model.toggleClockOnOutput() }
@@ -437,15 +437,15 @@ struct OperatorView: View {
                 .keyboardShortcut("b", modifiers: .command)
         }
         return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 5) { sync; blanking; clock }.fixedSize(horizontal: true, vertical: false)
+            HStack(spacing: 5) { sync; standbyImage; blanking; clock }.fixedSize(horizontal: true, vertical: false)
             VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 5) { sync }.fixedSize(horizontal: true, vertical: false)
+                HStack(spacing: 5) { sync; standbyImage }.fixedSize(horizontal: true, vertical: false)
                 HStack(spacing: 5) { blanking; clock }.fixedSize(horizontal: true, vertical: false)
             }
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 5) { sync }.fixedSize(horizontal: true, vertical: false)
                 HStack(spacing: 5) { blanking }.fixedSize(horizontal: true, vertical: false)
-                HStack(spacing: 5) { clock }.fixedSize(horizontal: true, vertical: false)
+                HStack(spacing: 5) { clock; standbyImage }.fixedSize(horizontal: true, vertical: false)
             }
         }
         .padding(5)

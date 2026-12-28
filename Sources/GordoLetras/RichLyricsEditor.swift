@@ -16,6 +16,7 @@ struct RichLyricsEditor: NSViewRepresentable {
     @Binding var lines: [SongLine]
     let command: LyricFormatCommand?
     let captureEnabled: Bool
+    let undo: (Bool) -> Bool
     let capture: () -> Timecode?
 
     @Environment(\.colorScheme) private var scheme
@@ -70,6 +71,7 @@ struct RichLyricsEditor: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.editor = self
         if coordinator.lastLines != lines { coordinator.reload(text) }
+        text.undoDraft = undo
         text.capture = captureEnabled ? { [weak coordinator, weak text] in
             guard let text else { return }
             coordinator?.stamp(text)
@@ -93,7 +95,16 @@ struct RichLyricsEditor: NSViewRepresentable {
         /// A view built on its own text stack does not keep the storage alive.
         var ownedStorage: NSTextStorage?
         var capture: (() -> Void)?
+        var undoDraft: ((Bool) -> Bool)?
         var labels: [Int: String] = [:]
+
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if event.charactersIgnoringModifiers?.lowercased() == "z",
+               modifiers == .command || modifiers == [.command, .shift],
+               undoDraft?(modifiers.contains(.shift)) == true { return true }
+            return super.performKeyEquivalent(with: event)
+        }
 
         override func keyDown(with event: NSEvent) {
             let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)

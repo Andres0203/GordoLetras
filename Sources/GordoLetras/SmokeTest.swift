@@ -16,6 +16,7 @@ enum SmokeTest {
         }
         precondition(StudioGlassPreset.strength(100, opaque: true) == 0)
         precondition(StudioGlassPreset.strength(65, opaque: false) == 0.65)
+        checkEditOperations()
         checkLargeTextFits()
         checkLocalDisplayInheritance()
         checkLyricAnimations()
@@ -73,6 +74,47 @@ enum SmokeTest {
         }
         print("smoke test finished")
         exit(0)
+    }
+
+    @MainActor
+    private static func checkEditOperations() {
+        let session = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(session)
+        let defaults = UserDefaults(suiteName: session)!
+        defer {
+            defaults.removePersistentDomain(forName: session)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let library = LibraryModel(defaults: defaults, songsDirectory: directory)
+        let first = Song(title: "Ensayo")
+        let second = Song(title: "Versión independiente")
+        library.create(first)
+        library.create(second)
+        library.saveSetlists([ShowSetlist(title: "Lista de ensayo", songs: [first.id, second.id])])
+        library.live = true
+        library.deleteSong(first.id)
+        precondition(library.songs.count == 2, "Song deletion must remain locked during the show")
+        library.live = false
+        library.deleteSong(first.id)
+        precondition(library.songs.map(\.id) == [second.id] && library.selection == second.id)
+        precondition(library.setlists.first?.songs == [second.id])
+
+        let text = RichLyricsEditor.Document(frame: .zero, textContainer: nil)
+        text.undoDraft = { redo in
+            library.restore(redo: redo)
+            return true
+        }
+        func shortcut(_ flags: NSEvent.ModifierFlags) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                             windowNumber: 0, context: nil, characters: "z", charactersIgnoringModifiers: "z",
+                             isARepeat: false, keyCode: 6)!
+        }
+        library.draft.title = "Cambio en el borrador"
+        precondition(text.performKeyEquivalent(with: shortcut(.command)))
+        precondition(library.draft.title == second.title)
+        precondition(text.performKeyEquivalent(with: shortcut([.command, .shift])))
+        precondition(library.draft.title == "Cambio en el borrador")
+        print("Single-song deletion, setlist references and native undo shortcuts checked")
     }
 
     @MainActor

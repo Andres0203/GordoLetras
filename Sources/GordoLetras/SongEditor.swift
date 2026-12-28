@@ -457,7 +457,8 @@ struct SongEditor: View {
             }
             .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             .padding(.vertical, 3).background(palette.control)
-            RichLyricsEditor(lines: $model.draft.lines, command: formatCommand, captureEnabled: capture) {
+            RichLyricsEditor(lines: $model.draft.lines, command: formatCommand, captureEnabled: capture,
+                             undo: undoFromTextEditor) {
                 if externalCapture { return model.captureTimecode(song.rate) }
                 let frame = anchor.map {
                     max(0, min(end, Int((ProcessInfo.processInfo.systemUptime - $0) * Double(fps))))
@@ -563,6 +564,12 @@ struct SongEditor: View {
         if selected != selection { selected = selection }
         let selectedFrame = first.map { String(song.frame($0)) } ?? ""
         if target != selectedFrame { target = selectedFrame }
+    }
+
+    private func undoFromTextEditor(_ redo: Bool) -> Bool {
+        guard redo ? model.canRedo : model.canUndo else { return false }
+        history(redo)
+        return true
     }
 
     private func history(_ redo: Bool) {
