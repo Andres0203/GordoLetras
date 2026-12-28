@@ -91,13 +91,13 @@ final class AppModel: ObservableObject {
             displayAppearance = appearance
             output.appearance = appearance
         }
-        updatePresentationRules()
         if let clock {
             clockAppearance = clock
             defaults.set(try? JSONEncoder().encode(clock), forKey: "clockAppearance")
             output.clockAppearance = clock
             updateClock(at: HostClock.now())
         }
+        updatePresentationRules()
     }
 
     private func updatePresentationRules() {

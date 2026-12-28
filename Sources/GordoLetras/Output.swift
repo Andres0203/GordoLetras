@@ -19,9 +19,8 @@ final class OutputController {
     var onProgramState: (RenderState?) -> Void = { _ in }
 
     var standbyImage: CGImage? { didSet { view.standbyImage = standbyImage } }
-    private var lastAppliedState: RenderState?
-    var appearance = DisplayAppearance() { didSet { refreshAppearance() } }
-    var songAppearances: [UUID: DisplayAppearance] = [:] { didSet { refreshAppearance() } }
+    var appearance = DisplayAppearance()
+    var songAppearances: [UUID: DisplayAppearance] = [:]
     var clockText = "" { didSet { view.clockText = clockText } }
     var clockAppearance = ClockAppearance() { didSet { view.clockAppearance = clockAppearance } }
     var onEscape: () -> Void = {}
@@ -46,7 +45,6 @@ final class OutputController {
         view.scale = screen.backingScaleFactor
         // The first visible frame must use the current content, including Full Black.
         let current = show.render(at: HostClock.now() + offset)
-        lastAppliedState = current
         updateAppearance(for: current)
         view.resetTransitions()
         view.apply(current)
@@ -69,12 +67,6 @@ final class OutputController {
         onProgramState(nil)
     }
 
-    private func refreshAppearance() {
-        guard let state = lastAppliedState else { return }
-        updateAppearance(for: state)
-        view.apply(state)
-    }
-
     private func updateAppearance(for state: RenderState) {
         let settings = (state.songID.flatMap { songAppearances[$0] } ?? appearance)
             .reservingSecondarySpace(state.showsAdjacentPhrases && (!state.nextText.isEmpty || !state.previousText.isEmpty))
@@ -85,7 +77,6 @@ final class OutputController {
     }
 
     private func apply(_ state: RenderState, target: Double) {
-        lastAppliedState = state
         updateAppearance(for: state)
         view.apply(state)
         onProgramState(state)

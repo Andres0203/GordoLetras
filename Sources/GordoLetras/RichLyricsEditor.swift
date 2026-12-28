@@ -80,6 +80,55 @@ struct RichLyricsEditor: NSViewRepresentable {
             }
         }
 
+        override func paste(_ sender: Any?) {
+            let clipboard = NSPasteboard.general
+            guard let data = clipboard.data(forType: .rtf),
+                  data.count <= SongLibrary.maximumImportBytes,
+                  let source = NSAttributedString(rtf: data, documentAttributes: nil),
+                  let storage = textStorage else {
+                super.pasteAsPlainText(sender)
+                return
+            }
+            let range = selectedRange()
+            guard shouldChangeText(in: range, replacementString: source.string) else { return }
+            let pasted = NSMutableAttributedString(attributedString: source)
+            let entire = NSRange(location: 0, length: source.length)
+            source.enumerateAttributes(in: entire) { values, segment, _ in
+                var converted = LyricAttributes()
+                if let font = values[.font] as? NSFont {
+                    converted.font = font.familyName
+                    converted.size = min(200, max(8, Int(font.pointSize.rounded())))
+                    let traits = NSFontManager.shared.traits(of: font)
+                    converted.bold = traits.contains(.boldFontMask)
+                    converted.italic = traits.contains(.italicFontMask)
+                }
+                if let color = (values[.foregroundColor] as? NSColor)?.usingColorSpace(.sRGB) {
+                    converted.rgb = Int(color.redComponent * 255) << 16
+                        | Int(color.greenComponent * 255) << 8 | Int(color.blueComponent * 255)
+                }
+                if let style = values[.underlineStyle] as? Int { converted.underline = style != 0 }
+                if let paragraph = values[.paragraphStyle] as? NSParagraphStyle {
+                    switch paragraph.alignment {
+                    case .left: converted.alignment = 0
+                    case .center: converted.alignment = 1
+                    case .right: converted.alignment = 2
+                    default: break
+                    }
+                }
+                if let bytes = try? JSONEncoder().encode(converted) {
+                    pasted.addAttribute(RichLyricsEditor.attributes, value: bytes, range: segment)
+                }
+            }
+            // Keep the time association of the paragraph receiving the paste.
+            if storage.length > 0, let id = storage.attribute(RichLyricsEditor.source,
+                    at: min(range.location, storage.length - 1), effectiveRange: nil) {
+                pasted.addAttribute(RichLyricsEditor.source, value: id, range: entire)
+            }
+            storage.replaceCharacters(in: range, with: pasted)
+            setSelectedRange(NSRange(location: range.location + pasted.length, length: 0))
+            didChangeText()
+        }
+
         override func draw(_ dirtyRect: NSRect) {
             super.draw(dirtyRect)
             guard let manager = layoutManager, let container = textContainer else { return }

@@ -206,7 +206,7 @@ public final class ShowController: @unchecked Sendable {
                 } else {
                     playback[song.id] = makePlayback(song)
                 }
-                if let range = SongRange(song) { entries.append((song.id, range)) }
+                if let range = playback[song.id]?.range { entries.append((song.id, range)) }
             }
             repertoire = playback
             ranges = entries
