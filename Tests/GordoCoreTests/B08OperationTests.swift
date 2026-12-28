@@ -172,3 +172,27 @@ extension B08OperationTests {
         }
     }
 }
+
+extension B08OperationTests {
+    func testSameTitleVersionsKeepIndependentTimingAndInteriorWhitespace() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var library = SongLibrary(directory: directory)
+        var staged = Song(title: "Ensayo")
+        staged.lines = [
+            SongLine(time: staged.absolute(10), text: "Primera\tseñal"),
+            SongLine(time: staged.absolute(20), text: "Segunda  señal")
+        ]
+        var other = Song(title: "Ensayo")
+        other.lines = [SongLine(time: other.absolute(10), text: "Otra versión")]
+        let data = try SongArchive.encode([staged, other])
+        let firstImport = try library.importSongs(from: data)
+        XCTAssertEqual(Set(firstImport.map(\.id)), Set([staged.id, other.id]))
+        XCTAssertEqual(library.song(staged.id)?.timeline().phrases.count, 2)
+        XCTAssertEqual(library.song(other.id)?.timeline().phrases.count, 1)
+        XCTAssertEqual(library.song(staged.id)?.lines.map(\.text), staged.lines.map(\.text))
+        let extra = try library.importSongs(from: SongArchive.encode([staged]))
+        XCTAssertNotEqual(extra.first?.id, staged.id)
+        XCTAssertEqual(library.songs.count, 3)
+    }
+}

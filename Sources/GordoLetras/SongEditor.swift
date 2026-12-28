@@ -68,13 +68,14 @@ struct SongEditor: View {
                 if let setlist { setlist }
                 VStack(alignment: .leading, spacing: 6) {
                     songHeader
+                    if !showsInspector { triggerControls }
                     lyrics
                 }
                 .padding(8)
                 .frame(minWidth: 290, idealWidth: 650, maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.panel)
                 .background(SplitPersistence(key: "studio.\(workspaceKey).columns").id(workspaceKey))
-                if showsInspector || showsPreview || triggerControls != nil {
+                if showsInspector || showsPreview {
                     inspector
                 }
             }
@@ -161,9 +162,9 @@ struct SongEditor: View {
     private var inspector: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Inspector").font(.headline)
+                Text(showsInspector ? "Inspector" : "Preview").font(.headline)
                 if showsPreview { preview }
-                triggerControls
+                if showsInspector { triggerControls }
                 if showsInspector {
                     Button("TC y rango…") { anchor = nil; editingTiming = true }
                     Button("Indicaciones e imágenes…") { anchor = nil; editingCues = true }

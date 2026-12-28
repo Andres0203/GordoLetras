@@ -197,3 +197,14 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   compositor compartido, transiciones y distribuciones persistentes.
 - La aceptación conjunta de B06–B08 queda pendiente en el Mac del operador con HDMI y SoundGrid.
   Los tiempos de retorno visual y parámetros de clips que siguen en propuesta no se consideran calibrados.
+
+### B08.1 — Corrección visual
+
+- Live integra estado, reloj y conexiones en la barra superior. La botonera queda bajo el preview
+  y el diagnóstico se consulta bajo demanda. Edit prioriza el documento y separa el TC en una regla nativa.
+  Ambos conservan el timeline a todo el ancho inferior.
+- Se distinguen homónimos por ID en Setlist. Las importaciones de archivos pueden conservar copias
+  separadas y HiWire mantiene el espacio interior. Las capturas muestran una canción seleccionada
+  en Edit distinta de la que está activa con el mismo título. No se modifica el repertorio existente.
+- La coherencia visual se revisa con ventanas de macOS renderizadas con contenido de ensayo.
+  La reconexión HDMI y la prueba larga con SoundGrid siguen reservadas al Mac del operador.

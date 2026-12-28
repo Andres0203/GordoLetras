@@ -35,7 +35,6 @@ enum WorkspaceCapture {
         model.library.create(song)
         model.show.setRepertoire(model.library.songs)
         model.selectSong(song.id)
-        model.selectSong(song.id)
         model.show.selectPhrase(2, at: 0)
         model.snapshot = model.show.snapshot(at: 0)
         var clip = StageTrigger()
@@ -49,6 +48,8 @@ enum WorkspaceCapture {
 
         for mode in [WorkspaceMode.edit, .live] {
             for (theme, size) in [(WorkspaceTheme.light, CGSize(width: 900, height: 610)),
+                                  (.light, CGSize(width: 1400, height: 850)),
+                                  (.dark, CGSize(width: 900, height: 610)),
                                   (.dark, CGSize(width: 1400, height: 850))] {
                 defaults.set(mode.rawValue, forKey: "workspaceMode")
                 defaults.set(theme.rawValue, forKey: "workspaceTheme")
