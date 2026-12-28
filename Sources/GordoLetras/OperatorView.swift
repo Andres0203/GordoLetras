@@ -157,7 +157,10 @@ struct OperatorView: View {
                     TriggerTile(number: index + 1, clip: clip, active: active)
                 }
                 .buttonStyle(.plain)
-                .help(clip.name.isEmpty ? "Disparador \(index + 1)" : clip.name)
+                .help(clip.hasContent
+                    ? "\(active ? "Retirar" : "Lanzar") \(clip.name.isEmpty ? "disparador \(index + 1)" : clip.name)"
+                        + (clip.key.map { " (\($0.uppercased()))" } ?? "")
+                    : "Configura este disparador desde el botón …")
                 .accessibilityAddTraits(active ? [.isSelected] : [])
                 .disabled(!clip.hasContent || triggersBlocked)
                 .overlay(alignment: .topTrailing) {

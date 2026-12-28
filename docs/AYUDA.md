@@ -57,7 +57,7 @@
 
 - **Formato del texto en HDMI** ajusta tamaño, color, alineación y posición vertical. El tamaño se calcula respecto a la pantalla completa y se reduce para que el contenido quepa en su región.
 - **Color del botón en Live** identifica el clip en la botonera. **Fondo** configura el color de la región en HDMI.
-- En **Tecla (letra o número)** puedes asignar, por ejemplo, `1` al clip 1 y `2` al clip 2. Un clic derecho en el clip de Live abre también su configuración. La tecla aparece en la casilla. Los atajos de clips se ignoran mientras escribes y en Full Black o Standby.
+- En **Tecla (letra o número)** puedes asignar, por ejemplo, `1` al clip 1 y `2` al clip 2. El botón **…** de cada clip en Live abre su configuración. La tecla aparece en la casilla. Los atajos de clips se ignoran mientras escribes y en Full Black o Standby.
 
 ## Controles de salida
 - **Letras**: vuelve a mostrar las letras.

@@ -329,7 +329,9 @@ final class OutputView: NSView {
 
     private func layoutClockMessage(clockSize: CGFloat, y: CGFloat) {
         guard let style = clockAppearance.message else { return }
-        let size = max(1, min(clockSize, bounds.height * CGFloat(style.size) / 100))
+        let region = clockAppearance.top ? headerBackground.frame : footerBackground.frame
+        let available = region.height > 0 ? region : bounds
+        let size = max(1, min(available.height / 1.35, bounds.height * CGFloat(style.size) / 100))
         var line = LineStyle()
         line.bold = style.bold
         line.italic = style.italic
@@ -346,7 +348,9 @@ final class OutputView: NSView {
         let clockWidth = CGFloat(max(5, clockText.count)) * clockSize * 0.66
         let x = clockAppearance.right ? bounds.width * 0.05 : clock.frame.minX + clockWidth + clockSize * 0.3
         let end = clockAppearance.right ? clock.frame.maxX - clockWidth - clockSize * 0.3 : bounds.width * 0.95
-        clockMessage.frame = CGRect(x: x, y: y + (clockSize - size) / 2, width: max(0, end - x), height: size * 1.35)
+        let height = size * 1.35
+        let vertical = min(max(available.minY, y + (clock.frame.height - height) / 2), available.maxY - height)
+        clockMessage.frame = CGRect(x: x, y: vertical, width: max(0, end - x), height: height)
     }
 
     private func updateClockVisibility() {
@@ -372,6 +376,7 @@ final class OutputView: NSView {
             let size = StageText.fittedSize(item.text, style: item.style, stage: stage, appearance: appearance, runs: item.localFormat)
             layer.string = StageText.attributed(item.text, style: item.style, size: size,
                                                 appearance: appearance, runs: item.localFormat)
+            layer.opacity = item.id == state.phraseIndex ? 1 : 0.88
             layer.isHidden = false
         }
     }
