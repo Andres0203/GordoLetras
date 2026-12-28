@@ -28,6 +28,7 @@ struct RichLyricsEditor: NSViewRepresentable {
         let text = Document(frame: .zero)
         text.isRichText = true
         text.allowsUndo = true
+        text.usesFindBar = true
         text.isAutomaticQuoteSubstitutionEnabled = false
         text.importsGraphics = false
         text.isVerticallyResizable = true

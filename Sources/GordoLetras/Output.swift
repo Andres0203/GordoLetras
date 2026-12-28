@@ -38,13 +38,19 @@ final class OutputController {
         let window = self.window ?? OutputWindow(view: view)
         self.window = window
         window.onEscape = { [weak self] in self?.onEscape() }
+        link?.stop()
+        link = nil
+        guard let display = screen.displayID else { return }
         window.setFrame(screen.frame, display: true)
         view.scale = screen.backingScaleFactor
+        // The first visible frame must use the current content, including Full Black.
+        let current = show.render(at: HostClock.now() + offset)
+        lastAppliedState = current
+        updateAppearance(for: current)
+        view.resetTransitions()
+        view.apply(current)
         // Do not steal keyboard focus from the operator window.
         window.orderFrontRegardless()
-
-        link?.stop()
-        guard let display = screen.displayID else { return }
         link = DisplayLink(display: display, show: show, offset: offset,
                            includeTimecode: showTimecode) { [weak self] state, target, lead in
             MainActor.assumeIsolated {
@@ -141,6 +147,8 @@ final class OutputView: NSView {
     private let previousPhrase = CATextLayer()
     private let header = CATextLayer()
     private let footer = CATextLayer()
+    private let headerBackground = CALayer()
+    private let footerBackground = CALayer()
     private let closingLine = CALayer()
     private let clock = CATextLayer()
     var clockText = "" {
@@ -186,6 +194,10 @@ final class OutputView: NSView {
         triggerText.isWrapped = true
         triggerText.alignmentMode = .center
         triggerText.foregroundColor = NSColor.white.cgColor
+        for background in [headerBackground, footerBackground] {
+            background.isHidden = true
+            layer?.addSublayer(background)
+        }
         for text in [phrase, timecode, cue, nextPhrase, previousPhrase, header, footer, clock] {
             text.alignmentMode = .center
             text.isWrapped = true
@@ -198,7 +210,9 @@ final class OutputView: NSView {
         clock.isHidden = true
         nextPhrase.isHidden = true
         nextPhrase.truncationMode = .end
+        nextPhrase.masksToBounds = true
         previousPhrase.truncationMode = .end
+        previousPhrase.masksToBounds = true
         previousPhrase.isHidden = true
         header.isHidden = true
         footer.isHidden = true
@@ -248,16 +262,20 @@ final class OutputView: NSView {
         previousPhrase.alignmentMode = nextPhrase.alignmentMode
         previousPhrase.contentsScale = scale
         closingLine.frame = CGRect(x: box.midX - box.width / 4, y: box.midY, width: box.width / 2, height: 2)
-        layoutRegion(header, profile: displayAppearance.stageHeader,
-                     frame: CGRect(x: 0, y: stageContent.maxY, width: size.width, height: size.height - stageContent.maxY))
-        layoutRegion(footer, profile: displayAppearance.stageFooter,
-                     frame: CGRect(x: 0, y: 0, width: size.width, height: stageContent.minY))
+        layoutRegion(header, background: headerBackground, profile: displayAppearance.stageHeader,
+                     frame: CGRect(x: 0, y: stageContent.maxY, width: size.width, height: size.height - stageContent.maxY),
+                     reservesClock: clockAppearance.visible && clockAppearance.top)
+        layoutRegion(footer, background: footerBackground, profile: displayAppearance.stageFooter,
+                     frame: CGRect(x: 0, y: 0, width: size.width, height: stageContent.minY),
+                     reservesClock: clockAppearance.visible && !clockAppearance.top)
         let clockSize = size.height * CGFloat(clockAppearance.size) / 100
         clock.fontSize = clockSize
         clock.foregroundColor = DisplayAppearance.color(clockAppearance.rgb).cgColor
+        let clockRegion = clockAppearance.top ? headerBackground.frame : footerBackground.frame
+        let clockY = clockRegion.height > 0 ? clockRegion.midY - clockSize * 0.675
+            : clockAppearance.top ? size.height - clockSize * 2 : size.height * 0.02
         clock.frame = CGRect(x: clockAppearance.right ? size.width * 0.65 : size.width * 0.05,
-                             y: clockAppearance.top ? size.height - clockSize * 2 : size.height * 0.02,
-                             width: size.width * 0.30, height: clockSize * 1.35)
+                             y: clockY, width: size.width * 0.30, height: clockSize * 1.35)
         clock.alignmentMode = clockAppearance.right ? .right : .left
         updatePhrase()
         cue.fontSize = size.height / 32
@@ -270,15 +288,25 @@ final class OutputView: NSView {
         CATransaction.commit()
     }
 
-    private func layoutRegion(_ layer: CATextLayer, profile: StageRegion, frame: CGRect) {
-        layer.frame = frame
+    private func layoutRegion(_ layer: CATextLayer, background: CALayer, profile: StageRegion,
+                              frame: CGRect, reservesClock: Bool) {
+        background.frame = frame
+        background.backgroundColor = DisplayAppearance.color(profile.background)
+            .withAlphaComponent(CGFloat(min(100, max(0, profile.opacity))) / 100).cgColor
+        let reserve = reservesClock ? frame.width * 0.35 : 0
+        layer.frame = CGRect(x: frame.minX + (clockAppearance.right ? 0 : reserve),
+                             y: frame.minY, width: frame.width - reserve, height: frame.height)
         layer.fontSize = max(1, frame.height * 0.45)
         layer.isWrapped = false
+        layer.truncationMode = .end
         layer.contentsScale = scale
         layer.string = profile.text
         layer.foregroundColor = DisplayAppearance.color(profile.color).cgColor
-        layer.backgroundColor = DisplayAppearance.color(profile.background)
-            .withAlphaComponent(CGFloat(min(100, max(0, profile.opacity))) / 100).cgColor
+    }
+
+    func resetTransitions() {
+        phrase.removeAllAnimations()
+        phraseWasVisible = false
     }
 
     private func animatePhrase() {
@@ -364,6 +392,8 @@ final class OutputView: NSView {
         previousPhrase.string = state.previousText
         header.isHidden = !allowsTimecode || !displayAppearance.stageHeader.visible
         footer.isHidden = !allowsTimecode || !displayAppearance.stageFooter.visible
+        headerBackground.isHidden = header.isHidden
+        footerBackground.isHidden = footer.isHidden
         clockAllowed = allowsTimecode
         clock.isHidden = !clockAllowed || clockText.isEmpty
         if state.cueImage != imageData {

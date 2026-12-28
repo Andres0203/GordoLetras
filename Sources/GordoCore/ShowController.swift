@@ -261,6 +261,7 @@ public final class ShowController: @unchecked Sendable {
     }
 
     private func selectLocked(_ playback: Playback, at time: Double) {
+        triggerPlayback.advance(to: time, songID: playback.song?.id)
         selected = playback
         clock.pause(at: time)
         clock.seek(to: playback.origin, at: time)

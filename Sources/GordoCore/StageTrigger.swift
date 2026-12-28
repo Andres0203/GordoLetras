@@ -75,7 +75,7 @@ public struct TriggerPlayback: Equatable, Sendable {
     }
 
     public func visible(at time: Double, songID: UUID?) -> StageTrigger? {
-        guard let clip, clip.survivesSongChange || self.songID == songID,
+        guard let clip, clip.survivesSongChange || songID == nil || self.songID == songID,
               expiresAt.map({ time < $0 }) ?? true else { return nil }
         return clip
     }

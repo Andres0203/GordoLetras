@@ -2,7 +2,7 @@ import AppKit
 import GordoCore
 import SwiftUI
 
-/// Technical interface only; the visual design belongs to a later block.
+/// Live workspace. Browsing and timing drafts stay separate from program output.
 struct OperatorView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var library: LibraryModel
@@ -23,25 +23,38 @@ struct OperatorView: View {
 
     var body: some View {
         VStack(spacing: 4) {
-          VSplitView {
-            mainPanels.background(SplitPersistence(key: "split.live.timeline"))
-            if showsTimeline, let song = library.songs.first(where: { $0.id == consultedSong }) ?? model.snapshot.song {
-                LiveTimeline(song: song, timecode: model.snapshot.render.timecode,
-                             canEdit: song.id == model.snapshot.song?.id,
-                             apply: library.applyTimeline)
-                    .frame(minHeight: 150, idealHeight: 195)
+            VSplitView {
+                mainPanels.background(SplitPersistence(key: "split.live.timeline"))
+                if showsTimeline, let song = library.songs.first(where: { $0.id == consultedSong }) ?? model.snapshot.song {
+                    LiveTimeline(song: song, timecode: model.snapshot.render.timecode,
+                                 canEdit: song.id == model.snapshot.song?.id,
+                                 apply: library.applyTimeline)
+                        .frame(minHeight: 150, idealHeight: 195)
+                }
             }
-          }
-          if showsTriggers {
-            HStack {
-              ForEach(model.triggers.indices, id: \.self) { i in
-                  let clip = model.triggers[i]
-                  Button("\(i + 1) · \(clip.name.isEmpty ? "Clip" : clip.name)") { model.fireTrigger(i) }
-                      .tint(model.snapshot.render.triggerSlot == i ? .blue : .secondary)
-                      .disabled(!clip.hasContent || model.snapshot.render.fullBlack || model.snapshot.render.showsStandby)
-              }
-            }.controlSize(.small).padding(6)
-          }
+            if showsTriggers {
+                HStack {
+                    ForEach(model.triggers.indices, id: \.self) { i in
+                        let clip = model.triggers[i]
+                        let active = model.snapshot.render.triggerSlot == i
+                        Button { model.fireTrigger(i) } label: {
+                            VStack(spacing: 2) {
+                                if let image = clip.image {
+                                    CueImagePreview(data: image, dimmed: false).equatable()
+                                        .frame(width: 35, height: 18)
+                                } else {
+                                    Image(systemName: active ? "play.fill" : "bolt")
+                                }
+                                Text("\(i + 1) · \(clip.name.isEmpty ? "Clip" : clip.name)").lineLimit(1)
+                            }.frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(active ? .blue : .gray)
+                        .accessibilityAddTraits(active ? [.isSelected] : [])
+                        .disabled(!clip.hasContent || model.snapshot.render.fullBlack || model.snapshot.render.showsStandby)
+                    }
+                }.controlSize(.small).padding(6)
+            }
         }
         .frame(minWidth: 1120, minHeight: 670)
     }
@@ -294,10 +307,12 @@ struct OperatorView: View {
     private var controls: some View {
         HStack {
             Button("Resincronizar (⌘R)") { model.resync() }
+                .keyboardShortcut("r", modifiers: .command)
             Button("Letras") { model.showLyrics() }
             Button(model.snapshot.render.fullBlack ? "Quitar Full Black (⌘B)" : "Full Black (⌘B)") {
                 model.toggleBlack()
             }
+            .keyboardShortcut("b", modifiers: .command)
             Text("← → cambian de frase").font(.caption).foregroundColor(.secondary)
         }
         // Invisible: they only carry the arrow key shortcuts.

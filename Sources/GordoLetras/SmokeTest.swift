@@ -14,6 +14,7 @@ enum SmokeTest {
             exit(1)
         }
         checkLargeTextFits()
+        checkLocalDisplayInheritance()
         print("input devices: \(HAL.inputDevices().map(\.name))")
         print("screens: \(NSScreen.screens.map(\.localizedName))")
 
@@ -67,6 +68,27 @@ enum SmokeTest {
         }
         print("smoke test finished")
         exit(0)
+    }
+
+    private static func checkLocalDisplayInheritance() {
+        let text = "Prueba de formato"
+        var appearance = DisplayAppearance()
+        appearance.type.activeRGB = 0xabcdef
+        var local = LyricAttributes()
+        local.rgb = 0x43af90
+        local.underline = true
+        let run = LyricRun(location: 0, length: 6, attributes: local)
+        let formatted = StageText.attributed(text, style: LineStyle(), size: 26, appearance: appearance, runs: [run])
+        guard (formatted.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
+                == DisplayAppearance.color(0x43af90),
+              (formatted.attribute(.foregroundColor, at: 7, effectiveRange: nil) as? NSColor)
+                == DisplayAppearance.color(0xabcdef),
+              (formatted.attribute(.underlineStyle, at: 0, effectiveRange: nil) as? Int) == 1,
+              formatted.attribute(.underlineStyle, at: 7, effectiveRange: nil) == nil else {
+            print("FAIL: local display color and inherited profile color")
+            exit(1)
+        }
+        print("rich lyric format inheritance checked")
     }
 
     /// Oversized phrases must shrink until CoreText can lay out every character.

@@ -189,3 +189,11 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 - Añadidos tipografía, alineación, espaciado, colores, frase siguiente, transición y perfiles por canción.
   El reloj del show ofrece Elapsed y Remain, inicio y pausa manuales y ajustes globales de posición, tamaño y color.
   Sigue pendiente la aprobación gráfica definitiva de las maquetas y la sesión física conjunta B06–B08.
+
+### B08 — Revisión de la especificación aprobada
+
+- Referencia de implementación: especificación visual en `205dfb7`. El PR #6 incorpora editor
+  continuo, captura y compensación por frames, edición autorizada en Live, clips, perfiles reutilizables,
+  compositor compartido, transiciones y distribuciones persistentes.
+- La aceptación conjunta de B06–B08 queda pendiente en el Mac del operador con HDMI y SoundGrid.
+  Los tiempos de retorno visual y parámetros de clips que siguen en propuesta no se consideran calibrados.

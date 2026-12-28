@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 @testable import GordoCore
 
 final class B08OperationTests: XCTestCase {
@@ -149,5 +152,23 @@ extension B08OperationTests {
         XCTAssertEqual(reopened.timeline().phrases.map(\.text), [formatted.text])
         XCTAssertEqual(reopened.timeline().phrases.first?.localFormat, formatted.localFormat)
         XCTAssertEqual(SongRange(reopened)?.end, song.absolute(40))
+    }
+}
+
+extension B08OperationTests {
+    func testAllTriggerLayoutsStayWithinStage() {
+        let bounds = CGRect(x: 40, y: 30, width: 1000, height: 580)
+        var clip = StageTrigger()
+        for placement in StageTrigger.Placement.allCases {
+            clip.placement = placement
+            let layout = clip.layout(in: bounds)
+            XCTAssertTrue(bounds.contains(layout.clip))
+            if placement == .full {
+                XCTAssertTrue(layout.lyrics.isEmpty)
+            } else {
+                XCTAssertTrue(bounds.contains(layout.lyrics))
+                XCTAssertTrue(layout.lyrics.intersection(layout.clip).isEmpty)
+            }
+        }
     }
 }

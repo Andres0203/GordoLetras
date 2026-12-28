@@ -145,17 +145,24 @@ struct WorkspaceCommands: Commands {
             Button("Importar HiWire o canciones…") { model.library.importFile() }
             Button("Exportar canciones…") { model.library.export(all: true) }
         }
+        CommandGroup(after: .textEditing) {
+            Button("Buscar o reemplazar…") {
+                let item = NSMenuItem()
+                item.tag = NSTextFinder.Action.showFindInterface.rawValue
+                NSApp.sendAction(NSSelectorFromString("performTextFinderAction:"), to: nil, from: item)
+            }.keyboardShortcut("f")
+        }
         CommandMenu("Canción") {
             Button("Abrir Setlist") { openWindow(id: "library") }.keyboardShortcut("l")
             Button("Seleccionar en Manual") { model.library.activate() }
             Button("Quitar de escena") { model.library.deactivate() }
         }
         CommandMenu("Show") {
-            Button("Resincronizar con LTC") { model.resync() }.keyboardShortcut("r")
+            Button("Resincronizar con LTC") { model.resync() }
             Button("Letras") { model.showLyrics() }
             Button("Standby") { model.toggleStageMode(.standby) }
             Button("Blank Lyrics Only") { model.toggleStageMode(.blankLyrics) }
-            Button("Full Black") { model.toggleBlack() }.keyboardShortcut("b")
+            Button("Full Black") { model.toggleBlack() }
             Button("Iniciar o pausar reloj") { model.toggleClock() }
         }
         CommandMenu("Configuración") {

@@ -46,7 +46,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var triggers = Array(repeating: StageTrigger(), count: 8)
 
     func saveTrigger(_ trigger: StageTrigger, at slot: Int) {
-        guard triggers.indices.contains(slot), snapshot.render.triggerSlot != slot else { return }
+        guard triggers.indices.contains(slot) else { return }
         triggers[slot] = trigger
         defaults.set(try? JSONEncoder().encode(triggers), forKey: "showTriggers")
     }

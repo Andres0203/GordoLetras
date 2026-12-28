@@ -85,3 +85,16 @@ la canción en Manual y que ⌘R devuelve el control al LTC.
   Probar Elapsed al cambiar de canción y con LTC desconectado. Comprobar visibilidad, posición y color en HDMI.
 - Cambiar con LTC entre una canción con perfil propio y otra con perfil global. Comparar el preview y HDMI
   con las transiciones de corte, fundido y desplazamiento fluido. Verificar Full Black durante cada transición.
+
+### B08. Validación física conjunta de B06–B08
+
+- Importar canciones sintéticas o material local de ensayo. Comprobar formato parcial, captura a
+  25/30 fps y compensación sin cambiar el rango de identificación.
+- En plena captura, explorar la lista, saltar a una frase con un clic, usar Inicio y Fin y volver a
+  LTC con ⌘R. Autorizar cambios de tiempos y alternar Aplicar y Descartar vigilando HDMI y el reloj.
+- Probar clips manuales, temporizados y persistentes entre canciones. Verificar las siete composiciones
+  con reloj e información fija, y las prioridades de Letras, Standby, Blank Lyrics Only y Full Black.
+- Validar títulos, cierres, anticipación, vacíos y todas las transiciones con frases largas y saltos
+  LTC. Cambiar de perfil y verificar el preview frente a la salida. Desconectar y reconectar HDMI.
+- Verificar búsqueda, atajos sin conflicto con campos de texto, restauración de la distribución,
+  perfiles y apariencia clara/oscura. Medir fluidez durante un ensayo largo con SoundGrid.

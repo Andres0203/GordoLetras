@@ -12,6 +12,7 @@ struct LiveTimeline: View {
     @State private var draft: Song?
     @State private var selection: Int?
     @State private var zoom = 1.0
+    @State private var followsLTC = true
     @State private var error = ""
 
     private var working: Song { draft ?? song }
@@ -38,10 +39,13 @@ struct LiveTimeline: View {
                     } label: { Label("Autorizar edición", systemImage: "lock") }
                     .disabled(!canEdit)
                 }
+                Toggle("Seguir LTC", isOn: $followsLTC).toggleStyle(.checkbox)
                 Slider(value: $zoom, in: 0.25...4) { Text("Zoom") }.frame(width: 105)
             }
-            ScrollView(.horizontal) {
-                tracks(working)
+            ScrollViewReader { scroll in
+                ScrollView(.horizontal) { tracks(working) }
+                    .onChange(of: followTick) { if let tick = $0 { scroll.scrollTo(tick, anchor: .center) } }
+                    .onAppear { if let tick = followTick { scroll.scrollTo(tick, anchor: .center) } }
             }
             if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.red) }
         }
@@ -51,12 +55,24 @@ struct LiveTimeline: View {
         .onChange(of: canEdit) { if !$0 { discard() } }
     }
 
+    private var followTick: Int? {
+        guard followsLTC, draft == nil, let tc = Timecode(timecode, rate: working.rate) else { return nil }
+        let rate = working.rate
+        let relative = (tc.frameNumber(at: rate) - working.start.frameNumber(at: rate) + rate.framesPerDay)
+            % rate.framesPerDay
+        return relative < rate.framesPerDay / 2 ? relative / tickFrames(for: rate) : nil
+    }
+
+    private func tickFrames(for rate: FrameRate) -> Int {
+        rate.rawValue * max(1, Int(ceil(74 / (zoom * Double(rate.rawValue)))))
+    }
+
     private func tracks(_ song: Song) -> some View {
         var song = song
         song.lines = song.lines.filter(\.isTimed)
         let rate = song.rate.rawValue
         let end = max(song.lines.indices.last.map(song.frame) ?? 0, song.cues.last?.endFrame ?? 0) + rate * 2
-        let tick = rate * max(1, Int(ceil(74 / (zoom * Double(rate)))))
+        let tick = tickFrames(for: song.rate)
         let cursor = Timecode(timecode, rate: song.rate).map {
             ($0.frameNumber(at: song.rate) - song.start.frameNumber(at: song.rate) + song.rate.framesPerDay)
                 % song.rate.framesPerDay
@@ -67,7 +83,7 @@ struct LiveTimeline: View {
                     ForEach(0...end / tick, id: \.self) { i in
                         Text(song.absolute(i * tick).description)
                             .font(.caption.monospacedDigit()).lineLimit(1)
-                            .frame(width: Double(tick) * zoom, alignment: .leading)
+                            .frame(width: Double(tick) * zoom, alignment: .leading).id(i)
                     }
                 }.frame(height: 18)
                 LazyHStack(spacing: 0) {
