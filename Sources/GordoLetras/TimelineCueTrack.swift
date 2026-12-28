@@ -7,6 +7,7 @@ struct TimelineCueTrack: View {
     let zoom: Double
     var edit: ((UUID) -> Void)? = nil
     var move: ((UUID, Int) -> Void)? = nil
+    var remove: ((UUID, Bool) -> Void)? = nil
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -31,13 +32,13 @@ struct TimelineCueTrack: View {
             .frame(width: max(2, Double(cue.endFrame - cue.startFrame) * zoom), alignment: .leading)
             .frame(maxHeight: .infinity)
             .foregroundStyle(palette.text)
-            .background(color.opacity(0.66))
+            .background(palette.track(color))
             .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(palette.divider, lineWidth: 1) }
             .clipShape(RoundedRectangle(cornerRadius: 3))
         if let edit, let move {
             content
                 .onTapGesture(count: 2) { edit(cue.id) }
-                .gesture(DragGesture(minimumDistance: 4).onEnded { drag in
+                .simultaneousGesture(DragGesture(minimumDistance: 4).onEnded { drag in
                     let frames = Int((drag.translation.width / zoom).rounded())
                     if frames != 0 { move(cue.id, frames) }
                 })
@@ -45,6 +46,12 @@ struct TimelineCueTrack: View {
                     Button("Personalizar…") { edit(cue.id) }
                     Button("Adelantar 1 frame") { move(cue.id, -1) }
                     Button("Atrasar 1 frame") { move(cue.id, 1) }
+                    if let remove {
+                        Divider()
+                        Button(images ? "Borrar imagen" : "Borrar indicación", role: .destructive) {
+                            remove(cue.id, images)
+                        }
+                    }
                 }
                 .help("\(label) · doble clic para personalizar · arrastra para mover")
         } else {

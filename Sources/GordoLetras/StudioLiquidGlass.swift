@@ -1,0 +1,166 @@
+import SwiftUI
+
+enum StudioGlassPreset: Int, CaseIterable {
+    case studio = 0, subtle = 35, glass = 65, intense = 100
+
+    static let storageKey = "studioGlassIntensity"
+
+    var title: String {
+        switch self {
+        case .studio: return "Studio"
+        case .subtle: return "Sutil"
+        case .glass: return "Glass"
+        case .intense: return "Intenso"
+        }
+    }
+
+    static func strength(_ value: Int, opaque: Bool) -> Double {
+        opaque ? 0 : Double(min(100, max(0, value))) / 100
+    }
+}
+
+enum StudioGlassSurface: Equatable {
+    case toolbar, pane, floating, auxiliary
+}
+
+extension View {
+    func studioGlass(_ surface: StudioGlassSurface = .pane) -> some View {
+        modifier(StudioGlassBackground(surface: surface))
+    }
+}
+
+/// One material per surface. The timeline body and stage compositor stay outside these effects.
+private struct StudioGlassBackground: ViewModifier {
+    let surface: StudioGlassSurface
+    @AppStorage(StudioGlassPreset.storageKey) private var intensity = StudioGlassPreset.glass.rawValue
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    private var colors: StudioPalette { StudioPalette(dark: scheme == .dark) }
+    private var level: Double { StudioGlassPreset.strength(intensity, opaque: reduceTransparency) }
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: surface == .floating ? 9 : 0)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .background { material }
+            .overlay(alignment: .top) {
+                if level > 0 {
+                    Rectangle()
+                        .fill(LinearGradient(colors: [.clear, colors.reflection.opacity(0.34 * level), .clear],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(height: 1)
+                        .padding(.horizontal, surface == .floating ? 6 : 0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+    }
+
+    @ViewBuilder private var material: some View {
+        if level == 0 {
+            shape.fill(colors.panel)
+        } else {
+            #if compiler(>=6.2)
+            if #available(macOS 26.0, *), surface == .floating {
+                shape.fill(.clear)
+                    .glassEffect(.regular.tint(colors.glassTint.opacity(0.25 * level)), in: shape)
+            } else {
+                fallback
+            }
+            #else
+            fallback
+            #endif
+        }
+    }
+
+    private var fallback: some View {
+        ZStack {
+            shape.fill(.thinMaterial)
+            shape.fill(LinearGradient(colors: [
+                colors.glassTint.opacity(0.11 + level * 0.18),
+                colors.panel.opacity(0.90 - level * 0.44)
+            ], startPoint: .topLeading, endPoint: .bottomTrailing))
+            shape.strokeBorder(colors.reflection.opacity(level * 0.17), lineWidth: 1)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+struct StudioBackdrop: View {
+    let palette: StudioPalette
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+
+    var body: some View {
+        LinearGradient(colors: [palette.canvas, opaque ? palette.canvas : palette.depth, palette.canvas],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+}
+
+struct StudioAppearanceView: View {
+    @AppStorage("workspaceTheme") private var theme = WorkspaceTheme.automatic
+    @AppStorage(StudioGlassPreset.storageKey) private var intensity = StudioGlassPreset.glass.rawValue
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+
+    var body: some View {
+        let palette = StudioPalette(dark: (theme.scheme ?? scheme) == .dark)
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Apariencia").font(.title2.weight(.semibold))
+            Picker("Tema", selection: $theme) {
+                ForEach(WorkspaceTheme.allCases, id: \.self) { theme in
+                    Text(theme == .automatic ? "Sistema" : theme.rawValue).tag(theme)
+                }
+            }.pickerStyle(.segmented)
+            HStack {
+                Slider(value: Binding(get: { Double(intensity) }, set: { intensity = Int($0) }),
+                       in: 0...100, step: 1) {
+                    Text("Intensidad de cristal")
+                }.accessibilityValue("\(intensity) por ciento")
+                Text("\(intensity) %").monospacedDigit().frame(width: 50, alignment: .trailing)
+            }.disabled(opaque)
+            HStack {
+                ForEach(StudioGlassPreset.allCases, id: \.self) { preset in
+                    Button(preset.title) { intensity = preset.rawValue }
+                        .buttonStyle(StudioButtonStyle(selected: intensity == preset.rawValue))
+                        .help("\(preset.title) · \(preset.rawValue) %")
+                }
+            }.disabled(opaque)
+            HStack {
+                Image(systemName: "waveform.path")
+                Text("01:12:34:12").monospacedDigit()
+                Spacer()
+                Label("LTC", systemImage: "circle.fill").foregroundStyle(palette.locked)
+            }.padding(12).studioGlass(.floating)
+            if opaque {
+                Text("Reducir transparencia está activado en macOS.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("Restaurar valores predeterminados") {
+                    theme = .automatic
+                    intensity = StudioGlassPreset.glass.rawValue
+                }
+                Spacer()
+                Button("Cerrar") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(18)
+        .frame(minWidth: 475)
+        .studioGlass(.auxiliary)
+        .background(StudioBackdrop(palette: palette))
+        .preferredColorScheme(theme.scheme)
+    }
+}
+
+struct StudioClipButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.78 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}

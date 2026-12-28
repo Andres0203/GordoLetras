@@ -49,7 +49,7 @@ struct OperatorView: View {
             }
         }
         .frame(minWidth: 780, minHeight: 510)
-        .background(palette.canvas)
+        .background(StudioBackdrop(palette: palette))
         .background(TriggerKeyMonitor(keys: model.triggers.map(\.key), fire: fireFromKeyboard))
         .sheet(item: $editedTrigger) { slot in
             TriggerEditor(clip: model.triggers[slot.id]) { model.saveTrigger($0, at: slot.id) }
@@ -69,19 +69,21 @@ struct OperatorView: View {
             Button { connectionsOpen.toggle() } label: {
                 Label("Conexiones", systemImage: "cable.connector")
             }
+            .studioGlass(.floating)
             .help("Entrada LTC y pantalla HDMI")
             .popover(isPresented: $connectionsOpen) {
                 Form {
                     inputSection
                     timingSection
                     outputSection
-                }.formStyle(.grouped).frame(width: 420, height: 545)
+                }.formStyle(.grouped).frame(width: 420, height: 545).studioGlass(.auxiliary)
             }
             Button { clockOpen.toggle() } label: {
                 Label(model.clockLabel, systemImage: "clock").monospacedDigit()
             }
+                .studioGlass(.floating)
                 .accessibilityLabel("Reloj del show \(model.clockLabel)").help("Reloj del show")
-                .popover(isPresented: $clockOpen) { clockControls.padding(16).frame(width: 475) }
+                .popover(isPresented: $clockOpen) { clockControls.padding(16).frame(width: 475).studioGlass(.auxiliary) }
             Button { openWindow(id: "help") } label: { Image(systemName: "questionmark.circle") }
                 .accessibilityLabel("Ayuda").help("Ayuda de GordoLetras")
             Button(action: openDisplayEditor) { Image(systemName: "display") }
@@ -89,12 +91,12 @@ struct OperatorView: View {
             if showsInspector {
                 Button { diagnosticsOpen.toggle() } label: { Image(systemName: "waveform.path.ecg") }
                     .accessibilityLabel("Diagnóstico").help("Mostrar diagnóstico y exportar el registro")
-                    .popover(isPresented: $diagnosticsOpen) { diagnostics.padding().frame(width: 485) }
+                    .popover(isPresented: $diagnosticsOpen) { diagnostics.padding().frame(width: 485).studioGlass(.auxiliary) }
             }
         }
         .buttonStyle(StudioButtonStyle())
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(.bar)
+        .studioGlass(.toolbar)
     }
 
     private var mainPanels: some View {
@@ -102,7 +104,7 @@ struct OperatorView: View {
             if showsSongList {
                 liveSetlist
                     .frame(minWidth: 158, idealWidth: 230, maxWidth: 370)
-                    .background(palette.panel)
+                    .studioGlass()
             }
             VStack(spacing: 0) {
                 ScrollView {
@@ -129,7 +131,7 @@ struct OperatorView: View {
                     .equatable()
                     .padding(8)
                     .frame(minWidth: 205, idealWidth: 390)
-                    .background(palette.panel)
+                    .studioGlass()
             }
         }
         .frame(minHeight: 325)
@@ -156,7 +158,7 @@ struct OperatorView: View {
                 Button { model.fireTrigger(index) } label: {
                     TriggerTile(number: index + 1, clip: clip, active: active)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(StudioClipButtonStyle())
                 .help(clip.hasContent
                     ? "\(active ? "Retirar" : "Lanzar") \(clip.name.isEmpty ? "disparador \(index + 1)" : clip.name)"
                         + (clip.key.map { " (\($0.uppercased()))" } ?? "")
@@ -448,7 +450,7 @@ struct OperatorView: View {
         }
         .padding(5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.panel, in: RoundedRectangle(cornerRadius: 6))
+        .studioGlass(.floating)
         // Invisible: they only carry the arrow key shortcuts.
         .background {
             Group {
@@ -545,12 +547,18 @@ private struct TriggerTile: View {
             }
             .padding(.horizontal, 5).frame(height: 20)
             .foregroundStyle(active ? Color.black : palette.text)
-            .background(active ? activeColor : padColor?.opacity(0.32) ?? palette.control)
+            .background(LinearGradient(colors: active
+                ? [activeColor.opacity(0.82), activeColor]
+                : [padColor?.opacity(0.42) ?? palette.glassTint.opacity(0.26), palette.control],
+                startPoint: .top, endPoint: .bottom))
         }
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .overlay {
             RoundedRectangle(cornerRadius: 4)
                 .strokeBorder(active ? activeColor : padColor ?? palette.divider, lineWidth: active ? 2 : 1)
+            if active {
+                RoundedRectangle(cornerRadius: 4).strokeBorder(.white.opacity(0.65), lineWidth: 1)
+            }
         }
         .contentShape(Rectangle())
         .opacity(enabled ? 1 : 0.5)

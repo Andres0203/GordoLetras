@@ -59,7 +59,7 @@ struct CueEditor: View {
             }
         }
         .padding()
-        .frame(width: 660, height: 350)
+        .frame(width: 660, height: 350).studioGlass(.auxiliary)
         .fileImporter(isPresented: $importingImage, allowedContentTypes: [.image]) { result in
             defer { imageTarget = nil }
             imageError = nil

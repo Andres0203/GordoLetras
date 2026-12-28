@@ -7,7 +7,7 @@ final class LaunchSplash: ObservableObject {
     @Published private(set) var isVisible = false
     private var hasStarted = false
 
-    func showOnce() async {
+    func showOnce(reduceMotion: Bool) async {
         guard !hasStarted else { return }
         hasStarted = true
         guard let url = Bundle.main.url(forResource: "LaunchPortrait", withExtension: "png") else { return }
@@ -18,11 +18,12 @@ final class LaunchSplash: ObservableObject {
               let image = NSImage(data: data) else { return }
 
         portrait = image
-        withAnimation(.easeInOut(duration: 0.3)) { isVisible = true }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { isVisible = true }
         do {
-            try await Task.sleep(for: .seconds(2.4))
-            withAnimation(.easeInOut(duration: 0.35)) { isVisible = false }
-            try await Task.sleep(for: .seconds(0.35))
+            let fade = reduceMotion ? Duration.zero : .milliseconds(150)
+            try await Task.sleep(for: .seconds(1) - fade)
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { isVisible = false }
+            try await Task.sleep(for: fade)
         } catch {
             isVisible = false
         }
@@ -33,6 +34,7 @@ final class LaunchSplash: ObservableObject {
 @MainActor
 struct LaunchSplashView: View {
     @ObservedObject var splash: LaunchSplash
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var buildVersion: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
@@ -64,6 +66,6 @@ struct LaunchSplashView: View {
         .opacity(splash.isVisible ? 1 : 0)
         .allowsHitTesting(false)
         .accessibilityHidden(!splash.isVisible)
-        .task { await splash.showOnce() }
+        .task { await splash.showOnce(reduceMotion: reduceMotion) }
     }
 }

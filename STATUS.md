@@ -254,3 +254,11 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   importación masiva y limpieza confirmada de duplicados o biblioteca completa.
 - Ventanas con Aplicar y Aplicar y cerrar, ayuda buscable y revisión del acabado nativo. Validación
   visual, velocidad del recorrido con una señal física y latencia HDMI pendientes en el Mac del operador.
+
+### B08.2 · Studio Liquid Glass
+
+- Identidad de operador con intensidad persistente, cuatro presets, materiales nativos y alternativa
+  sólida para Reducir transparencia. Ver [especificación B08](docs/B08-ESPECIFICACION-VISUAL.md).
+- Borrado individual desde Edit, menú contextual para indicaciones e imágenes, historial del borrador
+  en el menú Edición y splash de un segundo.
+- Sigue pendiente revisar Liquid Glass nativo en macOS 26 y la sesión física conjunta B06–B08.

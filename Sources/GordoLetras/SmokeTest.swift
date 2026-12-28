@@ -14,6 +14,8 @@ enum SmokeTest {
             print("FAIL: libltc decoder")
             exit(1)
         }
+        precondition(StudioGlassPreset.strength(100, opaque: true) == 0)
+        precondition(StudioGlassPreset.strength(65, opaque: false) == 0.65)
         checkLargeTextFits()
         checkLocalDisplayInheritance()
         checkLyricAnimations()

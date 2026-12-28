@@ -40,7 +40,7 @@ struct HelpView: View {
             }
             .frame(minWidth: 380)
         }
-        .frame(minWidth: 600, minHeight: 420)
+        .frame(minWidth: 600, minHeight: 420).studioGlass(.auxiliary)
     }
 
     @ViewBuilder private func line(_ text: String) -> some View {

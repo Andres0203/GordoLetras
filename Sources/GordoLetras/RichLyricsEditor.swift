@@ -11,7 +11,7 @@ struct LyricFormatCommand: Identifiable {
     let operation: LyricFormatting
 }
 
-/// NSTextView keeps one selection, pasteboard and undo manager for the song.
+/// NSTextView handles native text selection and the pasteboard. The draft owns undo and redo.
 struct RichLyricsEditor: NSViewRepresentable {
     @Binding var lines: [SongLine]
     let command: LyricFormatCommand?
@@ -37,7 +37,7 @@ struct RichLyricsEditor: NSViewRepresentable {
         text.ownedStorage = storage
         text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         text.isRichText = true
-        text.allowsUndo = true
+        text.allowsUndo = false
         text.usesFindBar = true
         text.isAutomaticQuoteSubstitutionEnabled = false
         text.importsGraphics = false
@@ -62,7 +62,7 @@ struct RichLyricsEditor: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? Document else { return }
-        text.backgroundColor = DisplayAppearance.color(scheme == .dark ? 0x23262d : 0xffffff)
+        text.backgroundColor = DisplayAppearance.color(scheme == .dark ? 0x1b222d : 0xffffff)
         if let ruler = scroll.verticalRulerView as? TimecodeRuler {
             ruler.dark = scheme == .dark
             ruler.needsDisplay = true
@@ -284,10 +284,6 @@ struct RichLyricsEditor: NSViewRepresentable {
             storage.enumerateAttribute(Self.attributes, in: range) { value, segment, _ in
                 runs.append((segment, Self.decode(value)))
             }
-            let previous = NSAttributedString(attributedString: storage)
-            text.undoManager?.registerUndo(withTarget: self) { [weak text] coordinator in
-                if let text { coordinator.restore(previous, in: text) }
-            }
             storage.beginEditing()
             for (segment, existing) in runs {
                 var changed = existing
@@ -304,16 +300,6 @@ struct RichLyricsEditor: NSViewRepresentable {
                 apply(changed, to: storage, range: segment)
             }
             storage.endEditing()
-            publish(text)
-        }
-
-        private func restore(_ state: NSAttributedString, in text: Document) {
-            guard let storage = text.textStorage else { return }
-            let current = NSAttributedString(attributedString: storage)
-            text.undoManager?.registerUndo(withTarget: self) { [weak text] coordinator in
-                if let text { coordinator.restore(current, in: text) }
-            }
-            storage.setAttributedString(state)
             publish(text)
         }
 

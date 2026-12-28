@@ -43,6 +43,7 @@ struct WorkspaceView: View {
     @ObservedObject var library: LibraryModel
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("workspaceMode") private var mode = WorkspaceMode.live
     @AppStorage("workspaceTheme") private var theme = WorkspaceTheme.automatic
     @AppStorage("workspaceDensity") private var density = WorkspaceDensity.standard
@@ -74,7 +75,7 @@ struct WorkspaceView: View {
                     }.buttonStyle(StudioButtonStyle()).help("Abrir Editor de pantalla")
                 }
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(.bar)
+                .studioGlass(.toolbar)
                 Divider()
                 LibraryView(model: library, focusMode: mode == .focus,
                             showsSetlist: mode == .focus ? focusSetlistVisible : editSetlistVisible,
@@ -83,7 +84,7 @@ struct WorkspaceView: View {
                             triggerControls: visible(.triggers) ? AnyView(triggerMenu) : nil)
             }
         }
-        .background(StudioPalette(dark: dark).canvas)
+        .background(StudioBackdrop(palette: StudioPalette(dark: dark)))
         .controlSize(density.controlSize)
         .preferredColorScheme(theme.scheme)
         .sheet(item: $triggerEditor) { slot in
@@ -94,8 +95,19 @@ struct WorkspaceView: View {
     private var workspaceControls: some View {
         HStack(spacing: 4) {
             Text("GordoLetras").font(.callout.weight(.semibold)).padding(.trailing, 6)
-            Button("Edit") { mode = .edit }.buttonStyle(StudioButtonStyle(selected: mode != .live)).help("Edit · editar canciones y perfiles")
-            Button("Live") { mode = .live }.buttonStyle(StudioButtonStyle(selected: mode == .live)).help("Live · operar el show")
+            Picker("Espacio de trabajo", selection: Binding(
+                get: { mode == .live ? WorkspaceMode.live : .edit },
+                set: { value in
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { mode = value }
+                }
+            )) {
+                Text("Edit").tag(WorkspaceMode.edit)
+                Text("Live").tag(WorkspaceMode.live)
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .frame(width: 106)
+            .padding(2).studioGlass(.floating)
+            .help("Edit · editar canciones y perfiles. Live · operar el show.")
             if mode == .focus { Text("Focus").font(.caption).foregroundStyle(.secondary) }
         }
         .fixedSize()
@@ -119,6 +131,24 @@ struct WorkspaceView: View {
 
 }
 
+struct SongUndoActions {
+    let canUndo: Bool
+    let canRedo: Bool
+    let perform: (Bool) -> Void
+}
+
+private struct SongUndoKey: FocusedValueKey {
+    typealias Value = SongUndoActions
+}
+
+extension FocusedValues {
+    var songUndo: SongUndoActions? {
+        get { self[SongUndoKey.self] }
+        set { self[SongUndoKey.self] = newValue }
+    }
+}
+
+@MainActor
 struct WorkspaceCommands: Commands {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
@@ -129,6 +159,7 @@ struct WorkspaceCommands: Commands {
     @AppStorage("focusSetlistVisible") private var focusSetlist = false
     @AppStorage("liveSetlistVisible") private var liveSetlist = true
     @AppStorage("hiddenWorkspacePanels") private var hiddenPanels = ""
+    @FocusedValue(\.songUndo) private var songUndo
 
     var body: some Commands {
         CommandGroup(after: .windowArrangement) {
@@ -160,6 +191,14 @@ struct WorkspaceCommands: Commands {
             Button("Importar todo…") { model.library.importFile(includingFolders: true) }
             Button("Exportar canciones…") { model.library.export(all: true) }
         }
+        CommandGroup(replacing: .undoRedo) {
+            Button("Deshacer") { undo(redo: false) }
+                .keyboardShortcut("z", modifiers: .command)
+                .disabled(!canUndo(redo: false))
+            Button("Rehacer") { undo(redo: true) }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(!canUndo(redo: true))
+        }
         CommandGroup(after: .textEditing) {
             Button("Buscar o reemplazar…") {
                 let item = NSMenuItem()
@@ -186,12 +225,30 @@ struct WorkspaceCommands: Commands {
         CommandMenu("Configuración") {
             Button("Imagen de Standby…") { model.chooseStandbyImage() }
             Button("Editor de pantalla…") { openWindow(id: "display-editor") }
-            Picker("Apariencia", selection: $theme) {
-                ForEach(WorkspaceTheme.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
+            Button("Apariencia…") { openWindow(id: "appearance") }
             Picker("Densidad", selection: $density) {
                 ForEach(WorkspaceDensity.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
+        }
+    }
+
+    private var nativeUndo: UndoManager? {
+        guard let responder = NSApp.keyWindow?.firstResponder, !(responder is RichLyricsEditor.Document)
+              else { return nil }
+        if responder is NSTextView || songUndo == nil { return responder.undoManager }
+        return nil
+    }
+
+    private func canUndo(redo: Bool) -> Bool {
+        if let nativeUndo, redo ? nativeUndo.canRedo : nativeUndo.canUndo { return true }
+        return (redo ? songUndo?.canRedo : songUndo?.canUndo) ?? false
+    }
+
+    private func undo(redo: Bool) {
+        if let nativeUndo, redo ? nativeUndo.canRedo : nativeUndo.canUndo {
+            if redo { nativeUndo.redo() } else { nativeUndo.undo() }
+        } else {
+            songUndo?.perform(redo)
         }
     }
 

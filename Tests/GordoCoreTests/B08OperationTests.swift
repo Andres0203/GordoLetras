@@ -302,3 +302,24 @@ extension B08OperationTests {
         XCTAssertEqual(try JSONDecoder().decode(StageTrigger.self, from: JSONEncoder().encode(clip)), clip)
     }
 }
+
+
+extension B08OperationTests {
+    func testRemoveIndicationPreservesImageSharingItsInterval() {
+        var song = Song(title: "Ensayo")
+        let cue = SongCue(startFrame: 12, endFrame: 25, text: "Señal",
+                          image: Data([0x00, 0x01]))
+        song.cues = [cue]
+        XCTAssertTrue(song.removeCueContent(cue.id, image: false))
+        XCTAssertEqual(song.cues.first?.image, cue.image)
+        XCTAssertEqual(song.cues.first?.startFrame, cue.startFrame)
+        XCTAssertEqual(song.cues.first?.text, "")
+        XCTAssertTrue(song.removeCueContent(cue.id, image: true))
+        XCTAssertTrue(song.cues.isEmpty)
+
+        song.cues = [cue]
+        XCTAssertTrue(song.removeCueContent(cue.id, image: true))
+        XCTAssertEqual(song.cues.first?.text, cue.text)
+        XCTAssertNil(song.cues.first?.image)
+    }
+}

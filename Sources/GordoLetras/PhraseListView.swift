@@ -12,6 +12,7 @@ struct PhraseListView: View, Equatable {
     var mode: FollowMode = .automatic
     @State private var browsing: UUID?
     @State private var latestPhrase: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     private var palette: StudioPalette { StudioPalette(dark: scheme == .dark) }
     var select: (Int) -> Void
@@ -102,7 +103,9 @@ struct PhraseListView: View, Equatable {
             }
             .padding(.vertical, compact ? 4 : 6)
             .padding(.horizontal, 6)
-            .background(selected ? palette.selection : Color.clear, in: RoundedRectangle(cornerRadius: 4))
+            .background(selected ? palette.selection.opacity(0.82) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? palette.reflection.opacity(0.18) : .clear) }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: selected)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -276,13 +276,15 @@ final class LibraryModel: ObservableObject {
         defaults.set(id?.uuidString, forKey: Self.activeKey)
     }
 
-    func deleteSelected() {
-        guard !live else { return }
-        guard let id = selection, id != active?.id else { return }
+    func deleteSong(_ id: UUID) {
+        guard !live, let song = library.song(id) else { return }
         do {
             try library.delete(id)
+            if active?.id == id { deactivate() }
+            if selection == id { select(nil) }
+            updateSetlists(removed: [id], replacements: [:])
             songs = library.songs
-            select(nil)
+            message = "Eliminada: «\(song.title)»."
         } catch {
             message = error.localizedDescription
         }
@@ -312,6 +314,13 @@ final class LibraryModel: ObservableObject {
         }
         if let active, removed.contains(active.id) { deactivate() }
         if let selection, removed.contains(selection) { select(replacements[selection]) }
+        updateSetlists(removed: removed, replacements: replacements)
+        songs = library.songs
+        errors = failures
+        message = "Canciones eliminadas: \(removed.count)."
+    }
+
+    private func updateSetlists(removed: Set<UUID>, replacements: [UUID: UUID]) {
         saveSetlists(setlists.map { list in
             var updated = list
             var seen = Set<UUID>()
@@ -321,9 +330,6 @@ final class LibraryModel: ObservableObject {
             }.filter { seen.insert($0).inserted }
             return updated
         })
-        songs = library.songs
-        errors = failures
-        message = "Canciones eliminadas: \(removed.count)."
     }
 
     // MARK: Files. Panels are not modal so the show keeps running behind them.

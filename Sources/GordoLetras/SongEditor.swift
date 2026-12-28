@@ -76,7 +76,7 @@ struct SongEditor: View {
                 }
                 .padding(8)
                 .frame(minWidth: 290, idealWidth: 650, maxWidth: .infinity, maxHeight: .infinity)
-                .background(palette.panel)
+                .studioGlass()
                 .background(SplitPersistence(key: "studio.\(workspaceKey).columns").id(workspaceKey))
                 if showsInspector || showsPreview {
                     inspector
@@ -96,11 +96,12 @@ struct SongEditor: View {
                             .font(.caption).foregroundStyle(palette.warning)
                     }
                 }
-                .padding(7).background(palette.panel)
+                .padding(7).studioGlass()
                 .frame(minHeight: 180, idealHeight: 195)
             }
         }
         .controlSize(.small)
+        .focusedSceneValue(\.songUndo, SongUndoActions(canUndo: model.canUndo, canRedo: model.canRedo, perform: history))
         .onChange(of: model.live) { if $0 { anchor = nil; importing = false; editingCues = false } }
         .sheet(isPresented: $editingTiming) {
             SongTimingEditor(song: song) { updated in
@@ -184,7 +185,7 @@ struct SongEditor: View {
         }
         .buttonStyle(StudioButtonStyle())
         .frame(minWidth: 176, idealWidth: 223, maxWidth: 335)
-        .background(palette.panel)
+        .studioGlass()
     }
 
     private var transport: some View {
@@ -249,8 +250,8 @@ struct SongEditor: View {
                                 Color.clear.frame(width: Double(song.lines.isEmpty ? 0 : song.frame(0)) * zoom)
                                 ForEach(song.lines.indices, id: \.self) { i in block(i, height: lyricHeight) }
                             }.frame(height: lyricHeight)
-                            TimelineCueTrack(cues: song.cues, images: false, zoom: zoom, edit: editCue, move: moveCue).frame(height: 20)
-                            TimelineCueTrack(cues: song.cues, images: true, zoom: zoom, edit: editCue, move: moveCue).frame(height: 20)
+                            TimelineCueTrack(cues: song.cues, images: false, zoom: zoom, edit: editCue, move: moveCue, remove: removeCue).frame(height: 20)
+                            TimelineCueTrack(cues: song.cues, images: true, zoom: zoom, edit: editCue, move: moveCue, remove: removeCue).frame(height: 20)
                         }
                         StudioPalette.playhead.frame(width: 2, height: StudioTimelineMetrics.fixed + lyricHeight).offset(x: Double(cursor) * zoom)
                             .allowsHitTesting(false)
@@ -272,6 +273,11 @@ struct SongEditor: View {
         editingCues = true
     }
 
+    private func removeCue(_ id: UUID, _ image: Bool) {
+        var updated = song
+        if updated.removeCueContent(id, image: image) { model.draft.cues = updated.cues }
+    }
+
     private func moveCue(_ id: UUID, _ frames: Int) {
         var updated = song
         guard updated.moveCue(id, by: frames) else {
@@ -291,7 +297,7 @@ struct SongEditor: View {
         return Text(line.isBlank ? "Blank" : line.text)
             .lineLimit(1).padding(.horizontal, 3)
             .frame(width: width, height: height - 1, alignment: .leading).clipped()
-            .background(line.isBlank ? palette.control : StudioPalette.lyrics.opacity(0.63))
+            .background(palette.track(line.isBlank ? palette.control : StudioPalette.lyrics))
             .foregroundColor(palette.text)
             .overlay { RoundedRectangle(cornerRadius: 3)
                 .strokeBorder(selected.contains(i) ? StudioPalette.playhead : palette.divider, lineWidth: 1) }
@@ -439,8 +445,10 @@ struct SongEditor: View {
 
     private var lyrics: some View {
         VStack(spacing: 4) {
-            formatBar
-            captureBar
+            VStack(spacing: 3) {
+                formatBar
+                captureBar
+            }.padding(4).studioGlass(.floating)
             HStack(spacing: 0) {
                 Text("TC absoluto").padding(.leading, 8)
                     .frame(width: RichLyricsEditor.rulerWidth, alignment: .leading)

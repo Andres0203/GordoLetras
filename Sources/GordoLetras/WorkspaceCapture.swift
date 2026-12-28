@@ -46,6 +46,7 @@ enum WorkspaceCapture {
         second.name = "Entrada"
         second.text = "Prueba"
         model.saveTrigger(second, at: 1)
+        model.fireTrigger(1)
 
         try captureAuxiliary(HelpView(), size: CGSize(width: 760, height: 560), theme: .light,
                              to: destination.appendingPathComponent("help.png"))
@@ -66,39 +67,27 @@ enum WorkspaceCapture {
         }
 
         for mode in [WorkspaceMode.edit, .live] {
-            for (theme, size) in [(WorkspaceTheme.light, CGSize(width: 900, height: 610)),
-                                  (.light, CGSize(width: 1400, height: 850)),
-                                  (.dark, CGSize(width: 900, height: 610)),
-                                  (.dark, CGSize(width: 1400, height: 850))] {
-                defaults.set(mode.rawValue, forKey: "workspaceMode")
-                defaults.set(theme.rawValue, forKey: "workspaceTheme")
-                let root = WorkspaceView(model: model, library: model.library).defaultAppStorage(defaults)
-                let host = NSHostingView(rootView: root)
-                let window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
-                                      styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-                window.isReleasedWhenClosed = false
-                window.appearance = NSAppearance(named: theme == .dark ? .darkAqua : .aqua)
-                window.contentView = host
-                window.setContentSize(size)
-                window.orderFrontRegardless()
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.35))
-                host.layoutSubtreeIfNeeded()
-                host.displayIfNeeded()
-                let actual = host.bounds.size
-                guard abs(actual.width - size.width) < 1, abs(actual.height - size.height) < 1,
-                      let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
-                    throw CocoaError(.fileWriteUnknown)
+            defaults.set(mode.rawValue, forKey: "workspaceMode")
+            for preset in StudioGlassPreset.allCases {
+                defaults.set(preset.rawValue, forKey: StudioGlassPreset.storageKey)
+                for theme in [WorkspaceTheme.light, .dark] {
+                    defaults.set(theme.rawValue, forKey: "workspaceTheme")
+                    let sizes = preset == .glass ? [CGSize(width: 900, height: 610), CGSize(width: 1400, height: 850)]
+                        : [CGSize(width: 1040, height: 675)]
+                    for size in sizes {
+                        let root = WorkspaceView(model: model, library: model.library).defaultAppStorage(defaults)
+                        let filename = "\(mode.rawValue.lowercased())-\(theme.rawValue.lowercased())-\(preset.rawValue)-\(Int(size.width)).png"
+                        try captureAuxiliary(root, size: size, theme: theme,
+                                             to: destination.appendingPathComponent(filename))
+                    }
                 }
-                host.cacheDisplay(in: host.bounds, to: bitmap)
-                guard let data = bitmap.representation(using: .png, properties: [:]) else {
-                    throw CocoaError(.fileWriteUnknown)
-                }
-                let filename = "\(mode.rawValue.lowercased())-\(theme == .dark ? "dark" : "light")-\(Int(size.width)).png"
-                try data.write(to: destination.appendingPathComponent(filename), options: .atomic)
-                print("Captured \(filename): \(Int(actual.width)) × \(Int(actual.height)) points")
-                window.close()
             }
         }
+        defaults.set(StudioGlassPreset.glass.rawValue, forKey: StudioGlassPreset.storageKey)
+        defaults.set(WorkspaceTheme.dark.rawValue, forKey: "workspaceTheme")
+        try captureAuxiliary(StudioAppearanceView().defaultAppStorage(defaults),
+                             size: CGSize(width: 510, height: 310), theme: .dark,
+                             to: destination.appendingPathComponent("apariencia.png"))
     }
 
     @MainActor

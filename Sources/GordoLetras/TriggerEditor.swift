@@ -72,7 +72,7 @@ struct TriggerEditor: View {
                 Button("Aplicar y cerrar") { save(clip); dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
-        .padding().frame(width: 510).frame(minHeight: 515)
+        .padding().frame(width: 510).frame(minHeight: 515).studioGlass(.auxiliary)
         .fileImporter(isPresented: $choosingImage, allowedContentTypes: [.image]) { result in
             guard let url = try? result.get() else { return }
             let scoped = url.startAccessingSecurityScopedResource()

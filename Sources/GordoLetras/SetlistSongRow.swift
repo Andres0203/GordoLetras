@@ -6,10 +6,12 @@ struct SetlistSongRow: View {
     let isActive: Bool
     let version: String?
     var number: Int?
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         HStack(alignment: .top, spacing: 6) {
             Image(systemName: "play.fill").font(.caption2)
+                .foregroundStyle(StudioPalette(dark: scheme == .dark).locked)
                 .opacity(isActive ? 1 : 0).accessibilityHidden(true)
             if let number {
                 Text(String(format: "%02d", number)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -21,7 +23,7 @@ struct SetlistSongRow: View {
                         .font(.caption2.monospacedDigit())
                     if let version { Text(version).font(.caption2.weight(.medium)) }
                     if isActive { Text("En escena").font(.caption2.weight(.semibold)) }
-                }.foregroundStyle(.secondary)
+                }.foregroundStyle(StudioPalette(dark: scheme == .dark).detail)
             }
             Spacer(minLength: 0)
         }

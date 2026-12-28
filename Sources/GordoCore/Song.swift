@@ -201,6 +201,19 @@ public struct Song: Equatable, Identifiable, Sendable {
         }
     }
 
+    /// The image and text may share a block. Remove only the selected track's content.
+    @discardableResult
+    public mutating func removeCueContent(_ id: UUID, image: Bool) -> Bool {
+        guard let index = cues.firstIndex(where: { $0.id == id }) else { return false }
+        if image { cues[index].image = nil }
+        else {
+            cues[index].text = ""
+            cues[index].appearance = nil
+        }
+        if cues[index].image == nil && cues[index].text.isEmpty { cues.remove(at: index) }
+        return true
+    }
+
     /// Moves an indication or image as one interval, preserving its duration.
     public mutating func moveCue(_ id: UUID, by frames: Int) -> Bool {
         guard let index = cues.firstIndex(where: { $0.id == id }),

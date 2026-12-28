@@ -64,7 +64,7 @@ struct LiveTimeline: View {
             if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.red) }
         }
         .padding(7)
-        .background(palette.panel)
+        .studioGlass()
         .controlSize(.small)
         .sheet(isPresented: $editingCue) {
             if let draft {
@@ -124,8 +124,8 @@ struct LiveTimeline: View {
                             })
                     }
                 }.frame(height: lyricHeight)
-                TimelineCueTrack(cues: song.cues, images: false, zoom: zoom, edit: cueEditor, move: cueMover).frame(height: 20)
-                TimelineCueTrack(cues: song.cues, images: true, zoom: zoom, edit: cueEditor, move: cueMover).frame(height: 20)
+                TimelineCueTrack(cues: song.cues, images: false, zoom: zoom, edit: cueEditor, move: cueMover, remove: cueRemover).frame(height: 20)
+                TimelineCueTrack(cues: song.cues, images: true, zoom: zoom, edit: cueEditor, move: cueMover, remove: cueRemover).frame(height: 20)
             }
             if let cursor, cursor <= end {
                 Rectangle().fill(StudioPalette.playhead).frame(width: 2, height: StudioTimelineMetrics.fixed + lyricHeight)
@@ -138,7 +138,7 @@ struct LiveTimeline: View {
         Text(label.replacingOccurrences(of: "\n", with: " "))
             .font(.caption).lineLimit(1).padding(.horizontal, 4)
             .frame(width: max(1, width), alignment: .leading).frame(maxHeight: .infinity)
-            .foregroundStyle(palette.text).background(color.opacity(0.63))
+            .foregroundStyle(palette.text).background(palette.track(color))
             .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(palette.divider, lineWidth: 1) }
             .clipShape(RoundedRectangle(cornerRadius: 3))
     }
@@ -148,6 +148,15 @@ struct LiveTimeline: View {
         return { id in
             selectedCue = id
             editingCue = true
+        }
+    }
+
+    private var cueRemover: ((UUID, Bool) -> Void)? {
+        guard draft != nil, canEdit else { return nil }
+        return { id, image in
+            guard var edited = draft, edited.removeCueContent(id, image: image) else { return }
+            draft = edited
+            error = ""
         }
     }
 

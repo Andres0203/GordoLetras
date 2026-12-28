@@ -104,3 +104,10 @@ Arrastra un bloque por la pista para moverlo sin cambiar su duración. Haz doble
 ## Limpiar o importar el Setlist
 
 En Edit, abre **Acciones del Setlist**. **Importar todo…** admite varios archivos, un respaldo completo o los archivos compatibles de una carpeta. **Eliminar duplicados…** solicita confirmación y elimina solo copias idénticas de contenido, tiempos y estilos. **Eliminar todo…** solicita confirmación para borrar toda la biblioteca, sin importar el texto de búsqueda. Las acciones de borrado se protegen durante el show o si hay un borrador sin guardar.
+
+## Studio Liquid Glass y edición
+
+- Abre **Configuración → Apariencia** para cambiar el tema o la intensidad. **Glass** es el valor inicial. Reducir transparencia del sistema aplica fondos sólidos.
+- En Edit, usa **⌘Z** para deshacer y **⇧⌘Z** para rehacer. **⌘X**, **⌘C**, **⌘V** y **⌘A** funcionan en los campos de texto.
+- En el Setlist de Edit, haz clic derecho sobre una canción y elige **Eliminar canción…**. Se pide confirmación. La eliminación se protege durante el show.
+- En el timeline, haz clic derecho sobre una indicación y elige **Borrar indicación**. Si el bloque comparte imagen y texto, la imagen permanece en su pista. En Live, la acción requiere autorizar edición y aplicar a salida.

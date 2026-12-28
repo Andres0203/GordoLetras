@@ -16,7 +16,7 @@ struct LibraryView: View {
     @State private var searching = false
     /// Selection waiting for the operator to accept losing the draft.
     @State private var pending: Pending?
-    @State private var confirmingDelete = false
+    @State private var songToDelete: Song?
     @State private var cleanup: Cleanup?
 
     private enum Cleanup {
@@ -45,7 +45,7 @@ struct LibraryView: View {
     var body: some View {
         editor
         .frame(minWidth: showsSetlist ? 780 : 570, minHeight: 530)
-        .background(palette.canvas)
+        .background(StudioBackdrop(palette: palette))
         .confirmationDialog(hiWireTitle,
                             isPresented: Binding(get: { model.pendingHiWire != nil },
                                                  set: { if !$0 { model.pendingHiWire = nil } })) {
@@ -62,6 +62,17 @@ struct LibraryView: View {
             Button("Cancelar", role: .cancel) { model.pendingHiWire = nil }
         } message: {
             Text(hiWireMessage)
+        }
+        .confirmationDialog("¿Eliminar «\(songToDelete?.title ?? "")»?",
+                            isPresented: Binding(get: { songToDelete != nil },
+                                                 set: { if !$0 { songToDelete = nil } }),
+                            presenting: songToDelete) { song in
+            Button("Eliminar canción", role: .destructive) { model.deleteSong(song.id) }
+            Button("Cancelar", role: .cancel) {}
+        } message: { song in
+            Text(song.id == model.selection && model.isDirty
+                 ? "También se perderán sus cambios sin guardar."
+                 : "Se quitará esta canción de la biblioteca y de las listas guardadas.")
         }
         .alert(cleanup?.title ?? "Eliminar canciones", isPresented: Binding(
             get: { cleanup != nil }, set: { if !$0 { cleanup = nil } }
@@ -105,11 +116,15 @@ struct LibraryView: View {
                 ForEach(model.songs.filter { search.isEmpty || $0.title.localizedStandardContains(search) }) { song in
                     SetlistSongRow(song: song, isActive: song.id == model.active?.id,
                                    version: model.songVersions[song.id])
+                    .listRowBackground(model.selection == song.id ? palette.selection.opacity(0.66) : Color.clear)
                     .tag(song.id)
                 }
             }.listStyle(.plain).scrollContentBackground(.hidden)
             .contextMenu(forSelectionType: UUID.self) { ids in
                 Button("Activar en Manual") { activate(ids.first) }
+                Button("Eliminar canción…", role: .destructive) {
+                    requestDelete(ids.first)
+                }.disabled(model.live || ids.count != 1)
             } primaryAction: { ids in activate(ids.first) }
             Menu {
                 Button("Importar…") { model.importFile() }.disabled(model.live)
@@ -134,7 +149,7 @@ struct LibraryView: View {
         }
         .padding(8)
         .frame(minWidth: 158, idealWidth: 215, maxWidth: 350)
-        .background(palette.panel)
+        .studioGlass()
     }
 
     private var hiWireTitle: String {
@@ -187,11 +202,7 @@ struct LibraryView: View {
                            editorActions
                        }))
                 .id(model.revision)
-            .confirmationDialog("¿Borrar «\(model.savedDraft.title)»? No se puede deshacer.",
-                                isPresented: $confirmingDelete) {
-                Button("Borrar", role: .destructive) { model.deleteSelected() }
-                Button("Cancelar", role: .cancel) {}
-            }
+
         }
     }
 
@@ -268,10 +279,15 @@ struct LibraryView: View {
     private var songMenu: some View {
             Menu {
                 Button("Exportar…") { model.export(all: false) }.disabled(model.isDirty)
-                Button("Borrar…", role: .destructive) { confirmingDelete = true }
-                    .disabled(model.live || model.selection == model.active?.id)
+                Button("Eliminar canción…", role: .destructive) { requestDelete(model.selection) }
+                    .disabled(model.live || model.selection == nil)
             } label: { Image(systemName: "ellipsis.circle") }
             .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Acciones de la canción")
+    }
+
+    private func requestDelete(_ id: UUID?) {
+        guard !model.live, let id else { return }
+        songToDelete = model.songs.first { $0.id == id }
     }
 
     private var notices: some View {

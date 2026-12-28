@@ -31,6 +31,10 @@ struct GordoLetrasApp: App {
             DisplayWindow(model: delegate.model, library: delegate.model.library)
         }
         .defaultSize(width: 645, height: 720)
+        Window("Apariencia de GordoLetras", id: "appearance") {
+            StudioAppearanceView()
+        }
+        .defaultSize(width: 510, height: 310)
         Window("Ayuda de GordoLetras", id: "help") { HelpView() }
             .defaultSize(width: 760, height: 560)
         // A separate window: typing here can never trigger the show shortcuts.
