@@ -57,48 +57,60 @@ struct WorkspaceView: View {
     var body: some View {
         let dark = (theme.scheme ?? systemScheme) == .dark
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Button("Edit") { mode = .edit }
-                    .buttonStyle(.borderedProminent).tint(mode == .edit ? .accentColor : .gray)
-                Button("Live") { mode = .live }
-                    .buttonStyle(.borderedProminent).tint(mode == .live ? .accentColor : .gray)
-                if mode == .focus { Text("Focus").font(.caption).foregroundStyle(.secondary) }
-                Spacer()
-                if mode != .live && visible(.triggers) {
-                    Menu("Disparadores") {
-                        ForEach(model.triggers.indices, id: \.self) { i in
-                            Button("\(i + 1) · \(model.triggers[i].name.isEmpty ? "Clip" : model.triggers[i].name)") {
-                                triggerEditor = TriggerSlot(id: i)
-                            }
-                        }
-                    }
-                }
-                Button("Editor de pantalla…") { openWindow(id: "display-editor") }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(dark ? Color(red: 0.137, green: 0.149, blue: 0.176) : .white)
-            Divider()
             if mode == .live {
                 OperatorView(model: model, library: library, showsSongList: liveSetlistVisible,
                              showsLyrics: visible(.lyrics), showsTimeline: visible(.timeline),
                              showsTriggers: visible(.triggers), showsPreview: visible(.preview),
-                             showsInspector: visible(.inspector))
+                             showsInspector: visible(.inspector), workspaceControls: AnyView(workspaceControls),
+                             openDisplayEditor: { openWindow(id: "display-editor") })
             } else {
+                HStack {
+                    workspaceControls
+                    Spacer()
+                    Button { openWindow(id: "display-editor") } label: {
+                        Label("Pantalla", systemImage: "display")
+                    }.buttonStyle(StudioButtonStyle()).help("Abrir Editor de pantalla")
+                }
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(StudioPalette(dark: dark).panel)
+                Divider()
                 LibraryView(model: library, focusMode: mode == .focus,
                             showsSetlist: mode == .focus ? focusSetlistVisible : editSetlistVisible,
                             showsTimeline: visible(.timeline), showsPreview: visible(.preview),
-                            showsInspector: visible(.inspector))
+                            showsInspector: visible(.inspector),
+                            triggerControls: visible(.triggers) ? AnyView(triggerMenu) : nil)
             }
         }
-        .background(dark ? Color(red: 0.090, green: 0.098, blue: 0.118)
-                    : Color(red: 0.945, green: 0.949, blue: 0.961))
+        .background(StudioPalette(dark: dark).canvas)
         .controlSize(density.controlSize)
         .preferredColorScheme(theme.scheme)
         .sheet(item: $triggerEditor) { slot in
             TriggerEditor(clip: model.triggers[slot.id]) { model.saveTrigger($0, at: slot.id) }
         }
     }
+
+    private var workspaceControls: some View {
+        HStack(spacing: 4) {
+            Text("GordoLetras").font(.callout.weight(.semibold)).padding(.trailing, 6)
+            Button("Edit") { mode = .edit }.buttonStyle(StudioButtonStyle(selected: mode != .live))
+            Button("Live") { mode = .live }.buttonStyle(StudioButtonStyle(selected: mode == .live))
+            if mode == .focus { Text("Focus").font(.caption).foregroundStyle(.secondary) }
+        }
+        .fixedSize()
+    }
+
+    private var triggerMenu: some View {
+        Menu {
+            ForEach(model.triggers.indices, id: \.self) { i in
+                Button("\(i + 1) · \(model.triggers[i].name.isEmpty ? "Clip" : model.triggers[i].name)") {
+                    triggerEditor = TriggerSlot(id: i)
+                }
+            }
+        } label: { Label("Disparadores", systemImage: "bolt") }
+        .fixedSize()
+        .help("Configurar los ocho disparadores")
+    }
+
     private func visible(_ panel: WorkspacePanel) -> Bool {
         !hiddenPanels.split(separator: "|").contains(Substring(mode.rawValue + ":" + panel.rawValue))
     }
@@ -132,6 +144,8 @@ struct WorkspaceCommands: Commands {
                 focusSetlist = false
                 hiddenPanels = ""
                 for key in ["split.edit", "split.focus", "split.live.main", "split.live.timeline",
+                            "studio.edit.columns", "studio.focus.columns", "studio.edit.timeline",
+                            "studio.focus.timeline", "studio.live.columns", "studio.live.timeline",
                             "split.edit.editor", "split.focus.editor", "split.edit.preview", "split.focus.preview",
                             "split.edit.inspector", "split.focus.inspector"] {
                     UserDefaults.standard.removeObject(forKey: key)

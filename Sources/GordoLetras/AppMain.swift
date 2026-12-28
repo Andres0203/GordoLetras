@@ -7,6 +7,9 @@ enum Main {
     static func main() {
         if CommandLine.arguments.contains("--smoke-test") {
             SmokeTest.run()
+        } else if let index = CommandLine.arguments.firstIndex(of: "--capture-workspaces"),
+                  CommandLine.arguments.indices.contains(index + 1) {
+            WorkspaceCapture.run(to: URL(fileURLWithPath: CommandLine.arguments[index + 1], isDirectory: true))
         } else {
             GordoLetrasApp.main()
         }

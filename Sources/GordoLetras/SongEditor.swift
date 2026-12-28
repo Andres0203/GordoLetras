@@ -14,6 +14,11 @@ struct SongEditor: View {
     var showsPreview = true
     var showsInspector = true
     var workspaceKey = "edit"
+    var setlist: AnyView?
+    var songHeader: AnyView?
+    var triggerControls: AnyView?
+    @Environment(\.colorScheme) private var scheme
+    private var palette: StudioPalette { StudioPalette(dark: scheme == .dark) }
     @GestureState private var drag: (index: Int, dx: CGFloat)?
     @State private var selected = Set<Int>()
     @State private var cursor = 0
@@ -58,31 +63,36 @@ struct SongEditor: View {
     private var first: Int? { selected.filter(song.lines.indices.contains).min() }
 
     var body: some View {
-        VStack(alignment: .leading) {
-            transport
-            VSplitView {
-                VSplitView {
-                    if showsPreview {
-                        preview.background(SplitPersistence(key: "split.\(workspaceKey).preview").id(workspaceKey))
-                    }
-                    VStack(alignment: .leading, spacing: 5) {
-                        if showsTimeline { timeline }
+        VSplitView {
+            HSplitView {
+                if let setlist { setlist }
+                VStack(alignment: .leading, spacing: 6) {
+                    songHeader
+                    lyrics
+                }
+                .padding(8)
+                .frame(minWidth: 290, idealWidth: 650, maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.panel)
+                .background(SplitPersistence(key: "studio.\(workspaceKey).columns").id(workspaceKey))
+                if showsInspector || showsPreview || triggerControls != nil {
+                    inspector
+                }
+            }
+            .frame(minHeight: 285)
+            .background(SplitPersistence(key: "studio.\(workspaceKey).timeline").id(workspaceKey))
+            if showsTimeline {
+                VStack(alignment: .leading, spacing: 4) {
+                    transport
+                    if timelineIsValid {
+                        timeline
                         actions
+                    } else {
+                        Text("Revisa el TC inicial y el orden de frases para ver el timeline.")
+                            .font(.caption).foregroundStyle(palette.warning)
                     }
                 }
-                .background(SplitPersistence(key: "split.\(workspaceKey).editor").id(workspaceKey))
-                HSplitView {
-                    lyrics.background(SplitPersistence(key: "split.\(workspaceKey).inspector").id(workspaceKey))
-                    if showsInspector {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("Inspector").font(.headline)
-                                if let i = first { formatting(i) }
-                                else { Text("Selecciona una frase.").foregroundStyle(.secondary) }
-                            }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
-                        }.frame(minWidth: 180, idealWidth: 235, maxWidth: 360)
-                    }
-                }
+                .padding(7).background(palette.panel)
+                .frame(minHeight: 145, idealHeight: 175)
             }
         }
         .controlSize(.small)
@@ -139,6 +149,38 @@ struct SongEditor: View {
         }
     }
 
+    private var timelineIsValid: Bool {
+        SongText.timecode(model.draft.start, rate: model.draft.rate) != nil
+            && song.problems().allSatisfy {
+                if case .invalidText = $0 { return true }
+                if case .emptyTitle = $0 { return true }
+                return false
+            }
+    }
+
+    private var inspector: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Inspector").font(.headline)
+                if showsPreview { preview }
+                triggerControls
+                if showsInspector {
+                    Button("TC y rango…") { anchor = nil; editingTiming = true }
+                    Button("Indicaciones e imágenes…") { anchor = nil; editingCues = true }
+                    if timelineIsValid, let i = first {
+                        Text(song.lines[i].time.description).font(.callout.monospacedDigit())
+                        formatting(i)
+                    } else {
+                        Text("Selecciona una frase en el timeline.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
+        }
+        .buttonStyle(StudioButtonStyle())
+        .frame(minWidth: 176, idealWidth: 223, maxWidth: 335)
+        .background(palette.panel)
+    }
+
     private var transport: some View {
         HStack {
             Button("Inicio") { anchor = nil; seek(0) }
@@ -165,7 +207,7 @@ struct SongEditor: View {
         return StagePreview(text: style.uppercase ? (line?.text ?? "").uppercased() : line?.text ?? "",
                             style: style, cueImage: cue?.image, cueText: cue?.text ?? "", runs: line?.localFormat)
             .equatable()
-            .frame(minHeight: 80, idealHeight: 160, maxHeight: .infinity).frame(maxWidth: .infinity)
+            .frame(maxWidth: 250).aspectRatio(16 / 9, contentMode: .fit)
             .overlay(alignment: .bottom) {
                 if let cue, !cue.text.isEmpty {
                     Text(cue.text).foregroundColor(.yellow).lineLimit(1).padding(.bottom, 8)
@@ -174,38 +216,40 @@ struct SongEditor: View {
     }
 
     private var timeline: some View {
-        let lastFrame = end
-        let duration = lastFrame + 1
-        let tickFrames = fps * max(1, Int(ceil(64 / (zoom * Double(fps)))))
-        let tickCount = (duration - 1) / tickFrames + 1
-        return ScrollViewReader { reader in
-            ScrollView(.horizontal) {
-                ZStack(alignment: .topLeading) {
-                    LazyHStack(spacing: 0) {
-                        ForEach(0..<tickCount, id: \.self) { tick in
-                            let frame = tick * tickFrames
-                            Text("+\(frame / fps)s").font(.caption.monospaced()).lineLimit(1)
-                                .frame(width: zoom * Double(min(tickFrames, duration - frame)),
-                                       height: 24, alignment: .leading)
-                                .clipped().border(Color.secondary.opacity(0.3)).id(tick)
+        let duration = end + 1
+        let step = fps * max(1, Int(ceil(86 / (zoom * Double(fps)))))
+        let count = (duration - 1) / step + 1
+        return HStack(alignment: .top, spacing: 0) {
+            StudioTimelineLabels(lyricHeight: 30)
+            ScrollViewReader { reader in
+                ScrollView(.horizontal) {
+                    ZStack(alignment: .topLeading) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            StudioTimelineRuler(count: count, width: Double(step) * zoom) {
+                                song.absolute($0 * step).description
+                            }
+                            .gesture(DragGesture(minimumDistance: 0).onChanged {
+                                anchor = nil
+                                seek(Int(($0.location.x / zoom).rounded()), follow: false)
+                            })
+                            LazyHStack(spacing: 0) {
+                                Color.clear.frame(width: Double(song.lines.isEmpty ? 0 : song.frame(0)) * zoom)
+                                ForEach(song.lines.indices, id: \.self) { i in block(i) }
+                            }.frame(height: 30)
+                            TimelineCueTrack(cues: song.cues, images: false, zoom: zoom).frame(height: 20)
+                            TimelineCueTrack(cues: song.cues, images: true, zoom: zoom).frame(height: 20)
                         }
+                        StudioPalette.playhead.frame(width: 2, height: 101).offset(x: Double(cursor) * zoom)
+                            .allowsHitTesting(false)
                     }
-                    .gesture(DragGesture(minimumDistance: 0).onChanged {
-                        anchor = nil
-                        seek(Int(($0.location.x / zoom).rounded()), follow: false)
-                    })
-                    LazyHStack(spacing: 0) {
-                        Color.clear.frame(width: Double(song.lines.isEmpty ? 0 : song.frame(0)) * zoom)
-                        ForEach(song.lines.indices, id: \.self) { i in block(i) }
-                    }.frame(height: 44).offset(y: 26)
-                    TimelineCueTrack(cues: song.cues, images: false, zoom: zoom).frame(height: 21).offset(y: 72)
-                    TimelineCueTrack(cues: song.cues, images: true, zoom: zoom).frame(height: 21).offset(y: 95)
-                    Color.yellow.frame(width: 2, height: 116).offset(x: Double(cursor) * zoom)
-                        .allowsHitTesting(false)
-                }.frame(height: 120)
+                }
+                .onChange(of: followFrame / step) { reader.scrollTo($0, anchor: .center) }
             }
-            .onChange(of: followFrame / tickFrames) { reader.scrollTo($0, anchor: .center) }
-        }.frame(height: 126)
+        }
+        .frame(height: 112)
+        .background(palette.canvas)
+        .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(palette.divider.opacity(0.8), lineWidth: 1) }
+        .clipped()
     }
 
     private func block(_ i: Int) -> some View {
@@ -217,9 +261,12 @@ struct SongEditor: View {
         } ?? 0
         return Text(line.isBlank ? "Blank" : line.text)
             .lineLimit(1).padding(.horizontal, 3)
-            .frame(width: width, height: 42, alignment: .leading).clipped()
-            .background(line.isBlank ? Color.gray : Color.blue)
-            .foregroundColor(.white).border(selected.contains(i) ? Color.yellow : Color.black, width: 2)
+            .frame(width: width, height: 29, alignment: .leading).clipped()
+            .background(line.isBlank ? palette.control : StudioPalette.lyrics.opacity(0.63))
+            .foregroundColor(palette.text)
+            .overlay { RoundedRectangle(cornerRadius: 3)
+                .strokeBorder(selected.contains(i) ? StudioPalette.playhead : palette.divider, lineWidth: 1) }
+            .clipShape(RoundedRectangle(cornerRadius: 3))
             .contentShape(Rectangle())
             .offset(x: offset)
             .zIndex(offset == 0 ? 0 : 1)
@@ -240,8 +287,12 @@ struct SongEditor: View {
             Button("Deshacer") { history(false) }.disabled(!model.canUndo)
             Button("Rehacer") { history(true) }.disabled(!model.canRedo)
             Button("+ Frase") { insert("Frase") }
-            Button("TC y rango…") { anchor = nil; editingTiming = true }
-            Button("Indicaciones…") { anchor = nil; editingCues = true }
+            if !showsInspector {
+                Menu("Eventos") {
+                    Button("TC y rango…") { anchor = nil; editingTiming = true }
+                    Button("Indicaciones e imágenes…") { anchor = nil; editingCues = true }
+                }.fixedSize()
+            }
             Button("+ Blank") { insert("") }
             Button("Eliminar") {
                 var value = song
@@ -358,7 +409,8 @@ struct SongEditor: View {
 
     private var lyrics: some View {
         VStack(spacing: 4) {
-            HStack {
+            ScrollView(.horizontal, showsIndicators: false) {
+              HStack(spacing: 5) {
                 Button("B") { format(.bold) }.accessibilityLabel("Negrita")
                 Button("I") { format(.italic) }.accessibilityLabel("Cursiva")
                 Button("U") { format(.underline) }.accessibilityLabel("Subrayado")
@@ -390,6 +442,7 @@ struct SongEditor: View {
                         Text("LTC").tag(true)
                     }.labelsHidden()
                 }
+              }.fixedSize(horizontal: true, vertical: false)
             }
             RichLyricsEditor(lines: $model.draft.lines, command: formatCommand, captureEnabled: capture) {
                 if externalCapture { return model.captureTimecode(song.rate) }

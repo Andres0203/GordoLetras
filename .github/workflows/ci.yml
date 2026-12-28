@@ -44,6 +44,13 @@ jobs:
           pid=$!
           ( sleep 60; kill "$pid" 2>/dev/null ) &
           wait "$pid"
+      - name: Capture real Edit and Live windows
+        run: dist/GordoLetras.app/Contents/MacOS/GordoLetras --capture-workspaces "$RUNNER_TEMP/studio-captures"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GordoLetras-B08-1-macOS-captures
+          path: ${{ runner.temp }}/studio-captures/*.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: GordoLetras-diagnostic-dmg

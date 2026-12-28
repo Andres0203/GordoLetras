@@ -14,6 +14,8 @@ struct LiveTimeline: View {
     @State private var zoom = 1.0
     @State private var followsLTC = true
     @State private var error = ""
+    @Environment(\.colorScheme) private var scheme
+    private var palette: StudioPalette { StudioPalette(dark: scheme == .dark) }
 
     private var working: Song { draft ?? song }
 
@@ -42,14 +44,18 @@ struct LiveTimeline: View {
                 Toggle("Seguir LTC", isOn: $followsLTC).toggleStyle(.checkbox)
                 Slider(value: $zoom, in: 0.25...4) { Text("Zoom") }.frame(width: 105)
             }
-            ScrollViewReader { scroll in
-                ScrollView(.horizontal) { tracks(working) }
-                    .onChange(of: followTick) { if let tick = $0 { scroll.scrollTo(tick, anchor: .center) } }
-                    .onAppear { if let tick = followTick { scroll.scrollTo(tick, anchor: .center) } }
-            }
+            HStack(alignment: .top, spacing: 0) {
+                StudioTimelineLabels(lyricHeight: 30)
+                ScrollViewReader { scroll in
+                    ScrollView(.horizontal) { tracks(working) }
+                        .onChange(of: followTick) { if let tick = $0 { scroll.scrollTo(tick, anchor: .center) } }
+                        .onAppear { if let tick = followTick { scroll.scrollTo(tick, anchor: .center) } }
+                }
+            }.background(palette.canvas)
             if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.red) }
         }
-        .padding(8)
+        .padding(7)
+        .background(palette.panel)
         .controlSize(.small)
         .onChange(of: song.id) { _ in discard() }
         .onChange(of: canEdit) { if !$0 { discard() } }
@@ -64,7 +70,7 @@ struct LiveTimeline: View {
     }
 
     private func tickFrames(for rate: FrameRate) -> Int {
-        rate.rawValue * max(1, Int(ceil(74 / (zoom * Double(rate.rawValue)))))
+        rate.rawValue * max(1, Int(ceil(86 / (zoom * Double(rate.rawValue)))))
     }
 
     private func tracks(_ song: Song) -> some View {
@@ -79,19 +85,15 @@ struct LiveTimeline: View {
         }
         return ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 3) {
-                LazyHStack(spacing: 0) {
-                    ForEach(0...end / tick, id: \.self) { i in
-                        Text(song.absolute(i * tick).description)
-                            .font(.caption.monospacedDigit()).lineLimit(1)
-                            .frame(width: Double(tick) * zoom, alignment: .leading).id(i)
-                    }
-                }.frame(height: 18)
+                StudioTimelineRuler(count: end / tick + 1, width: Double(tick) * zoom) {
+                    song.absolute($0 * tick).description
+                }
                 LazyHStack(spacing: 0) {
                     Color.clear.frame(width: Double(song.lines.isEmpty ? 0 : song.frame(0)) * zoom)
                     ForEach(song.lines.indices, id: \.self) { i in
                         let last = i + 1 < song.lines.count ? song.frame(i + 1) : end
                         block(song.lines[i].isBlank ? "Blank" : song.lines[i].text,
-                              color: song.lines[i].isBlank ? .gray : Color(red: 0.26, green: 0.56, blue: 0.78),
+                              color: song.lines[i].isBlank ? palette.control : StudioPalette.lyrics,
                               width: Double(last - song.frame(i)) * zoom)
                             .overlay {
                                 if selection == i { RoundedRectangle(cornerRadius: 3).strokeBorder(.yellow, lineWidth: 2) }
@@ -103,12 +105,12 @@ struct LiveTimeline: View {
                                 if offset != 0 { move(offset) }
                             })
                     }
-                }.frame(height: 26)
-                TimelineCueTrack(cues: song.cues, images: false, zoom: zoom).frame(height: 22)
-                TimelineCueTrack(cues: song.cues, images: true, zoom: zoom).frame(height: 22)
+                }.frame(height: 30)
+                TimelineCueTrack(cues: song.cues, images: false, zoom: zoom).frame(height: 20)
+                TimelineCueTrack(cues: song.cues, images: true, zoom: zoom).frame(height: 20)
             }
             if let cursor, cursor <= end {
-                Rectangle().fill(Color.yellow).frame(width: 2, height: 96)
+                Rectangle().fill(StudioPalette.playhead).frame(width: 2, height: 101)
                     .offset(x: Double(cursor) * zoom).allowsHitTesting(false)
             }
         }
@@ -118,7 +120,8 @@ struct LiveTimeline: View {
         Text(label.replacingOccurrences(of: "\n", with: " "))
             .font(.caption).lineLimit(1).padding(.horizontal, 4)
             .frame(width: max(1, width), alignment: .leading).frame(maxHeight: .infinity)
-            .foregroundStyle(.white).background(color.opacity(0.7))
+            .foregroundStyle(palette.text).background(color.opacity(0.63))
+            .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(palette.divider, lineWidth: 1) }
             .clipShape(RoundedRectangle(cornerRadius: 3))
     }
 

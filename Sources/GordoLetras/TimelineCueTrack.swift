@@ -5,8 +5,10 @@ struct TimelineCueTrack: View {
     let cues: [SongCue]
     let images: Bool
     let zoom: Double
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let palette = StudioPalette(dark: scheme == .dark)
         let visible = cues.filter { images ? $0.image != nil : !$0.text.isEmpty }
         return LazyHStack(spacing: 0) {
             ForEach(visible.indices, id: \.self) { i in
@@ -17,9 +19,9 @@ struct TimelineCueTrack: View {
                     .font(.caption).lineLimit(1).padding(.horizontal, 4)
                     .frame(width: max(1, Double(cue.endFrame - cue.startFrame) * zoom), alignment: .leading)
                     .frame(maxHeight: .infinity)
-                    .foregroundStyle(.white)
-                    .background(images ? Color(red: 0.67, green: 0.49, blue: 0.24)
-                                       : Color(red: 0.55, green: 0.38, blue: 0.72))
+                    .foregroundStyle(palette.text)
+                    .background((images ? StudioPalette.images : StudioPalette.directions).opacity(0.55))
+                    .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(palette.divider, lineWidth: 1) }
                     .clipShape(RoundedRectangle(cornerRadius: 3))
             }
         }

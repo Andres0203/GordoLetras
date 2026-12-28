@@ -12,6 +12,11 @@ struct OperatorView: View {
     var showsTriggers = true
     var showsPreview = true
     var showsInspector = true
+    var workspaceControls: AnyView?
+    var openDisplayEditor: () -> Void = {}
+    @Environment(\.colorScheme) private var scheme
+    @State private var diagnosticsOpen = false
+    private var palette: StudioPalette { StudioPalette(dark: scheme == .dark) }
     @State private var seek = 0.0
     @State private var editingSetlists = false
     @State private var clockOpen = false
@@ -22,97 +27,119 @@ struct OperatorView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 0) {
+            header
+            Rectangle().fill(palette.divider).frame(height: 1)
             VSplitView {
-                mainPanels.background(SplitPersistence(key: "split.live.timeline"))
-                if showsTimeline, let song = library.songs.first(where: { $0.id == consultedSong }) ?? model.snapshot.song {
-                    LiveTimeline(song: song, timecode: model.snapshot.render.timecode,
-                                 canEdit: song.id == model.snapshot.song?.id,
-                                 apply: library.applyTimeline)
-                        .frame(minHeight: 150, idealHeight: 195)
+                mainPanels.background(SplitPersistence(key: "studio.live.timeline"))
+                if showsTimeline {
+                    if let song = library.songs.first(where: { $0.id == consultedSong }) ?? model.snapshot.song {
+                        LiveTimeline(song: song, timecode: model.snapshot.render.timecode,
+                                     canEdit: song.id == model.snapshot.song?.id, apply: library.applyTimeline)
+                            .frame(minHeight: 134, idealHeight: 155)
+                    } else {
+                        Text("Song Timeline · Selecciona una canción")
+                            .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 92)
+                    }
                 }
             }
-            if showsTriggers {
-                HStack {
-                    ForEach(model.triggers.indices, id: \.self) { i in
-                        let clip = model.triggers[i]
-                        let active = model.snapshot.render.triggerSlot == i
-                        Button { model.fireTrigger(i) } label: {
-                            VStack(spacing: 2) {
-                                if let image = clip.image {
-                                    CueImagePreview(data: image, dimmed: false).equatable()
-                                        .frame(width: 35, height: 18)
-                                } else {
-                                    Image(systemName: active ? "play.fill" : "bolt")
-                                }
-                                Text("\(i + 1) · \(clip.name.isEmpty ? "Clip" : clip.name)").lineLimit(1)
-                            }.frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(active ? .blue : .gray)
-                        .accessibilityAddTraits(active ? [.isSelected] : [])
-                        .disabled(!clip.hasContent || model.snapshot.render.fullBlack || model.snapshot.render.showsStandby)
-                    }
-                }.controlSize(.small).padding(6)
+        }
+        .frame(minWidth: 780, minHeight: 510)
+        .background(palette.canvas)
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            workspaceControls
+            status
+            Spacer(minLength: 6)
+            Button { connectionsOpen.toggle() } label: {
+                Label("Conexiones", systemImage: "cable.connector")
+            }
+            .help("Entrada LTC y pantalla HDMI")
+            .popover(isPresented: $connectionsOpen) {
+                Form {
+                    inputSection
+                    timingSection
+                    outputSection
+                }.formStyle(.grouped).frame(width: 420, height: 545)
+            }
+            Button { clockOpen.toggle() } label: { Label("Reloj", systemImage: "clock") }
+                .popover(isPresented: $clockOpen) { clockControls.padding().frame(width: 420) }
+            Button(action: openDisplayEditor) { Image(systemName: "display") }
+                .accessibilityLabel("Editor de pantalla").help("Abrir Editor de pantalla")
+            if showsInspector {
+                Button { diagnosticsOpen.toggle() } label: { Image(systemName: "waveform.path.ecg") }
+                    .accessibilityLabel("Diagnóstico").help("Mostrar diagnóstico y exportar el registro")
+                    .popover(isPresented: $diagnosticsOpen) { diagnostics.padding().frame(width: 485) }
             }
         }
-        .frame(minWidth: 1120, minHeight: 670)
+        .buttonStyle(StudioButtonStyle())
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(palette.panel)
     }
 
     private var mainPanels: some View {
         HSplitView {
             if showsSongList {
-                liveSetlist.frame(minWidth: 220, idealWidth: 275, maxWidth: 420)
+                liveSetlist
+                    .frame(minWidth: 158, idealWidth: 230, maxWidth: 370)
+                    .background(palette.panel)
             }
-
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        status
-                        Spacer()
-                        Button { connectionsOpen.toggle() } label: { Label("Conexiones", systemImage: "cable.connector") }
-                            .popover(isPresented: $connectionsOpen) {
-                                Form { inputSection; timingSection; outputSection }
-                                    .formStyle(.grouped).frame(width: 420, height: 545)
-                            }
-                        Button { clockOpen.toggle() } label: { Label("Reloj", systemImage: "clock") }
-                            .popover(isPresented: $clockOpen) { clockControls.padding().frame(width: 420) }
-                    }
+                VStack(alignment: .leading, spacing: 8) {
                     if showsPreview { preview }
+                    if showsTriggers { triggerGrid }
                     controls
-                    HStack {
-                        Button(model.snapshot.render.stageMode == .standby ? "Salir de Standby" : "Standby") {
-                            model.toggleStageMode(.standby)
-                        }
-                        Button(model.snapshot.render.stageMode == .blankLyrics ? "Mostrar letras" : "Blank Lyrics Only") {
-                            model.toggleStageMode(.blankLyrics)
-                        }
-                    }
-                    if showsInspector { diagnostics }
                     if !model.message.isEmpty {
-                        Text(model.message).foregroundColor(.orange)
+                        Text(model.message).font(.caption).foregroundStyle(palette.warning)
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(minWidth: 440)
-            .background(SplitPersistence(key: "split.live.main"))
-
+            .frame(minWidth: 320, idealWidth: 510)
+            .background(SplitPersistence(key: "studio.live.columns"))
             if showsLyrics {
-              let snapshot = model.snapshot
-              PhraseListView(phrases: snapshot.phrases, current: snapshot.render.phraseIndex,
-                           song: snapshot.song, revision: snapshot.render.contentRevision, mode: snapshot.render.mode,
-                           select: { model.select(phrase: $0, revision: snapshot.render.contentRevision) })
-                .equatable()
-                .frame(minWidth: 280)
+                let snapshot = model.snapshot
+                PhraseListView(phrases: snapshot.phrases, current: snapshot.render.phraseIndex,
+                               song: snapshot.song, revision: snapshot.render.contentRevision, mode: snapshot.render.mode,
+                               select: { model.select(phrase: $0, revision: snapshot.render.contentRevision) })
+                    .equatable()
+                    .padding(8)
+                    .frame(minWidth: 245, idealWidth: 390)
+                    .background(palette.panel)
             }
         }
-        .padding(12)
-        .frame(minHeight: 430)
+        .frame(minHeight: 325)
         .onChange(of: library.live) { if $0 { editingSetlists = false } }
         .sheet(isPresented: $editingSetlists) {
             SetlistEditor(setlists: library.setlists, songs: library.songs, save: library.saveSetlists)
+        }
+    }
+
+    private var triggerGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 64), spacing: 5), count: 4), spacing: 5) {
+            ForEach(model.triggers.indices, id: \.self) { index in
+                let clip = model.triggers[index]
+                let active = model.snapshot.render.triggerSlot == index
+                Button { model.fireTrigger(index) } label: {
+                    HStack(spacing: 4) {
+                        Text("\(index + 1)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                        if let image = clip.image {
+                            CueImagePreview(data: image, dimmed: false).equatable().frame(width: 22, height: 18)
+                        } else {
+                            Image(systemName: active ? "play.fill" : "bolt").font(.caption2)
+                        }
+                        Text(clip.name.isEmpty ? "Clip" : clip.name).font(.caption2).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
+                }
+                .buttonStyle(StudioButtonStyle(selected: active))
+                .help(clip.name.isEmpty ? "Disparador \(index + 1)" : clip.name)
+                .accessibilityAddTraits(active ? [.isSelected] : [])
+                .disabled(!clip.hasContent || model.snapshot.render.fullBlack || model.snapshot.render.showsStandby)
+            }
         }
     }
 
@@ -135,21 +162,18 @@ struct OperatorView: View {
                     Divider()
                     Button("Editar listas guardadas…") { editingSetlists = true }.disabled(library.live)
                 } label: { Image(systemName: "ellipsis.circle") }
-                .accessibilityLabel("Opciones del Setlist")
+                .accessibilityLabel("Opciones del Setlist").menuStyle(.borderlessButton).fixedSize()
             }
             if searchingSongs { TextField("Buscar canciones", text: $songSearch) }
             List(selection: $consultedSong) {
                 ForEach(visible) { song in
-                    HStack {
-                        Image(systemName: "play.fill").opacity(model.snapshot.song?.id == song.id ? 1 : 0)
-                        VStack(alignment: .leading) {
-                            Text(song.title).lineLimit(1)
-                            Text(song.start.description).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        }
-                    }.tag(song.id)
+                    SetlistSongRow(song: song, isActive: model.snapshot.song?.id == song.id,
+                                   version: library.songVersions[song.id])
+                    .listRowBackground(model.snapshot.song?.id == song.id ? palette.selection.opacity(0.45) : Color.clear)
+                    .tag(song.id)
                     .simultaneousGesture(TapGesture(count: 2).onEnded { activate(song.id) })
                 }
-            }.listStyle(.plain)
+            }.listStyle(.plain).scrollContentBackground(.hidden)
             if case .ambiguous = model.snapshot.songMatch {
                 Text("Rangos LTC superpuestos. Selecciona la canción correcta.").font(.caption).foregroundStyle(.orange)
             }
@@ -263,15 +287,16 @@ struct OperatorView: View {
 
     private var status: some View {
         let render = model.snapshot.render
-        return HStack(spacing: 16) {
-            Text(render.syncState == .waiting ? "NO LTC" : render.syncState.rawValue.uppercased())
-                .font(.callout.bold())
-                .foregroundColor(color(render.syncState))
-            Text(render.timecode).font(.system(.callout, design: .monospaced))
-            Text(render.mode.rawValue)
-                .font(.callout)
-                .foregroundColor(render.mode == .manual ? .orange : .secondary)
-        }
+        return HStack(spacing: 7) {
+            Text("LTC").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            Text(render.timecode).font(.system(.callout, design: .monospaced)).fixedSize()
+            Label(render.syncState == .waiting ? "NO LTC" : render.syncState.rawValue.uppercased(), systemImage: "circle.fill")
+                .font(.caption2.weight(.bold)).foregroundStyle(color(render.syncState))
+            Text(render.mode.rawValue).font(.caption.weight(.semibold))
+                .foregroundStyle(render.mode == .manual ? palette.warning : palette.text)
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .background(palette.control, in: RoundedRectangle(cornerRadius: 4))
+        }.fixedSize()
     }
 
     private var clockControls: some View {
@@ -305,19 +330,36 @@ struct OperatorView: View {
     }
 
     private var controls: some View {
-        HStack {
-            Button("Resincronizar (⌘R)") { model.resync() }
-                .keyboardShortcut("r", modifiers: .command)
-            Button("Letras") { model.showLyrics() }
-            Button(model.snapshot.render.fullBlack ? "Quitar Full Black (⌘B)" : "Full Black (⌘B)") {
-                model.toggleBlack()
+        let render = model.snapshot.render
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 5) {
+                outputButton("Resincronizar", icon: "arrow.clockwise", help: "Resincronizar con LTC (⌘R)") { model.resync() }
+                    .keyboardShortcut("r", modifiers: .command)
+                outputButton("Letras", icon: "textformat", help: "Restaurar letras") { model.showLyrics() }
+                outputButton("Standby", icon: "photo", help: "Mostrar imagen de espera", active: render.showsStandby) { model.toggleStageMode(.standby) }
+                outputButton("Blank Lyrics Only", icon: "textformat.abc", help: "Ocultar solo las letras",
+                             active: render.stageMode == .blankLyrics && !render.fullBlack) { model.toggleStageMode(.blankLyrics) }
+                outputButton("Full Black", icon: "rectangle.fill", help: "Ocultar toda la salida (⌘B)",
+                             active: render.fullBlack, destructive: true) { model.toggleBlack() }
+                    .keyboardShortcut("b", modifiers: .command)
+            }.fixedSize(horizontal: true, vertical: false)
+            HStack(spacing: 5) {
+                iconAction("Resincronizar con LTC (⌘R)", icon: "arrow.clockwise") { model.resync() }
+                    .keyboardShortcut("r", modifiers: .command)
+                iconAction("Restaurar letras", icon: "textformat") { model.showLyrics() }
+                iconAction("Standby", icon: "photo", active: render.showsStandby) { model.toggleStageMode(.standby) }
+                iconAction("Blank Lyrics Only", icon: "textformat.abc", active: render.stageMode == .blankLyrics && !render.fullBlack) {
+                    model.toggleStageMode(.blankLyrics)
+                }
+                iconAction("Full Black (⌘B)", icon: "rectangle.fill", active: render.fullBlack, destructive: true) { model.toggleBlack() }
+                    .keyboardShortcut("b", modifiers: .command)
             }
-            .keyboardShortcut("b", modifiers: .command)
-            Text("← → cambian de frase").font(.caption).foregroundColor(.secondary)
         }
+        .padding(.top, 3)
         // Invisible: they only carry the arrow key shortcuts.
         .background {
             Group {
+                Button("") { model.exportDiagnostics() }.keyboardShortcut("e", modifiers: .command)
                 Button("") { if stageKeysAvailable { model.previous() } }.keyboardShortcut(.leftArrow, modifiers: [])
                 Button("") { if stageKeysAvailable { model.next() } }.keyboardShortcut(.rightArrow, modifiers: [])
                 Button("") { if stageKeysAvailable { model.previous() } }.keyboardShortcut(.upArrow, modifiers: [])
@@ -329,6 +371,19 @@ struct OperatorView: View {
             .opacity(0)
             .accessibilityHidden(true)
         }
+    }
+
+    private func outputButton(_ title: String, icon: String, help: String, active: Bool = false,
+                              destructive: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(title, systemImage: icon).fixedSize() }
+            .buttonStyle(StudioButtonStyle(selected: active, destructive: destructive)).help(help)
+    }
+
+    private func iconAction(_ title: String, icon: String, active: Bool = false,
+                            destructive: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: icon).frame(width: 18) }
+            .buttonStyle(StudioButtonStyle(selected: active, destructive: destructive))
+            .accessibilityLabel(title).help(title)
     }
 
     private var stageKeysAvailable: Bool { !(NSApp.keyWindow?.firstResponder is NSTextView) }
@@ -348,7 +403,6 @@ struct OperatorView: View {
                 Text("Error de software en cambios de frase p95: "
                      + (s.p95ErrorMilliseconds.map { String(format: "%.1f ms", $0) } ?? "—"))
                 Button("Exportar log… (⌘E)") { model.exportDiagnostics() }
-                    .keyboardShortcut("e", modifiers: .command)
                 Button("Mostrar audio de fallos…") { model.showCaptures() }
             }
             .monospacedDigit()
@@ -359,9 +413,9 @@ struct OperatorView: View {
     private func color(_ state: SyncState) -> Color {
         switch state {
         case .waiting: return .secondary
-        case .locked: return Color(red: 0.282, green: 0.725, blue: 0.506)
-        case .freewheel: return Color(red: 0.894, green: 0.702, blue: 0.306)
-        case .hold: return Color(red: 0.851, green: 0.365, blue: 0.388)
+        case .locked: return palette.locked
+        case .freewheel: return palette.warning
+        case .hold: return palette.danger
         }
     }
 }

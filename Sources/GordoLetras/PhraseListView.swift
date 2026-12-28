@@ -12,6 +12,8 @@ struct PhraseListView: View, Equatable {
     var mode: FollowMode = .automatic
     @State private var browsing: UUID?
     @State private var latestPhrase: Int?
+    @Environment(\.colorScheme) private var scheme
+    private var palette: StudioPalette { StudioPalette(dark: scheme == .dark) }
     var select: (Int) -> Void
 
     static func == (a: PhraseListView, b: PhraseListView) -> Bool {
@@ -20,10 +22,17 @@ struct PhraseListView: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Lyrics Control").font(.headline)
+            HStack {
+                Text("Control de letras").font(.headline)
+                Spacer()
+                if browsing != nil {
+                    Image(systemName: "hand.draw").font(.caption).foregroundStyle(.secondary)
+                        .help("Seguimiento pausado mientras exploras")
+                }
+            }
             ScrollViewReader { scroll in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
+                    LazyVStack(alignment: .leading, spacing: 1) {
                         ForEach(phrases) { phrase in row(phrase) }
                     }.background(ManualScrollProbe { browsing = UUID() })
                 }
@@ -71,13 +80,16 @@ struct PhraseListView: View, Equatable {
                     .foregroundColor(.accentColor)
                     .opacity(selected ? 1 : 0)
                     .accessibilityHidden(true)
-                Text(timecode(phrase)).font(.caption.monospacedDigit()).foregroundColor(.secondary)
-                Text(phrase.text).fontWeight(selected ? .bold : .regular)
+                Text(timecode(phrase)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .frame(width: 82, alignment: .leading)
+                Text(phrase.text).font(.callout.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(palette.text)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, 6)
             .padding(.horizontal, 6)
-            .background(selected ? Color.accentColor.opacity(0.3) : Color.clear)
+            .background(selected ? palette.selection : Color.clear, in: RoundedRectangle(cornerRadius: 4))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

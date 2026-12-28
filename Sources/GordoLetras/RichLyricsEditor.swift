@@ -18,6 +18,8 @@ struct RichLyricsEditor: NSViewRepresentable {
     let captureEnabled: Bool
     let capture: () -> Timecode?
 
+    @Environment(\.colorScheme) private var scheme
+
     func makeCoordinator() -> Coordinator { Coordinator(editor: self) }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -35,15 +37,26 @@ struct RichLyricsEditor: NSViewRepresentable {
         text.isHorizontallyResizable = false
         text.autoresizingMask = [.width]
         text.textContainer?.widthTracksTextView = true
-        text.textContainerInset = NSSize(width: 108, height: 10)
+        text.textContainerInset = NSSize(width: 12, height: 9)
         text.delegate = context.coordinator
         scroll.documentView = text
+        let ruler = TimecodeRuler(scrollView: scroll, orientation: .verticalRuler)
+        ruler.clientView = text
+        ruler.ruleThickness = 104
+        scroll.verticalRulerView = ruler
+        scroll.hasVerticalRuler = true
+        scroll.rulersVisible = true
         context.coordinator.reload(text)
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? Document else { return }
+        text.backgroundColor = DisplayAppearance.color(scheme == .dark ? 0x23262d : 0xffffff)
+        if let ruler = scroll.verticalRulerView as? TimecodeRuler {
+            ruler.dark = scheme == .dark
+            ruler.needsDisplay = true
+        }
         let coordinator = context.coordinator
         coordinator.editor = self
         if coordinator.lastLines != lines { coordinator.reload(text) }
@@ -129,25 +142,35 @@ struct RichLyricsEditor: NSViewRepresentable {
             didChangeText()
         }
 
-        override func draw(_ dirtyRect: NSRect) {
-            super.draw(dirtyRect)
-            guard let manager = layoutManager, let container = textContainer else { return }
-            let sourceText = string as NSString
-            let origin = textContainerOrigin
-            let visible = manager.glyphRange(forBoundingRect: dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y),
+    }
+
+    final class TimecodeRuler: NSRulerView {
+        var dark = false
+
+        override func drawHashMarksAndLabels(in rect: NSRect) {
+            DisplayAppearance.color(dark ? 0x2d313a : 0xe5e8ed).setFill()
+            NSBezierPath(rect: rect).fill()
+            guard let text = clientView as? Document,
+                  let manager = text.layoutManager, let container = text.textContainer else { return }
+            let divider = DisplayAppearance.color(dark ? 0x414753 : 0xc5cbd4)
+            divider.setFill()
+            NSBezierPath(rect: CGRect(x: bounds.maxX - 1, y: rect.minY, width: 1, height: rect.height)).fill()
+            let sourceText = text.string as NSString
+            let origin = text.textContainerOrigin
+            let visible = manager.glyphRange(forBoundingRect: text.visibleRect.offsetBy(dx: -origin.x, dy: -origin.y),
                                              in: container)
             let style: [NSAttributedString.Key: Any] = [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular),
-                .foregroundColor: NSColor.secondaryLabelColor
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
+                .foregroundColor: DisplayAppearance.color(dark ? 0xc5cbd4 : 0x414753)
             ]
-            manager.enumerateLineFragments(forGlyphRange: visible) { _, bounds, _, glyphs, _ in
-                let character = manager.characterIndexForGlyph(at: glyphs.location)
-                guard character < sourceText.length,
-                      character == 0 || sourceText.character(at: character - 1) == 10,
-                      let number = self.textStorage?.attribute(RichLyricsEditor.source, at: character,
-                                                                effectiveRange: nil) as? Int else { return }
-                (self.labels[number] ?? "Sin TC").draw(at: NSPoint(x: 7, y: origin.y + bounds.minY + 3),
-                                                         withAttributes: style)
+            manager.enumerateLineFragments(forGlyphRange: visible) { _, used, _, glyphs, _ in
+                let offset = manager.characterIndexForGlyph(at: glyphs.location)
+                guard offset < sourceText.length,
+                      offset == 0 || sourceText.character(at: offset - 1) == 10 else { return }
+                let id = text.textStorage?.attribute(RichLyricsEditor.source, at: offset, effectiveRange: nil) as? Int
+                let label = id.flatMap { text.labels[$0] } ?? "Sin TC"
+                let point = self.convert(NSPoint(x: origin.x, y: origin.y + used.minY), from: text)
+                label.draw(at: NSPoint(x: 8, y: point.y + 2), withAttributes: style)
             }
         }
     }
@@ -282,6 +305,7 @@ struct RichLyricsEditor: NSViewRepresentable {
         }
 
         private func publish(_ text: Document) {
+            text.enclosingScrollView?.verticalRulerView?.needsDisplay = true
             guard let storage = text.textStorage else { return }
             var visited = Set<Int>()
             var result: [SongLine] = []

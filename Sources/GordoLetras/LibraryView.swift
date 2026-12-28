@@ -9,6 +9,9 @@ struct LibraryView: View {
     var showsTimeline = true
     var showsPreview = true
     var showsInspector = true
+    var triggerControls: AnyView?
+    @Environment(\.colorScheme) private var scheme
+    private var palette: StudioPalette { StudioPalette(dark: scheme == .dark) }
     @State private var search = ""
     @State private var searching = false
     /// Selection waiting for the operator to accept losing the draft.
@@ -21,20 +24,10 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HSplitView {
-                if showsSetlist {
-                    sidebar.background(SplitPersistence(key: focusMode ? "split.focus" : "split.edit")
-                        .id(focusMode))
-                }
-                editor.frame(minWidth: 670, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-        }
-        .padding(12)
-        .frame(minWidth: showsSetlist ? 1030 : 710, minHeight: 610)
-        .overlay(alignment: .top) {
-            if model.live { Text("LIVE · HDMI conserva los cambios anteriores hasta aplicar").padding(6).background(.regularMaterial) }
-        }
+        editor
+        .padding(8)
+        .frame(minWidth: showsSetlist ? 780 : 570, minHeight: 530)
+        .background(palette.canvas)
         .confirmationDialog(hiWireTitle,
                             isPresented: Binding(get: { model.pendingHiWire != nil },
                                                  set: { if !$0 { model.pendingHiWire = nil } })) {
@@ -64,7 +57,7 @@ struct LibraryView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading) {
-            HStack {
+            HStack(spacing: 5) {
                 Text("Setlist").font(.headline)
                 Spacer()
                 Button { request(.create(Song(title: "Canción nueva"))) } label: { Image(systemName: "plus") }
@@ -74,31 +67,29 @@ struct LibraryView: View {
                     if !searching { search = "" }
                 } label: { Image(systemName: "magnifyingglass") }
                     .accessibilityLabel("Buscar canciones")
-            }
+            }.buttonStyle(StudioButtonStyle())
             if searching { TextField("Buscar canciones", text: $search) }
             List(selection: Binding(get: { model.selection }, set: { request(.select($0)) })) {
                 ForEach(model.songs.filter { search.isEmpty || $0.title.localizedStandardContains(search) }) { song in
-                    HStack {
-                        Text(song.title)
-                        Spacer()
-                        if song.id == model.active?.id {
-                            Text("ACTIVA").font(.caption.bold()).foregroundColor(.green)
-                        }
-                    }
+                    SetlistSongRow(song: song, isActive: song.id == model.active?.id,
+                                   version: model.songVersions[song.id])
                     .tag(song.id)
                 }
-            }
-            HStack {
+            }.listStyle(.plain).scrollContentBackground(.hidden)
+            Menu {
                 Button("Importar…") { model.importFile() }.disabled(model.live)
                 Button("Exportar todo…") { model.export(all: true) }.disabled(model.songs.isEmpty)
-            }
-            Menu("Canción de prueba sintética") {
-                ForEach(FrameRate.allCases) { rate in
-                    Button("\(rate.rawValue) fps") { request(.create(.synthetic(rate: rate))) }
-                }
-            }.disabled(model.live)
+                Menu("Canción de prueba sintética") {
+                    ForEach(FrameRate.allCases) { rate in
+                        Button("\(rate.rawValue) fps") { request(.create(.synthetic(rate: rate))) }
+                    }
+                }.disabled(model.live)
+            } label: { Label("Acciones del Setlist", systemImage: "ellipsis.circle") }
+            .menuStyle(.borderlessButton).fixedSize()
         }
-        .frame(minWidth: 300, idealWidth: 320, maxWidth: 440)
+        .padding(8)
+        .frame(minWidth: 158, idealWidth: 215, maxWidth: 350)
+        .background(palette.panel)
     }
 
     private var hiWireTitle: String {
@@ -126,58 +117,23 @@ struct LibraryView: View {
 
     @ViewBuilder private var editor: some View {
         if model.selection == nil {
-            VStack(alignment: .leading) {
-                Text("Selecciona o crea una canción.").foregroundColor(.secondary)
-                notices
+            HSplitView {
+                if showsSetlist { sidebar }
+                VStack(alignment: .leading) {
+                    Text("Selecciona o crea una canción.").foregroundStyle(.secondary)
+                    notices
+                    Spacer()
+                }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
             }
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                Group {
-                    TextField("Título", text: $model.draft.title)
-                    HStack {
-                        TextField("TC de inicio", text: $model.draft.start)
-                            .font(.body.monospaced())
-                            .frame(width: 130)
-                        Picker("Frame rate", selection: $model.draft.rate) {
-                            ForEach(FrameRate.allCases) { Text("\($0.rawValue) fps NDF").tag($0) }
-                        }
-                        .frame(width: 220)
-                    }
-                    if let start = SongText.timecode(model.draft.start, rate: model.draft.rate),
-                       Song(title: "TC", rate: model.draft.rate, start: start, lines: model.draft.lines.filter(\.isTimed))
-                        .problems().allSatisfy({ if case .invalidText = $0 { return true }; return false }) {
-                        SongEditor(model: model, showsTimeline: showsTimeline, showsPreview: showsPreview,
-                                   showsInspector: showsInspector, workspaceKey: focusMode ? "focus" : "edit").id(model.revision)
-                    } else {
-                        Text("Revisa el TC inicial y los fps. Se conservan los TC absolutos.")
-                        Button("Deshacer") { model.restore(redo: false) }
-                    }
-                }
-                if let song = model.songs.first(where: { $0.id == model.selection }) {
-                    if let range = SongRange(song) {
-                        Text("Rango automático guardado: \(range.start.description) a \(range.end.description) (fin excluido).")
-                            .font(.callout).foregroundColor(.secondary)
-                    } else {
-                        Text("Solo Manual. Para Auto, guarda un timeline con letras y un Blank final.")
-                            .font(.callout).foregroundColor(.secondary)
-                    }
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                SongEditor(model: model, showsTimeline: showsTimeline, showsPreview: showsPreview,
+                           showsInspector: showsInspector, workspaceKey: focusMode ? "focus" : "edit",
+                           setlist: showsSetlist ? AnyView(sidebar) : nil,
+                           songHeader: AnyView(songHeader), triggerControls: triggerControls)
+                    .id(model.revision)
                 notices
-                HStack {
-                    Button(model.live ? "Aplicar a salida" : "Guardar (⌘S)") { model.save(applyToStage: model.live) }
-                        .keyboardShortcut("s", modifiers: .command)
-                        .disabled(!model.isDirty)
-                    Button("Descartar") { model.select(model.selection) }.disabled(!model.isDirty)
-                    Button("Seleccionar en Manual") {
-                        model.activate()
-                    }
-                    .disabled(model.isDirty)
-                    Button("Quitar de escena") { model.deactivate() }.disabled(model.active == nil)
-                    Spacer()
-                    Button("Exportar…") { model.export(all: false) }.disabled(model.isDirty)
-                    Button("Borrar…", role: .destructive) { confirmingDelete = true }
-                        .disabled(model.live || model.selection == model.active?.id)
-                }
+                editorActions
             }
             .confirmationDialog("¿Borrar «\(model.savedDraft.title)»? No se puede deshacer.",
                                 isPresented: $confirmingDelete) {
@@ -185,6 +141,50 @@ struct LibraryView: View {
                 Button("Cancelar", role: .cancel) {}
             }
         }
+    }
+
+    private var songHeader: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            TextField("Título de la canción", text: $model.draft.title).font(.headline)
+            HStack(spacing: 6) {
+                TextField("TC de inicio", text: $model.draft.start)
+                    .font(.callout.monospacedDigit()).frame(width: 114)
+                Picker("FPS", selection: $model.draft.rate) {
+                    ForEach(FrameRate.allCases) { Text("\($0.rawValue) fps").tag($0) }
+                }.fixedSize()
+                Spacer(minLength: 0)
+                if let song = model.songs.first(where: { $0.id == model.selection }),
+                   let range = SongRange(song) {
+                    Image(systemName: "clock.badge.checkmark")
+                        .help("Rango Auto: \(range.start.description)–\(range.end.description)")
+                        .accessibilityLabel("Rango Auto guardado")
+                }
+                if model.live {
+                    Text("LIVE").font(.caption2.bold()).foregroundStyle(palette.warning)
+                        .help("HDMI conserva su versión hasta Aplicar a salida")
+                }
+            }
+        }
+    }
+
+    private var editorActions: some View {
+        HStack(spacing: 6) {
+            Button(model.live ? "Aplicar a salida" : "Guardar") { model.save(applyToStage: model.live) }
+                .buttonStyle(StudioButtonStyle(selected: true))
+                .keyboardShortcut("s", modifiers: .command).help("⌘S")
+                .disabled(!model.isDirty)
+            Button("Descartar") { model.select(model.selection) }.disabled(!model.isDirty)
+            Button("Activar en Manual") { model.activate() }.disabled(model.isDirty)
+            Button("Quitar de escena") { model.deactivate() }.disabled(model.active == nil)
+            Spacer(minLength: 0)
+            Menu {
+                Button("Exportar…") { model.export(all: false) }.disabled(model.isDirty)
+                Button("Borrar…", role: .destructive) { confirmingDelete = true }
+                    .disabled(model.live || model.selection == model.active?.id)
+            } label: { Image(systemName: "ellipsis.circle") }
+            .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Acciones de la canción")
+        }
+        .buttonStyle(StudioButtonStyle())
     }
 
     private var notices: some View {

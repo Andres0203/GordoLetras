@@ -54,8 +54,12 @@ extension SongDraft {
 @MainActor
 final class LibraryModel: ObservableObject {
     @Published private(set) var songs: [Song] = [] {
-        didSet { if !publishingToStage { onSongsChanged(songs) } }
+        didSet {
+            songVersions = SetlistSongRow.versions(in: songs)
+            if !publishingToStage { onSongsChanged(songs) }
+        }
     }
+    private(set) var songVersions: [UUID: String] = [:]
     @Published private(set) var setlists: [ShowSetlist] = []
     @Published private(set) var selectedSetlist: UUID?
 
@@ -131,11 +135,12 @@ final class LibraryModel: ObservableObject {
     private let defaults: UserDefaults
     private static let activeKey = "activeSong"
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults, songsDirectory: URL? = nil) {
         self.defaults = defaults
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        library = SongLibrary(directory: support.appendingPathComponent("GordoLetras/Songs", isDirectory: true))
+        library = SongLibrary(directory: songsDirectory ?? support.appendingPathComponent("GordoLetras/Songs", isDirectory: true))
         songs = library.songs
+        songVersions = SetlistSongRow.versions(in: songs)
         warnings = library.warnings
         if let data = defaults.data(forKey: "showSetlists") {
             do { setlists = try JSONDecoder().decode([ShowSetlist].self, from: data) }

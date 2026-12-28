@@ -1,0 +1,97 @@
+import SwiftUI
+
+/// Shared workspace colors and interaction states. Stage colors stay in the output profile.
+struct StudioPalette {
+    let dark: Bool
+
+    var canvas: Color { Self.rgb(dark ? 0x17191e : 0xf1f2f5) }
+    var panel: Color { Self.rgb(dark ? 0x23262d : 0xffffff) }
+    var control: Color { Self.rgb(dark ? 0x2d313a : 0xe5e8ed) }
+    var divider: Color { Self.rgb(dark ? 0x414753 : 0xc5cbd4) }
+    var text: Color { Self.rgb(dark ? 0xe9edf3 : 0x20242b) }
+    var selection: Color { Self.rgb(dark ? 0x315d80 : 0xd7eaf7) }
+    var locked: Color { Self.rgb(dark ? 0x48b981 : 0x18744d) }
+    var warning: Color { Self.rgb(dark ? 0xe4b34e : 0x855701) }
+    var danger: Color { Self.rgb(dark ? 0xd95d63 : 0xa52a35) }
+
+    static let lyrics = rgb(0x438ec6)
+    static let directions = rgb(0x9872c7)
+    static let images = rgb(0xc19b5c)
+    static let playhead = rgb(0xf5d66f)
+
+    static func rgb(_ value: Int) -> Color {
+        Color(red: Double((value >> 16) & 255) / 255,
+              green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255)
+    }
+}
+
+struct StudioButtonStyle: ButtonStyle {
+    var selected = false
+    var destructive = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorScheme) private var scheme
+
+    func makeBody(configuration: Configuration) -> some View {
+        let colors = StudioPalette(dark: scheme == .dark)
+        configuration.label
+            .font(.callout.weight(selected ? .semibold : .medium))
+            .foregroundStyle(destructive && enabled ? colors.danger : colors.text)
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(selected ? colors.selection : colors.control, in: RoundedRectangle(cornerRadius: 5))
+            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(colors.divider, lineWidth: 1) }
+            .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.72 : 1)
+    }
+}
+
+struct StudioTimelineLabels: View {
+    var lyricHeight: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("SMPTE").font(.caption2.weight(.semibold)).frame(height: 22, alignment: .bottom)
+            row("Letras", color: StudioPalette.lyrics, height: lyricHeight)
+            row("Indicaciones", color: StudioPalette.directions, height: 20)
+            row("Imágenes", color: StudioPalette.images, height: 20)
+        }
+        .padding(.horizontal, 7)
+        .frame(width: 96, alignment: .leading)
+        .background(StudioPalette(dark: scheme == .dark).panel)
+    }
+
+    private func row(_ name: String, color: Color, height: CGFloat) -> some View {
+        HStack(spacing: 5) {
+            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 6, height: 10)
+            Text(name).font(.caption2.weight(.medium))
+        }.frame(height: height)
+    }
+}
+
+struct StudioTimelineRuler: View {
+    let count: Int
+    let width: CGFloat
+    let label: (Int) -> String
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let palette = StudioPalette(dark: scheme == .dark)
+        LazyHStack(spacing: 0) {
+            ForEach(0..<count, id: \.self) { tick in
+                Text(label(tick)).font(.caption2.monospacedDigit()).foregroundStyle(palette.text)
+                    .padding(.leading, 4)
+                    .frame(width: width, height: 22, alignment: .leading)
+                    .overlay(alignment: .leading) { Rectangle().fill(palette.divider).frame(width: 1) }
+                    .overlay(alignment: .bottom) {
+                        HStack {
+                            ForEach(0..<4) { _ in
+                                Rectangle().fill(palette.divider).frame(width: 1, height: 3)
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                    .id(tick)
+            }
+        }
+        .background(palette.panel)
+    }
+}

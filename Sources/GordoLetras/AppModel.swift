@@ -27,7 +27,7 @@ final class AppModel: ObservableObject {
     private var refreshTimer: Timer?
     private var interfaces: [NetworkInterface] = []
     private var lastNetworkCheck = -Double.infinity
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
 
     @Published var devices: [InputDeviceInfo] = []
     @Published var screens: [ScreenInfo] = []
@@ -160,9 +160,10 @@ final class AppModel: ObservableObject {
     @Published var showOutputTimecode = false { didSet { output.showTimecode = showOutputTimecode } }
     @Published var source = TimeSource.ltc { didSet { show.setSource(source, at: HostClock.now()) } }
 
-    init() {
+    init(defaults: UserDefaults = .standard, songsDirectory: URL? = nil) {
+        self.defaults = defaults
         output = OutputController(show: show)
-        library = LibraryModel(defaults: UserDefaults.standard)
+        library = LibraryModel(defaults: defaults, songsDirectory: songsDirectory)
         snapshot = show.snapshot(at: HostClock.now())
         deviceUID = defaults.string(forKey: "device") ?? ""
         channel = defaults.integer(forKey: "channel")
