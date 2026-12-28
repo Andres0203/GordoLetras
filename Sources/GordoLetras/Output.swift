@@ -264,10 +264,11 @@ final class OutputView: NSView {
         layoutRegion(footer, background: footerBackground, profile: displayAppearance.stageFooter,
                      frame: CGRect(x: 0, y: 0, width: size.width, height: stageContent.minY),
                      reservesClock: clockAppearance.visible && !clockAppearance.top)
-        let clockSize = size.height * CGFloat(clockAppearance.size) / 100
+        let clockRegion = clockAppearance.top ? headerBackground.frame : footerBackground.frame
+        let requestedClockSize = size.height * CGFloat(clockAppearance.size) / 100
+        let clockSize = clockRegion.height > 0 ? min(requestedClockSize, clockRegion.height / 1.35) : requestedClockSize
         clock.fontSize = clockSize
         clock.foregroundColor = DisplayAppearance.color(clockAppearance.rgb).cgColor
-        let clockRegion = clockAppearance.top ? headerBackground.frame : footerBackground.frame
         let clockY = clockRegion.height > 0 ? clockRegion.midY - clockSize * 0.675
             : clockAppearance.top ? size.height - clockSize * 2 : size.height * 0.02
         clock.frame = CGRect(x: clockAppearance.right ? size.width * 0.65 : size.width * 0.05,
