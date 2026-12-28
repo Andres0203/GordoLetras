@@ -1,6 +1,6 @@
 # Especificación visual B08
 
-Estado: avance de diseño, 2026-12-27. No certifica implementación ni autoriza merge. Las propuestas pendientes no son requisitos cerrados. Ejemplos ficticios exclusivamente.
+Estado: diseño visual principal aprobado, 2026-12-27; detalles pendientes y contraste con build indicados al final. No certifica implementación ni autoriza merge. Las propuestas pendientes no son requisitos cerrados. Ejemplos ficticios exclusivamente.
 
 ## Edit
 - Setlist único (biblioteca y repertorio), ocultable desde Ventana, búsqueda incremental mediante lupa junto a +.
@@ -42,14 +42,22 @@ Estado: avance de diseño, 2026-12-27. No certifica implementación ni autoriza 
 - Fin de letras independiente de fin de canción. Tres modalidades: mantener última frase, ocultar letras, línea horizontal de cierre. Sin TC de cierre, mantener última frase hasta fin de canción. Personalización de línea (longitud, grosor, color) propuesta; línea es estado de presentación, no frase ficticia.
 - Entre canciones: ocultar letras y mantener reloj/información permanente; usar triggers para intervenciones. No Standby automático. Retirar línea de cierre al finalizar rango.
 
+## Presentación de letras HDMI
+- Aprobado: modos de dos frases (activa y siguiente), tres frases (anterior, activa y siguiente) y desplazamiento continuo con vacíos instrumentales. Una frase y vista ampliada son opciones adicionales propuestas. Separar cantidad visible, animación y política de vacíos para permitir combinaciones.
+- Animaciones seleccionables: corte, fundido cruzado, desplazamiento vertical, cilindro giratorio 3D sobre eje horizontal, desplazamiento con fundido y con escala. Frase activa frontal y legible; perspectiva y opacidad progresivas en cilindro. Duración configurable; interrumpir/reorientar animación al saltar TC o navegar manualmente, sin acumular retraso ni cambiar el TC de activación.
+- Vacío instrumental automático: retirar únicamente las letras con la transición seleccionada, mantener fondo y espacio de lectura vacío, introducir siguientes frases con la misma transición. Conservar reloj, encabezado, pie, indicaciones y triggers. No activar Standby, Full Black ni el estado manual Blank Lyrics Only. Umbral de intervalo, permanencia de última frase y anticipación configurables por perfil. La anticipación no cambia la activación temporal de la frase.
+- Excepción por frase: permitir desactivar vacío automático y ajustar manualmente el momento de desaparición, porque la separación entre inicios de frases no equivale a duración cantada. No convertir filas vacías del editor en eventos.
+- Valores iniciales propuestos, sujetos a prueba: tres frases, desplazamiento vertical 350 ms, activa blanca 100%, anterior 40%, siguiente 65%, umbral 8 s, permanencia 2 s, anticipación 0 s, fondo negro. No son valores calibrados.
+- Validar frases largas y multilínea, intervalos cortos/largos, salto LTC, selección manual, recuperación y coincidencia de preview con HDMI. El vacío automático no debe invalidar el control manual ni las prioridades explícitas de salida.
+
 ## Perfiles y menús aprobados
-- Crear, guardar, duplicar y reutilizar perfiles de pantalla personalizados sin duplicar canciones ni alterar TC. Perfil global, excepción por canción y formato local selectivo. Guardar composición, tipografía, colores, márgenes, transiciones, reloj y títulos.
+- Crear, guardar, duplicar y reutilizar perfiles de pantalla personalizados sin duplicar canciones ni alterar TC. Perfil global, excepción por canción y formato local selectivo. Guardar composición, tipografía, colores, márgenes, transiciones, reloj, títulos, cantidad de frases y política de vacíos.
 - Menús nativos Archivo, Edición, Canción, Show, Configuración y Ventana. Archivo: proyecto, importación HiWire y copia de seguridad según capacidades existentes. Edición: operaciones de texto. Canción: información, captura y offset TC, título/cierre. Show: activación, retorno LTC, reloj y controles fijos. Configuración: audio/SMPTE, pantalla externa, editor, perfiles, triggers, apariencia y atajos. Ventana: modos, visibilidad de paneles y restauración. Comandos no implementados no amplían automáticamente alcance.
 
 ## Focus y estilo
 - Distribución estructural Edit/Live/Focus aprobada. Todos los módulos redimensionables mediante divisores arrastrables horizontales y verticales, con mínimos funcionales, contenido adaptable y paneles ocultables. Preview conserva 16:9. Redimensionar Live no altera HDMI. Persistencia automática e independiente de tamaños y visibilidad para Edit, Live y Focus, y tamaño/posición del Editor de pantalla. Restaurar distribución desde Ventana. NSSplitView o equivalente recomendado; implementación actual no verificada.
 - Conservar Focus accesible desde Ventana, no en selector principal; plegar paneles para ampliar edición. Edit/Live como modos principales.
-- Controles macOS nativos, contraste de escenario, TC monoespaciado, temas claro/oscuro, paneles compactos. Paleta definitiva pendiente; distribución de menús aprobada. NSTextView/AppKit integrado en SwiftUI recomendado, no verificado.
+- Controles macOS nativos, contraste de escenario, TC monoespaciado, temas claro/oscuro, paneles compactos. Identidad Studio Precision aprobada: Edit combina Studio Native y Precision DAW; Live Stage Control y Precision DAW; Focus minimalista; editor de pantalla nativo. SF Pro para interfaz, SF Mono para TC; salida HDMI con fuente independiente. Temas claro, oscuro y automático; densidades compacta, estándar y cómoda. Superficies sólidas, translucidez moderada en menús/ventanas auxiliares. Paleta oscura: #17191E, #23262D, #2D313A, #414753, #E9EDF3; clara: #F1F2F5, #FFFFFF, #E5E8ED, #C5CBD4, #20242B (fondo, panel, control, divisor, texto). Timeline: letras #438EC6, indicaciones #9872C7, imágenes #C19B5C, marcadores #E9C46A, cabezal #F5D66F. Estados: verde #48B981, ámbar #E4B34E, rojo #D95D63, selección azul #438EC6; distinguir modo y señal también mediante texto/iconos. Verificar contraste real en ambos temas; ajustar si es necesario. Distribución de menús aprobada. NSTextView/AppKit integrado en SwiftUI recomendado, no verificado.
 - Sin forma de onda, audio interno, remoto iPad ni Show Timeline.
 
 ## Validación y pendientes
