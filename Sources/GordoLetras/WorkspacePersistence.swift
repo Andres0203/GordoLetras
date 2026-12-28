@@ -28,8 +28,11 @@ struct SplitPersistence: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             detach()
-            guard window != nil else { return }
-            DispatchQueue.main.async { [weak self] in self?.attach() }
+            guard let window else { return }
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window, self.window === window, self.split == nil else { return }
+                self.attach()
+            }
         }
 
         private func attach() {
@@ -39,7 +42,7 @@ struct SplitPersistence: NSViewRepresentable {
             guard let split = parent as? NSSplitView, split.subviews.count > 1 else { return }
             self.split = split
             initial = offsets(split)
-            restore(UserDefaults.standard.array(forKey: key) as? [Double] ?? initial)
+            if let saved = UserDefaults.standard.array(forKey: key) as? [Double] { restore(saved) }
             listener = NotificationCenter.default.addObserver(forName: NSSplitView.didResizeSubviewsNotification,
                                                                object: split, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.save() }
@@ -53,14 +56,18 @@ struct SplitPersistence: NSViewRepresentable {
         }
 
         private func offsets(_ split: NSSplitView) -> [Double] {
-            split.subviews.dropLast().map { Double(split.isVertical ? $0.frame.maxX : $0.frame.maxY).rounded() }
+            split.subviews.dropLast().map { offset(of: $0, in: split) }
+        }
+
+        private func offset(of view: NSView, in split: NSSplitView) -> Double {
+            Double(split.isVertical ? view.frame.maxX : view.frame.maxY).rounded()
         }
 
         private func restore(_ values: [Double]) {
-            guard let split, values.count == split.subviews.count - 1 else { return }
+            guard let split, values.count == split.subviews.count - 1, values.allSatisfy(\.isFinite) else { return }
             restoring = true
-            for (index, offset) in values.enumerated() {
-                split.setPosition(CGFloat(offset), ofDividerAt: index)
+            for (index, value) in values.enumerated() where offset(of: split.subviews[index], in: split) != value {
+                split.setPosition(CGFloat(value), ofDividerAt: index)
             }
             restoring = false
         }
@@ -108,14 +115,15 @@ struct WindowFramePersistence: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
-            window.level = .floating
-            window.isOpaque = false
-            window.backgroundColor = .clear
-            window.hidesOnDeactivate = true
-            window.setFrameUsingName(name)
-            window.setFrameAutosaveName(name)
             DispatchQueue.main.async { [weak self, weak window] in
-                if let self, let window { self.onAttach(window) }
+                guard let self, let window, self.window === window else { return }
+                window.level = .floating
+                window.isOpaque = false
+                window.backgroundColor = .clear
+                window.hidesOnDeactivate = true
+                window.setFrameUsingName(self.name)
+                window.setFrameAutosaveName(self.name)
+                self.onAttach(window)
             }
         }
     }

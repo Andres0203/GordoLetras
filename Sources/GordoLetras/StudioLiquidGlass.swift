@@ -105,7 +105,9 @@ private struct StudioGlassBackground: ViewModifier {
             shape.fill(colors.panel)
         } else {
             #if compiler(>=6.2)
-            if #available(macOS 26.0, *), surface == .floating {
+            // Use the existing material path on Tahoe 26.0.x while the native
+            // effect is being validated in nested SwiftUI/AppKit hosting views.
+            if #available(macOS 26.1, *), surface == .floating {
                 shape.fill(.clear)
                     .glassEffect(.regular.tint(colors.glassTint.opacity(0.25 * level)), in: shape)
                     .opacity(surface.effectOpacity(level))

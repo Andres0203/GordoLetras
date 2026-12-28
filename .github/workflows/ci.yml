@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: [macos-15, macos-15-intel, macos-26]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -23,12 +23,9 @@ jobs:
       - run: sw_vers && uname -m && swift --version
       - run: swift build
       - run: swift test
-
-
-      # Reuse the Apple Silicon test runner for the universal bundle. SDK 26 enables
-      # Liquid Glass and the build script still targets macOS 13.
+      # Build on the existing Intel runner and exercise native AppKit on macOS 26.
       - name: Build universal DMG with Xcode 26
-        if: matrix.runner == 'macos-15'
+        if: matrix.runner != 'macos-15'
         env:
           DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
           BUILD_NUMBER: ${{ github.run_number }}
@@ -37,23 +34,34 @@ jobs:
           xcrun --show-sdk-version
           GIT_COMMIT="${GIT_COMMIT:0:7}" scripts/build-dmg.sh
       - name: Launch the packaged app (smoke test)
-        if: matrix.runner == 'macos-15'
+        if: matrix.runner == 'macos-15-intel'
         run: |
           dist/GordoLetras.app/Contents/MacOS/GordoLetras --smoke-test &
           pid=$!
           ( sleep 60; kill "$pid" 2>/dev/null ) &
           wait "$pid"
+      - name: Open Live and Edit through Launch Services
+        if: matrix.runner != 'macos-15'
+        run: |
+          swiftc -parse-as-library scripts/check-app-launch.swift -o "$RUNNER_TEMP/check-app-launch"
+          "$RUNNER_TEMP/check-app-launch" "$PWD/dist/GordoLetras.app"
+      - name: Collect startup crash reports
+        if: failure() && matrix.runner != 'macos-15'
+        uses: actions/upload-artifact@v4
+        with:
+          name: GordoLetras-startup-crashes-${{ matrix.runner }}
+          path: ~/Library/Logs/DiagnosticReports/GordoLetras*.ips
       - uses: actions/upload-artifact@v4
-        if: matrix.runner == 'macos-15'
+        if: matrix.runner == 'macos-15-intel'
         with:
           name: GordoLetras-diagnostic-dmg
           path: dist/*.dmg
           if-no-files-found: error
       - name: Capture the packaged interface on macOS 15
-        if: matrix.runner == 'macos-15'
+        if: matrix.runner == 'macos-15-intel'
         run: dist/GordoLetras.app/Contents/MacOS/GordoLetras --capture-workspaces "$RUNNER_TEMP/studio-compatibility"
       - uses: actions/upload-artifact@v4
-        if: matrix.runner == 'macos-15' && !cancelled()
+        if: matrix.runner == 'macos-15-intel' && success()
         with:
           name: GordoLetras-studio-glass-compatibility
           path: ${{ runner.temp }}/studio-compatibility/*.png

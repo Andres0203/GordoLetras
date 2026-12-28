@@ -279,3 +279,12 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   un TC de inicio ausente de un TC de frase y protege las ediciones al reimportar. Las canciones
   incompletas quedan fuera de identificación automática.
 - La gestión futura del repertorio del show queda aplazada. La validación física sigue pendiente.
+
+### B08.4 · Arranque en macOS 26
+
+- El build `5137c57` abortó en macOS 26.0.1 durante el cálculo de restricciones de la
+  ventana principal. Los ajustes del Setlist y de ventanas se aplican después del montaje,
+  y los divisores solo se mueven cuando hay una posición guardada distinta.
+- En macOS 26.0.x los controles flotantes usan el material translúcido de compatibilidad.
+  CI abre el paquete mediante Launch Services en Live y Edit. La reproducción del fallo
+  y la validación del nuevo build en macOS 26.0.1 quedan pendientes.

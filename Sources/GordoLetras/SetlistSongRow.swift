@@ -87,10 +87,18 @@ private struct StudioSetlistSelection: NSViewRepresentable {
     final class Probe: NSView {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            // AppKit can attach a row while SwiftUI is measuring its hosting view.
+            // Changing the table at that point can invalidate the active constraint pass.
+            DispatchQueue.main.async { [weak self] in self?.hideNativeHighlight() }
+        }
+
+        private func hideNativeHighlight() {
+            guard window != nil else { return }
             var ancestor = superview
             while let view = ancestor {
                 if let table = view as? NSTableView {
-                    table.selectionHighlightStyle = .none
+                    if table.selectionHighlightStyle != .none { table.selectionHighlightStyle = .none }
                     return
                 }
                 ancestor = view.superview
