@@ -35,9 +35,12 @@ jobs:
           if-no-files-found: error
 
   dmg:
-    name: Native Liquid Glass and universal diagnostic DMG (macOS 26)
-    # Cross-builds x86_64 and arm64 with the current SDK. The deployment target is macOS 13.
-    runs-on: macos-26
+    name: Universal diagnostic DMG (Xcode 26)
+    # Cross-builds both architectures without waiting for an arm64 runner.
+    # SDK 26 enables the native glass API. The deployment target remains macOS 13.
+    runs-on: macos-15-intel
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +67,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: GordoLetras-studio-glass-native
+          name: GordoLetras-studio-glass-bundled
           path: ${{ runner.temp }}/studio-captures/*.png
           if-no-files-found: error
