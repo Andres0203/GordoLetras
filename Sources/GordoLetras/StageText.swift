@@ -102,6 +102,7 @@ struct ClockAppearance: Codable, Equatable {
     var right = true
     var format: ShowClock.Format?
     var message: ClockMessage?
+    var hasMessage: Bool { !(message?.text.isEmpty ?? true) }
 
     struct ClockMessage: Codable, Equatable {
         var text = ""

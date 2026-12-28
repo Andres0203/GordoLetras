@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum StudioGlassPreset: Int, CaseIterable {
@@ -20,7 +21,36 @@ enum StudioGlassPreset: Int, CaseIterable {
 }
 
 enum StudioGlassSurface: Equatable {
-    case toolbar, pane, floating, auxiliary
+    case toolbar, pane, setlist, lyrics, floating, menu, window, auxiliary
+
+    var radius: CGFloat { self == .floating || self == .menu ? 9 : 0 }
+
+    var diffusion: Material {
+        switch self {
+        case .menu, .window, .auxiliary: return .thick
+        case .toolbar, .pane, .lyrics: return .regular
+        case .setlist, .floating: return .thin
+        }
+    }
+
+    func contentOpacity(_ intensity: Double) -> Double {
+        switch self {
+        case .window, .auxiliary: return 0.95 - 0.10 * intensity
+        case .menu: return 0.95 - 0.08 * intensity
+        case .setlist: return 0.76 - 0.40 * intensity
+        case .toolbar, .floating: return 0.80 - 0.28 * intensity
+        case .pane, .lyrics: return 0.88 - 0.22 * intensity
+        }
+    }
+
+    func effectOpacity(_ intensity: Double) -> Double {
+        switch self {
+        case .window, .menu, .auxiliary: return 1
+        case .setlist: return 0.52 + 0.48 * intensity
+        case .lyrics, .pane: return 0.42 + 0.40 * intensity
+        case .toolbar, .floating: return 0.48 + 0.48 * intensity
+        }
+    }
 }
 
 private struct StudioOpaqueCaptureKey: EnvironmentKey {
@@ -51,7 +81,7 @@ private struct StudioGlassBackground: ViewModifier {
     private var colors: StudioPalette { StudioPalette(dark: scheme == .dark) }
     private var level: Double { StudioGlassPreset.strength(intensity, opaque: opaqueCapture ?? reduceTransparency) }
     private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: surface == .floating ? 9 : 0)
+        RoundedRectangle(cornerRadius: surface.radius)
     }
 
     func body(content: Content) -> some View {
@@ -78,6 +108,7 @@ private struct StudioGlassBackground: ViewModifier {
             if #available(macOS 26.0, *), surface == .floating {
                 shape.fill(.clear)
                     .glassEffect(.regular.tint(colors.glassTint.opacity(0.25 * level)), in: shape)
+                    .opacity(surface.effectOpacity(level))
             } else {
                 fallback
             }
@@ -89,17 +120,36 @@ private struct StudioGlassBackground: ViewModifier {
 
     private var fallback: some View {
         ZStack {
-            shape.fill(colors.panel).opacity(surface == .auxiliary ? 0.48 : 0.12)
-            shape.fill(.thinMaterial).opacity(0.86 - level * 0.34)
-            shape.fill(LinearGradient(colors: [
-                colors.glassTint.opacity(0.12 + level * 0.24),
-                colors.panel.opacity(0.90 - level * 0.44)
-            ], startPoint: .topLeading, endPoint: .bottomTrailing))
+            if surface == .window {
+                StudioWindowDiffusion()
+            } else {
+                shape.fill(surface.diffusion).opacity(surface.effectOpacity(level))
+            }
+            shape.fill(colors.panel.opacity(surface.contentOpacity(level)))
+            if surface == .setlist {
+                shape.fill(LinearGradient(colors: [
+                    colors.glassTint.opacity(0.16 * level), colors.depth.opacity(0.48 * level),
+                    colors.canvas.opacity(0.36 * level)
+                ], startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
             shape.strokeBorder(colors.reflection.opacity(level * 0.17), lineWidth: 1)
         }
+        .clipShape(shape)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+}
+
+private struct StudioWindowDiffusion: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sheet
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 struct StudioBackdrop: View {

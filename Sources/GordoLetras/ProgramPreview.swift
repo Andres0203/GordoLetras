@@ -30,7 +30,7 @@ struct ProgramPreview: NSViewRepresentable {
             state.showsAdjacentPhrases && (!state.previousText.isEmpty || !state.nextText.isEmpty)
         )
         let redraw = key != context.coordinator.lastKey || view.displayAppearance != settings
-            || view.showTimecode != showTimecode || view.clockAppearance != clockAppearance
+            || view.showTimecode != showTimecode
         if view.displayAppearance != settings { view.displayAppearance = settings }
         if view.showTimecode != showTimecode { view.showTimecode = showTimecode }
         if view.clockAppearance != clockAppearance { view.clockAppearance = clockAppearance }

@@ -1,3 +1,4 @@
+import AppKit
 import GordoCore
 import SwiftUI
 
@@ -6,6 +7,7 @@ struct SetlistSongRow: View {
     let isActive: Bool
     let version: String?
     var number: Int?
+    var isSelected = false
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -27,7 +29,20 @@ struct SetlistSongRow: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 3)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background {
+            if isSelected {
+                let palette = StudioPalette(dark: scheme == .dark)
+                Capsule()
+                    .fill(LinearGradient(colors: [palette.glassTint.opacity(0.30), palette.selection.opacity(0.42)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay { Capsule().strokeBorder(palette.reflection.opacity(0.30), lineWidth: 1) }
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .background(StudioSetlistSelection())
         .help(version.map { "Canción guardada por separado · \($0) · \(song.id)" } ?? song.title)
     }
 
@@ -46,5 +61,27 @@ struct SetlistSongRow: View {
 private extension Song {
     var timelineHasTimedLyrics: Bool {
         lines.contains { $0.isTimed && !$0.isBlank } && !title.hasSuffix(HiWireProject.untimedSuffix)
+    }
+}
+
+
+// Keep native List focus, keyboard navigation and context menus. Only the painted
+// selection is supplied by the SwiftUI row.
+private struct StudioSetlistSelection: NSViewRepresentable {
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) {}
+
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            var ancestor = superview
+            while let view = ancestor {
+                if let table = view as? NSTableView {
+                    table.selectionHighlightStyle = .none
+                    return
+                }
+                ancestor = view.superview
+            }
+        }
     }
 }

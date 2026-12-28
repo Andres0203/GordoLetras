@@ -173,7 +173,17 @@ final class OutputView: NSView {
             CATransaction.commit()
         }
     }
-    var clockAppearance = ClockAppearance() { didSet { needsLayout = true } }
+    var clockAppearance = ClockAppearance() {
+        didSet {
+            guard oldValue != clockAppearance else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layoutClock()
+            updateClockVisibility()
+            CATransaction.commit()
+            if flushImmediately { CATransaction.flush() }
+        }
+    }
     private var clockAllowed = true
     private var phraseWasVisible = false
     private var outgoingPhrase: CATextLayer?
@@ -320,12 +330,26 @@ final class OutputView: NSView {
         previousPhrase.alignmentMode = nextPhrase.alignmentMode
         previousPhrase.contentsScale = scale
         closingLine.frame = CGRect(x: box.midX - box.width / 4, y: box.midY, width: box.width / 2, height: 2)
+        layoutClock()
+        layoutScrollingLyrics()
+        updatePhrase()
+        layoutCue()
+        cue.isWrapped = false
+        cue.truncationMode = .end
+        timecode.fontSize = size.height / 24
+        timecode.frame = CGRect(x: 0, y: stageContent.minY + stageContent.height * 0.01, width: size.width, height: size.height / 16)
+        CATransaction.commit()
+    }
+
+    private func layoutClock() {
+        let size = bounds.size
+        let reservesStrip = clockAppearance.visible || clockAppearance.hasMessage
         layoutRegion(header, background: headerBackground, profile: displayAppearance.stageHeader,
                      frame: CGRect(x: 0, y: stageContent.maxY, width: size.width, height: size.height - stageContent.maxY),
-                     reservesClock: clockAppearance.visible && clockAppearance.top)
+                     reservesClock: reservesStrip && clockAppearance.top)
         layoutRegion(footer, background: footerBackground, profile: displayAppearance.stageFooter,
                      frame: CGRect(x: 0, y: 0, width: size.width, height: stageContent.minY),
-                     reservesClock: clockAppearance.visible && !clockAppearance.top)
+                     reservesClock: reservesStrip && !clockAppearance.top)
         let clockRegion = clockAppearance.top ? headerBackground.frame : footerBackground.frame
         let requestedClockSize = size.height * CGFloat(clockAppearance.size) / 100
         let clockSize = clockRegion.height > 0 ? min(requestedClockSize, clockRegion.height / 1.35) : requestedClockSize
@@ -337,14 +361,6 @@ final class OutputView: NSView {
                              y: clockY, width: size.width * 0.30, height: clockSize * 1.35)
         clock.alignmentMode = clockAppearance.right ? .right : .left
         layoutClockMessage(y: clockY)
-        layoutScrollingLyrics()
-        updatePhrase()
-        layoutCue()
-        cue.isWrapped = false
-        cue.truncationMode = .end
-        timecode.fontSize = size.height / 24
-        timecode.frame = CGRect(x: 0, y: stageContent.minY + stageContent.height * 0.01, width: size.width, height: size.height / 16)
-        CATransaction.commit()
     }
 
     private func layoutClockMessage(y: CGFloat) {
@@ -376,8 +392,7 @@ final class OutputView: NSView {
         clock.isHidden = !clockAllowed || clockText.isEmpty
         header.isHidden = !clockAllowed || !displayAppearance.stageHeader.visible
         footer.isHidden = !clockAllowed || !displayAppearance.stageFooter.visible
-        let showingMessage = !clock.isHidden && !(clockAppearance.message?.text.isEmpty ?? true)
-        clockMessage.isHidden = !showingMessage
+        clockMessage.isHidden = !clockAllowed || !clockAppearance.hasMessage
     }
 
     private func layoutCue() {
@@ -433,7 +448,7 @@ final class OutputView: NSView {
         background.frame = frame
         background.backgroundColor = DisplayAppearance.color(profile.background)
             .withAlphaComponent(CGFloat(min(100, max(0, profile.opacity))) / 100).cgColor
-        let hasMessage = !(clockAppearance.message?.text.isEmpty ?? true)
+        let hasMessage = clockAppearance.hasMessage
         let reserve = reservesClock ? frame.width * 0.35 : 0
         if reservesClock && hasMessage {
             layer.frame = CGRect(x: frame.midX - frame.width * 0.095, y: frame.minY,

@@ -96,7 +96,7 @@ struct SongEditor: View {
                             .font(.caption).foregroundStyle(palette.warning)
                     }
                 }
-                .padding(7).studioGlass()
+                .padding(7).background(palette.panel)
                 .frame(minHeight: 180, idealHeight: 195)
             }
         }

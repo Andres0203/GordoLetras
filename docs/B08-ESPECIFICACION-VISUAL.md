@@ -83,3 +83,17 @@ El splash conserva la fotografía oficial y muestra el nombre y la versión dura
 La acción Eliminar canción en Edit pide confirmación y se protege durante el show. El historial
 del borrador incluye texto, formato, tiempos e indicaciones. El menú contextual permite borrar
 la indicación o la imagen de su pista y conservar el otro contenido de un bloque compartido.
+
+### B08.3 · Materiales por componente y mensaje rápido
+
+El Setlist aplica un solo material translúcido a su contenedor y una cápsula a la fila seleccionada.
+La flecha verde «En escena» indica la canción activa. Live identifica el timeline en consulta y
+mantiene visibles las dos filas de disparadores. El timeline conserva un fondo estable.
+
+Las ventanas flotantes añaden difusión detrás de la ventana y un velo de alto contraste. Los
+popover usan material esmerilado. Los menús del sistema conservan la presentación nativa de macOS.
+La intensidad regula la contribución del material y la superficie de lectura por componente.
+
+El botón de mensaje junto al reloj sustituye temporalmente el texto del mensaje HDMI durante
+la sesión. Respeta el formato configurado y funciona con el reloj oculto. Standby, Full Black y
+un trigger a pantalla completa tienen prioridad. Blank Lyrics Only conserva el mensaje.

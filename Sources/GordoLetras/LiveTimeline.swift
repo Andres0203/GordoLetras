@@ -7,6 +7,7 @@ struct LiveTimeline: View {
     let song: Song
     let timecode: String
     let canEdit: Bool
+    let onStageTitle: String?
     let apply: (Song, Song) -> Bool
     @State private var original: Song?
     @State private var draft: Song?
@@ -24,7 +25,16 @@ struct LiveTimeline: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(working.title).fontWeight(.semibold).lineLimit(1)
+                if !canEdit {
+                    Label("En consulta · \(working.title)", systemImage: "eye")
+                        .foregroundStyle(palette.warning).lineLimit(1)
+                        .help("En consulta: \(working.title)")
+                    Text(onStageTitle.map { "En escena: \($0)" } ?? "Sin canción en escena")
+                        .foregroundStyle(.secondary).lineLimit(1)
+                        .help(onStageTitle.map { "En escena: \($0)" } ?? "Sin canción en escena")
+                } else {
+                    Text(working.title).fontWeight(.semibold).lineLimit(1)
+                }
                 Spacer()
                 if let draft, let original {
                     Text(draft == original ? "Edición autorizada" : "Cambios pendientes")
@@ -64,7 +74,7 @@ struct LiveTimeline: View {
             if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.red) }
         }
         .padding(7)
-        .studioGlass()
+        .background(palette.panel)
         .controlSize(.small)
         .sheet(isPresented: $editingCue) {
             if let draft {

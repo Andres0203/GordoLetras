@@ -33,7 +33,7 @@ struct SongTimingEditor: View {
                 Button("Aplicar") { commit(close: false) }.help("Aplicar al borrador y continuar")
                 Button("Aplicar y cerrar") { commit(close: true) }.keyboardShortcut(.defaultAction)
             }
-        }.padding().frame(width: 490)
+        }.padding().frame(width: 490).studioGlass(.auxiliary)
     }
 
     private func commit(close: Bool) {

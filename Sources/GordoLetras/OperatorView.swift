@@ -20,6 +20,7 @@ struct OperatorView: View {
     @State private var seek = 0.0
     @State private var editingSetlists = false
     @State private var clockOpen = false
+    @State private var quickMessageOpen = false
     @AppStorage("displayEditorSelectedTab") private var displayEditorTab = 0
     @State private var consultedSong: UUID?
     @State private var songSearch = ""
@@ -33,13 +34,14 @@ struct OperatorView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Rectangle().fill(palette.divider).frame(height: 1)
+            Rectangle().fill(palette.divider.opacity(0.35)).frame(height: 1)
             VSplitView {
                 mainPanels.background(SplitPersistence(key: "studio.live.timeline"))
                 if showsTimeline {
                     if let song = library.songs.first(where: { $0.id == consultedSong }) ?? model.snapshot.song {
                         LiveTimeline(song: song, timecode: model.snapshot.render.timecode,
-                                     canEdit: song.id == model.snapshot.song?.id, apply: library.applyTimeline)
+                                     canEdit: song.id == model.snapshot.song?.id,
+                                     onStageTitle: model.snapshot.song?.title, apply: library.applyTimeline)
                             .frame(minHeight: 134, idealHeight: 155)
                     } else {
                         Text("Song Timeline · Selecciona una canción")
@@ -76,14 +78,15 @@ struct OperatorView: View {
                     inputSection
                     timingSection
                     outputSection
-                }.formStyle(.grouped).frame(width: 420, height: 545).studioGlass(.auxiliary)
+                }.formStyle(.grouped).frame(width: 420, height: 545).studioGlass(.menu)
             }
             Button { clockOpen.toggle() } label: {
                 Label(model.clockLabel, systemImage: "clock").monospacedDigit()
             }
                 .studioGlass(.floating)
                 .accessibilityLabel("Reloj del show \(model.clockLabel)").help("Reloj del show")
-                .popover(isPresented: $clockOpen) { clockControls.padding(16).frame(width: 475).studioGlass(.auxiliary) }
+                .popover(isPresented: $clockOpen) { clockControls.padding(16).frame(width: 475).studioGlass(.menu) }
+            quickMessageButton
             Button { openWindow(id: "help") } label: { Image(systemName: "questionmark.circle") }
                 .accessibilityLabel("Ayuda").help("Ayuda de GordoLetras")
             Button(action: openDisplayEditor) { Image(systemName: "display") }
@@ -91,7 +94,7 @@ struct OperatorView: View {
             if showsInspector {
                 Button { diagnosticsOpen.toggle() } label: { Image(systemName: "waveform.path.ecg") }
                     .accessibilityLabel("Diagnóstico").help("Mostrar diagnóstico y exportar el registro")
-                    .popover(isPresented: $diagnosticsOpen) { diagnostics.padding().frame(width: 485).studioGlass(.auxiliary) }
+                    .popover(isPresented: $diagnosticsOpen) { diagnostics.padding().frame(width: 485).studioGlass(.menu) }
             }
         }
         .buttonStyle(StudioButtonStyle())
@@ -99,28 +102,48 @@ struct OperatorView: View {
         .studioGlass(.toolbar)
     }
 
+    private var quickMessageButton: some View {
+        let clock = model.programClockAppearance
+        return Button { quickMessageOpen.toggle() } label: {
+            Image(systemName: clock.hasMessage ? "message.fill" : "message")
+                .foregroundStyle(clock.hasMessage ? palette.locked : palette.text)
+        }
+        .accessibilityLabel(clock.hasMessage ? "Mensaje rápido activo" : "Mensaje rápido")
+        .help("Mensaje rápido para la pantalla")
+        .popover(isPresented: $quickMessageOpen, arrowEdge: .bottom) {
+            QuickClockMessageView(current: clock.message?.text ?? "") { value in
+                if let value { model.setQuickClockMessage(value) }
+                quickMessageOpen = false
+            }
+        }
+    }
+
     private var mainPanels: some View {
         HSplitView {
             if showsSongList {
                 liveSetlist
                     .frame(minWidth: 158, idealWidth: 230, maxWidth: 370)
-                    .studioGlass()
+                    .studioGlass(.setlist)
             }
-            VStack(spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if showsPreview { preview }
-                        if showsTriggers { triggerGrid }
-                        if !model.message.isEmpty {
-                            Text(model.message).font(.caption).foregroundStyle(palette.warning)
-                        }
+            VStack(spacing: 6) {
+                if showsPreview {
+                    GeometryReader { geometry in
+                        let width = min(geometry.size.width, geometry.size.height * 16 / 9)
+                        preview.frame(width: width, height: width * 9 / 16)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .padding(8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .clipped()
+                } else {
+                    Spacer(minLength: 0)
                 }
-                // Output controls never scroll out of reach in a small window.
-                controls.padding(.horizontal, 8).padding(.bottom, 6)
+                if showsTriggers { triggerGrid.fixedSize(horizontal: false, vertical: true) }
+                if !model.message.isEmpty {
+                    Text(model.message).font(.caption).foregroundStyle(palette.warning)
+                        .lineLimit(1).help(model.message)
+                }
+                controls
             }
+            .padding(8)
             .frame(minWidth: 320, idealWidth: 510)
             .background(SplitPersistence(key: "studio.live.columns"))
             if showsLyrics {
@@ -131,7 +154,7 @@ struct OperatorView: View {
                     .equatable()
                     .padding(8)
                     .frame(minWidth: 205, idealWidth: 390)
-                    .studioGlass()
+                    .studioGlass(.lyrics)
             }
         }
         .frame(minHeight: 325)
@@ -183,6 +206,7 @@ struct OperatorView: View {
 
     private var liveSetlist: some View {
         let members = library.selectedSetlist == nil ? library.songs : library.setlistSongs
+        let positions = Dictionary(members.enumerated().map { ($0.element.id, $0.offset + 1) }, uniquingKeysWith: { first, _ in first })
         let visible = members.filter { songSearch.isEmpty || $0.title.localizedStandardContains(songSearch) }
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -201,14 +225,14 @@ struct OperatorView: View {
                     Button("Editar listas guardadas…") { editingSetlists = true }.disabled(library.live)
                 } label: { Image(systemName: "ellipsis.circle") }
                 .accessibilityLabel("Opciones del Setlist").help("Opciones del Setlist").menuStyle(.borderlessButton).fixedSize()
-            }
+            }.buttonStyle(StudioButtonStyle()).padding(3).studioGlass(.floating)
             if searchingSongs { TextField("Buscar canciones", text: $songSearch) }
             List(selection: $consultedSong) {
                 ForEach(visible) { song in
                     SetlistSongRow(song: song, isActive: model.snapshot.song?.id == song.id,
                                    version: library.songVersions[song.id],
-                                   number: members.firstIndex { $0.id == song.id }.map { $0 + 1 })
-                    .listRowBackground(model.snapshot.song?.id == song.id ? palette.selection.opacity(0.45) : Color.clear)
+                                   number: positions[song.id], isSelected: consultedSong == song.id)
+                    .listRowSeparator(.hidden)
                     .tag(song.id)
                 }
             }.listStyle(.plain).scrollContentBackground(.hidden)
@@ -402,7 +426,7 @@ struct OperatorView: View {
     private var preview: some View {
         let state = model.presentedState ?? model.snapshot.render
         return ProgramPreview(state: state, appearance: model.appearance(for: state.songID),
-                              clockAppearance: model.clockAppearance,
+                              clockAppearance: model.programClockAppearance,
                               clockText: model.clockAppearance.visible ? model.clockLabel : "",
                               standbyImage: model.standbyImage, showTimecode: model.showOutputTimecode)
             .aspectRatio(16 / 9, contentMode: .fit)
@@ -505,6 +529,37 @@ struct OperatorView: View {
         case .freewheel: return palette.warning
         case .hold: return palette.danger
         }
+    }
+}
+
+private struct QuickClockMessageView: View {
+    @State private var draft: String
+    @FocusState private var focused: Bool
+    let finish: (String?) -> Void
+
+    init(current: String, finish: @escaping (String?) -> Void) {
+        _draft = State(initialValue: current)
+        self.finish = finish
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Mensaje rápido").font(.headline)
+            TextField("Mensaje para la pantalla", text: $draft)
+                .focused($focused)
+                .onSubmit { finish(draft) }
+            HStack {
+                Button("Limpiar") { finish("") }
+                    .help("Retirar el mensaje de pantalla")
+                Spacer()
+                Button("Cancelar") { finish(nil) }.keyboardShortcut(.cancelAction)
+                Button("Enviar a pantalla") { finish(draft) }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(14)
+        .frame(width: 350)
+        .studioGlass(.menu)
+        .onAppear { focused = true }
     }
 }
 

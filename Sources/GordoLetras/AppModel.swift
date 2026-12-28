@@ -70,6 +70,23 @@ final class AppModel: ObservableObject {
     }
     @Published private(set) var songAppearances: [UUID: DisplayAppearance] = [:]
     @Published private(set) var clockAppearance = ClockAppearance()
+    // An override of the existing stage message for this session. Profiles keep their saved text.
+    @Published private var quickClockMessage: String?
+
+    var programClockAppearance: ClockAppearance {
+        guard let quickClockMessage else { return clockAppearance }
+        var appearance = clockAppearance
+        var style = appearance.message ?? ClockAppearance.ClockMessage()
+        style.text = quickClockMessage
+        appearance.message = style
+        return appearance
+    }
+
+    func setQuickClockMessage(_ text: String) {
+        quickClockMessage = text.components(separatedBy: .newlines).joined(separator: " ")
+            .trimmingCharacters(in: .whitespaces)
+        output.clockAppearance = programClockAppearance
+    }
     @Published private(set) var clockLabel = "00:00:00"
     @Published private(set) var clockRunning = false
     @Published var clockMode = ShowClock.Mode.elapsed
@@ -97,7 +114,7 @@ final class AppModel: ObservableObject {
         if let clock {
             clockAppearance = clock
             defaults.set(try? JSONEncoder().encode(clock), forKey: "clockAppearance")
-            output.clockAppearance = clock
+            output.clockAppearance = programClockAppearance
             updateClock(at: HostClock.now())
         }
         updatePresentationRules()

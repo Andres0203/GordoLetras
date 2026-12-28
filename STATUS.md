@@ -262,3 +262,11 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 - Borrado individual desde Edit, menú contextual para indicaciones e imágenes, historial del borrador
   en el menú Edición y splash de un segundo.
 - Sigue pendiente revisar Liquid Glass nativo en macOS 26 y la sesión física conjunta B06–B08.
+
+### B08.3 · Refinamiento Liquid Glass y mensaje rápido
+
+- Materiales independientes para Setlist, barra superior, Control de letras, popovers y Editor de
+  pantalla. Live distingue consulta de canción en escena y reserva espacio para los ocho clips.
+- Mensaje rápido para la sesión sobre el compositor existente. La prueba de arranque comprueba
+  formato, reloj, prioridad de salida y continuidad del desplazamiento.
+- La legibilidad sobre otras aplicaciones y la salida HDMI física quedan para el Mac del operador.

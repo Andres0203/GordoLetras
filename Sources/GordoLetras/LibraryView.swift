@@ -110,13 +110,13 @@ struct LibraryView: View {
                     if !searching { search = "" }
                 } label: { Image(systemName: "magnifyingglass") }
                     .accessibilityLabel("Buscar canciones").help("Buscar canciones")
-            }.buttonStyle(StudioButtonStyle())
+            }.buttonStyle(StudioButtonStyle()).padding(3).studioGlass(.floating)
             if searching { TextField("Buscar canciones", text: $search) }
             List(selection: Binding(get: { model.selection }, set: { request(.select($0)) })) {
                 ForEach(model.songs.filter { search.isEmpty || $0.title.localizedStandardContains(search) }) { song in
                     SetlistSongRow(song: song, isActive: song.id == model.active?.id,
-                                   version: model.songVersions[song.id])
-                    .listRowBackground(model.selection == song.id ? palette.selection.opacity(0.66) : Color.clear)
+                                   version: model.songVersions[song.id], isSelected: model.selection == song.id)
+                    .listRowSeparator(.hidden)
                     .tag(song.id)
                 }
             }.listStyle(.plain).scrollContentBackground(.hidden)
@@ -145,11 +145,11 @@ struct LibraryView: View {
                     }
                 }.disabled(model.live)
             } label: { Label("Acciones del Setlist", systemImage: "ellipsis.circle") }
-            .menuStyle(.borderlessButton).fixedSize().help("Acciones del Setlist")
+            .menuStyle(.borderlessButton).fixedSize().padding(4).studioGlass(.floating).help("Acciones del Setlist")
         }
         .padding(8)
         .frame(minWidth: 158, idealWidth: 215, maxWidth: 350)
-        .studioGlass()
+        .studioGlass(.setlist)
     }
 
     private var hiWireTitle: String {

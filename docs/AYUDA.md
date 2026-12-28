@@ -111,3 +111,10 @@ En Edit, abre **Acciones del Setlist**. **Importar todo…** admite varios archi
 - En Edit, usa **⌘Z** para deshacer y **⇧⌘Z** para rehacer. **⌘X**, **⌘C**, **⌘V** y **⌘A** funcionan en los campos de texto.
 - En el Setlist de Edit, haz clic derecho sobre una canción y elige **Eliminar canción…**. Se pide confirmación. La eliminación se protege durante el show.
 - En el timeline, haz clic derecho sobre una indicación y elige **Borrar indicación**. Si el bloque comparte imagen y texto, la imagen permanece en su pista. En Live, la acción requiere autorizar edición y aplicar a salida.
+
+### Mensaje rápido en Live
+
+Pulsa el icono de mensaje junto al reloj. **Enviar a pantalla** o **Enter** muestran el texto con el
+formato configurado en el Editor de pantalla. **Limpiar** retira el mensaje. **Escape** cierra el
+popover y descarta la edición. El cambio dura la sesión y el reloj sigue contando. Standby y Full
+Black ocultan el mensaje. Blank Lyrics Only lo conserva.

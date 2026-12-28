@@ -94,7 +94,6 @@ struct WorkspaceView: View {
 
     private var workspaceControls: some View {
         HStack(spacing: 4) {
-            Text("GordoLetras").font(.callout.weight(.semibold)).padding(.trailing, 6)
             Picker("Espacio de trabajo", selection: Binding(
                 get: { mode == .live ? WorkspaceMode.live : .edit },
                 set: { value in

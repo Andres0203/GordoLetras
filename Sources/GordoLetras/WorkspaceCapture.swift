@@ -58,14 +58,18 @@ enum WorkspaceCapture {
         var display = DisplayAppearance()
         display.type.animation = .timedScroll
         model.saveDisplayAppearance(display, songID: nil, clock: clock)
-        for (tab, theme, name) in [(1, WorkspaceTheme.dark, "composicion"), (2, .light, "reloj")] {
-            defaults.set(theme.rawValue, forKey: "workspaceTheme")
-            defaults.set(tab, forKey: "displayEditorSelectedTab")
-            let editor = DisplayWindow(model: model, library: model.library)
-                .environment(\.studioOpaqueCapture, false)
-                .defaultAppStorage(defaults)
-            try captureAuxiliary(editor, size: CGSize(width: 625, height: 570), theme: theme,
-                                 to: destination.appendingPathComponent("editor-\(name).png"))
+        model.setQuickClockMessage("Preparados para la siguiente entrada")
+        for preset in StudioGlassPreset.allCases {
+            defaults.set(preset.rawValue, forKey: StudioGlassPreset.storageKey)
+            for (tab, theme, name) in [(1, WorkspaceTheme.dark, "composicion"), (2, .light, "reloj")] {
+                defaults.set(theme.rawValue, forKey: "workspaceTheme")
+                defaults.set(tab, forKey: "displayEditorSelectedTab")
+                let editor = DisplayWindow(model: model, library: model.library)
+                    .environment(\.studioOpaqueCapture, false)
+                    .defaultAppStorage(defaults)
+                try captureAuxiliary(editor, size: CGSize(width: 625, height: 570), theme: theme,
+                                     to: destination.appendingPathComponent("editor-\(name)-\(preset.rawValue).png"))
+            }
         }
 
         for mode in [WorkspaceMode.edit, .live] {

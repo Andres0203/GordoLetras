@@ -55,7 +55,7 @@ struct SetlistEditor: View {
             }
         }
         .padding()
-        .frame(width: 670, height: 390)
+        .frame(width: 670, height: 390).studioGlass(.auxiliary)
     }
 
     private var isValid: Bool {

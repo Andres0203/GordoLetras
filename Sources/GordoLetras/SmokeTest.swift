@@ -16,6 +16,8 @@ enum SmokeTest {
         }
         precondition(StudioGlassPreset.strength(100, opaque: true) == 0)
         precondition(StudioGlassPreset.strength(65, opaque: false) == 0.65)
+        precondition(StudioGlassSurface.window.contentOpacity(1) > 0.84)
+        precondition(StudioGlassSurface.setlist.effectOpacity(0.35) < StudioGlassSurface.setlist.effectOpacity(1))
         checkEditOperations()
         checkLargeTextFits()
         checkLocalDisplayInheritance()
@@ -229,7 +231,52 @@ enum SmokeTest {
         view.clockAppearance.right = false
         view.layoutSubtreeIfNeeded()
         precondition((info?.frame.minX ?? 0) > (clock?.frame.maxX ?? 640), "Message should sit across from a left clock")
-        print("SMPTE movement, active color and opposite clock message checked")
+        let session = UUID().uuidString
+        let defaults = UserDefaults(suiteName: session)!
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(session)
+        defer {
+            defaults.removePersistentDomain(forName: session)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let model = AppModel(defaults: defaults, songsDirectory: directory)
+        var saved = ClockAppearance()
+        message.bold = true
+        message.rgb = 0x8dafff
+        message.size = 5
+        saved.message = message
+        model.saveDisplayAppearance(nil, songID: nil, clock: saved)
+        let storedClock = defaults.data(forKey: "clockAppearance")
+        model.clockMode = .remain
+        model.resetClock()
+        model.toggleClock()
+        let label = model.clockLabel
+        let y = arriving?.superlayer?.transform.m42
+        model.setQuickClockMessage("  Preparados  ")
+        var expected = message
+        expected.text = "Preparados"
+        precondition(model.programClockAppearance.message == expected)
+        precondition(model.clockAppearance == saved && defaults.data(forKey: "clockAppearance") == storedClock)
+        precondition(model.clockRunning && model.clockLabel == label)
+        view.clockAppearance = model.programClockAppearance
+        view.clockText = ""
+        precondition(arriving?.superlayer?.transform.m42 == y, "A message must not move the active lyric roll")
+        let rapid = find(expected.text, in: view.layer)
+        for mode in [FollowMode.automatic, .manual] {
+            state.mode = mode
+            for (stage, black, hidden) in [
+                (StageMode.lyrics, false, false), (.blankLyrics, false, false),
+                (.standby, false, true), (.lyrics, true, true), (.lyrics, false, false)
+            ] {
+                state.stageMode = stage
+                state.fullBlack = black
+                view.apply(state)
+                precondition(rapid?.isHidden == hidden, "Quick message priority: \(mode), \(stage)")
+            }
+        }
+        model.setQuickClockMessage("")
+        view.clockAppearance = model.programClockAppearance
+        precondition(rapid?.isHidden == true && model.clockAppearance == saved)
+        print("SMPTE movement, opposite clock position and quick message priorities checked")
     }
 
     private static func checkLocalDisplayInheritance() {
