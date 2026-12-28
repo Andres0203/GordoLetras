@@ -16,12 +16,15 @@ enum Main {
     }
 }
 
+@MainActor
 struct GordoLetrasApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var launchSplash = LaunchSplash()
 
     var body: some Scene {
         Window("GordoLetras", id: "operator") {
             WorkspaceView(model: delegate.model, library: delegate.model.library)
+                .overlay { LaunchSplashView(splash: launchSplash) }
         }
         .commands { WorkspaceCommands(model: delegate.model) }
         Window("GordoLetras — Editor de pantalla", id: "display-editor") {

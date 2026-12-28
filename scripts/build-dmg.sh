@@ -9,8 +9,18 @@ BUILD="${BUILD_NUMBER:-0}"
 COMMIT="${GIT_COMMIT:-$(git rev-parse --short HEAD)}"
 OUT=dist
 APP="$OUT/GordoLetras.app"
+ICON=Branding/AppIcon.icns
+PORTRAIT=Branding/LaunchPortrait.png
+for asset in "$ICON" "$PORTRAIT"; do
+    if [[ ! -s "$asset" ]]; then
+        printf 'Falta el recurso de identidad: %s\n' "$asset" >&2
+        exit 1
+    fi
+done
+
 rm -rf "$OUT"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
+cp "$ICON" "$PORTRAIT" "$APP/Contents/Resources/"
 
 BINS=()
 for arch in arm64 x86_64; do
@@ -36,6 +46,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>GordoLetras</string>
   <key>CFBundleIdentifier</key><string>io.github.andres0203.gordoletras</string>
   <key>CFBundleName</key><string>GordoLetras</string>
+  <key>CFBundleIconFile</key><string>AppIcon.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD ($COMMIT)</string>
@@ -59,6 +70,19 @@ mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 cp docs/INSTALL.md "$STAGE/LEEME.md"
-hdiutil create -volname "GordoLetras $VERSION" -srcfolder "$STAGE" -ov -format UDZO \
-    "$OUT/GordoLetras-$VERSION-$COMMIT-diagnostic.dmg"
-rm -rf "$STAGE"
+cp "$ICON" "$STAGE/.VolumeIcon.icns"
+
+# Set the custom volume icon on the actual disk image before compressing it.
+WRITABLE="$OUT/volume.dmg"
+MOUNT="$PWD/$OUT/volume"
+hdiutil create -volname "GordoLetras $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDRW "$WRITABLE"
+mkdir "$MOUNT"
+hdiutil attach "$WRITABLE" -mountpoint "$MOUNT" -nobrowse
+trap 'hdiutil detach "$MOUNT"' EXIT
+xcrun SetFile -a C "$MOUNT"
+hdiutil detach "$MOUNT"
+trap - EXIT
+hdiutil convert "$WRITABLE" -format UDZO -o "$OUT/GordoLetras-$VERSION-$COMMIT-diagnostic.dmg"
+hdiutil verify "$OUT/GordoLetras-$VERSION-$COMMIT-diagnostic.dmg"
+rmdir "$MOUNT"
+rm -rf "$STAGE" "$WRITABLE"

@@ -23,6 +23,9 @@ pendientes. Los detalles gráficos menores no deben bloquear el desarrollo funci
 
 ### 1. Identidad gráfica aprobada
 
+La fotografía oficial se usa en el icono de macOS, el volumen del DMG y el splash de inicio.
+Studio Precision sigue siendo la identidad visual de Edit, Live y Focus.
+
 Nombre provisional: GordoLetras. Posible nombre futuro: Versa.
 
 Combinar tres lenguajes visuales:

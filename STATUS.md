@@ -1,5 +1,11 @@
 # Estado
 
+El PR #6 incorpora la fotografía oficial de B08 en el icono de la app y del volumen del DMG.
+El splash usa la fotografía completa y lee la versión y compilación del paquete. La transición se
+gestiona en la ventana principal y el arranque del motor LTC conserva su ruta independiente.
+Queda pendiente comprobar en un Mac que el icono aparece en Finder, Dock y ⌘Tab y que el splash
+solo se muestra al iniciar.
+
 B07 en `feature/b07-stage-controls` (PR #5). B08 en curso en `feature/b08-workspaces`. Por indicación del operador, las pruebas físicas de B06, B07 y B08 se harán juntas al terminar B08.
 
 B06 en `feature/b06-song-identification`, desde `feature/b05-song-timeline` ([PR #3](https://github.com/Andres0203/GordoLetras/pull/3)). En fase 03 de ADF-Standard.
