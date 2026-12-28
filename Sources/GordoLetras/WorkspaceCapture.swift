@@ -85,6 +85,12 @@ enum WorkspaceCapture {
         }
         defaults.set(StudioGlassPreset.glass.rawValue, forKey: StudioGlassPreset.storageKey)
         defaults.set(WorkspaceTheme.dark.rawValue, forKey: "workspaceTheme")
+        defaults.set(WorkspaceMode.live.rawValue, forKey: "workspaceMode")
+        let opaque = WorkspaceView(model: model, library: model.library)
+            .environment(\.studioOpaqueCapture, true)
+            .defaultAppStorage(defaults)
+        try captureAuxiliary(opaque, size: CGSize(width: 1040, height: 675), theme: .dark,
+                             to: destination.appendingPathComponent("live-reducir-transparencia.png"))
         try captureAuxiliary(StudioAppearanceView().defaultAppStorage(defaults),
                              size: CGSize(width: 510, height: 310), theme: .dark,
                              to: destination.appendingPathComponent("apariencia.png"))

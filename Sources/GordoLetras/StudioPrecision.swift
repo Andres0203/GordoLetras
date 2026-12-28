@@ -40,12 +40,13 @@ struct StudioButtonStyle: ButtonStyle {
     var destructive = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.studioOpaqueCapture) private var opaqueCapture
     @AppStorage(StudioGlassPreset.storageKey) private var intensity = StudioGlassPreset.glass.rawValue
     @Environment(\.colorScheme) private var scheme
 
     func makeBody(configuration: Configuration) -> some View {
         let colors = StudioPalette(dark: scheme == .dark)
-        let level = StudioGlassPreset.strength(intensity, opaque: opaque)
+        let level = StudioGlassPreset.strength(intensity, opaque: opaque || opaqueCapture)
         return configuration.label
             .font(.callout.weight(selected ? .semibold : .medium))
             .foregroundStyle(destructive && enabled ? colors.danger : colors.text)

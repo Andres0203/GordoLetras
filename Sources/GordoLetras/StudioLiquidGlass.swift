@@ -23,6 +23,18 @@ enum StudioGlassSurface: Equatable {
     case toolbar, pane, floating, auxiliary
 }
 
+private struct StudioOpaqueCaptureKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    // Test fixtures can exercise the solid path without changing runner preferences.
+    var studioOpaqueCapture: Bool {
+        get { self[StudioOpaqueCaptureKey.self] }
+        set { self[StudioOpaqueCaptureKey.self] = newValue }
+    }
+}
+
 extension View {
     func studioGlass(_ surface: StudioGlassSurface = .pane) -> some View {
         modifier(StudioGlassBackground(surface: surface))
@@ -35,8 +47,9 @@ private struct StudioGlassBackground: ViewModifier {
     @AppStorage(StudioGlassPreset.storageKey) private var intensity = StudioGlassPreset.glass.rawValue
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.studioOpaqueCapture) private var opaqueCapture
     private var colors: StudioPalette { StudioPalette(dark: scheme == .dark) }
-    private var level: Double { StudioGlassPreset.strength(intensity, opaque: reduceTransparency) }
+    private var level: Double { StudioGlassPreset.strength(intensity, opaque: reduceTransparency || opaqueCapture) }
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: surface == .floating ? 9 : 0)
     }
