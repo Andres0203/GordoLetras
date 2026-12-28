@@ -221,6 +221,6 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   imagen de Standby; ayuda dentro de la app (`docs/AYUDA.md`).
 - La edición de disparadores desde Live cambia lo indicado en la especificación (solo desde Edit), a
   petición del propietario.
-- Pendiente de decisión: las maquetas sitúan los disparadores en una barra inferior a todo el ancho (y en
-  Edit, el timeline sobre el editor), distinto de las instrucciones escritas de B08.1.
+- Decisión del propietario: los disparadores se quedan bajo el preview, no en la barra inferior de las
+  maquetas. En Edit el timeline sigue abajo, según las instrucciones escritas de B08.1.
 - Sin probar en físico.
