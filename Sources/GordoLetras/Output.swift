@@ -16,6 +16,7 @@ final class OutputController {
     private(set) var appliedUpdates = 0
     /// Diagnostic hook: state and how far ahead of "now" the display link placed it.
     var onUpdate: ((RenderState, _ target: Double, _ lead: Double) -> Void)?
+    var onProgramState: (RenderState?) -> Void = { _ in }
 
     var standbyImage: CGImage? { didSet { view.standbyImage = standbyImage } }
     private var lastAppliedState: RenderState?
@@ -49,6 +50,7 @@ final class OutputController {
         updateAppearance(for: current)
         view.resetTransitions()
         view.apply(current)
+        onProgramState(current)
         // Do not steal keyboard focus from the operator window.
         window.orderFrontRegardless()
         link = DisplayLink(display: display, show: show, offset: offset,
@@ -64,6 +66,7 @@ final class OutputController {
         link?.stop()
         link = nil
         window?.orderOut(nil)
+        onProgramState(nil)
     }
 
     private func refreshAppearance() {
@@ -85,6 +88,7 @@ final class OutputController {
         lastAppliedState = state
         updateAppearance(for: state)
         view.apply(state)
+        onProgramState(state)
         appliedUpdates += 1
         let late = HostClock.now() - target
         if late > 0 {
@@ -163,6 +167,7 @@ final class OutputView: NSView {
     var clockAppearance = ClockAppearance() { didSet { needsLayout = true } }
     private var clockAllowed = true
     private var phraseWasVisible = false
+    private var outgoingPhrase: CATextLayer?
     private var previousPhraseIndex: Int?
     private var previousRevision: Int?
     private var previousLyricState = StageLyricState.normal
@@ -306,12 +311,16 @@ final class OutputView: NSView {
 
     func resetTransitions() {
         phrase.removeAllAnimations()
+        outgoingPhrase?.removeFromSuperlayer()
+        outgoingPhrase = nil
         phraseWasVisible = false
     }
 
     private func animatePhrase() {
         let typography = displayAppearance.type
         phrase.removeAnimation(forKey: "phraseTransition")
+        outgoingPhrase?.removeFromSuperlayer()
+        outgoingPhrase = nil
         switch typography.transition {
         case .cut:
             return
@@ -343,6 +352,36 @@ final class OutputView: NSView {
             motion.duration = group.duration
             opacity.duration = group.duration
             group.animations = [motion, opacity]
+            if phraseWasVisible, !text.isEmpty {
+                let outgoing = CATextLayer()
+                outgoing.frame = phrase.frame
+                outgoing.contentsScale = phrase.contentsScale
+                outgoing.isWrapped = phrase.isWrapped
+                outgoing.string = phrase.string
+                layer?.insertSublayer(outgoing, below: phrase)
+                outgoingPhrase = outgoing
+                var exit = start
+                exit.m42 = -start.m42
+                if typography.transition == .cylinder {
+                    exit = CATransform3DRotate(exit, -.pi * 2 / 3, 1, 0, 0)
+                }
+                let roll = CABasicAnimation(keyPath: "transform")
+                roll.fromValue = NSValue(caTransform3D: CATransform3DIdentity)
+                roll.toValue = NSValue(caTransform3D: exit)
+                roll.duration = group.duration
+                let fadeOut = CABasicAnimation(keyPath: "opacity")
+                fadeOut.fromValue = 1.0
+                fadeOut.toValue = 0.0
+                fadeOut.duration = group.duration
+                let leaving = CAAnimationGroup()
+                leaving.duration = group.duration
+                leaving.animations = [roll, fadeOut]
+                outgoing.opacity = 0
+                outgoing.add(leaving, forKey: "outgoingPhrase")
+                DispatchQueue.main.asyncAfter(deadline: .now() + group.duration) { [weak outgoing] in
+                    outgoing?.removeFromSuperlayer()
+                }
+            }
             phrase.add(group, forKey: "phraseTransition")
         }
     }
@@ -375,7 +414,7 @@ final class OutputView: NSView {
         let changed = state.phraseIndex != previousPhraseIndex || state.contentRevision != previousRevision
             || state.lyricState != previousLyricState
         if !canShow {
-            phrase.removeAllAnimations()
+            resetTransitions()
         } else if changed && (phraseWasVisible || hasPhrase) {
             animatePhrase()
         }

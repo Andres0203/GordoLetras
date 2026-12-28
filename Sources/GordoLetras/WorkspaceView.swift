@@ -58,13 +58,10 @@ struct WorkspaceView: View {
         let dark = (theme.scheme ?? systemScheme) == .dark
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Picker("Espacio de trabajo", selection: Binding(get: { mode == .focus ? .edit : mode }, set: { mode = $0 })) {
-                    Text("Edit").tag(WorkspaceMode.edit)
-                    Text("Live").tag(WorkspaceMode.live)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 150)
+                Button("Edit") { mode = .edit }
+                    .buttonStyle(.borderedProminent).tint(mode == .edit ? .accentColor : .gray)
+                Button("Live") { mode = .live }
+                    .buttonStyle(.borderedProminent).tint(mode == .live ? .accentColor : .gray)
                 if mode == .focus { Text("Focus").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 if mode != .live && visible(.triggers) {

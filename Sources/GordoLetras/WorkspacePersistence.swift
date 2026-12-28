@@ -105,6 +105,8 @@ struct WindowFramePersistence: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
+            window.level = .floating
+            window.hidesOnDeactivate = true
             window.setFrameUsingName(name)
             window.setFrameAutosaveName(name)
         }

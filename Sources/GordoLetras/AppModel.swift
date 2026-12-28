@@ -32,6 +32,7 @@ final class AppModel: ObservableObject {
     @Published var devices: [InputDeviceInfo] = []
     @Published var screens: [ScreenInfo] = []
     @Published var snapshot: ShowSnapshot
+    @Published private(set) var presentedState: RenderState?
     @Published var capturing = false { didSet { updateLock() } }
     @Published var outputStatus = OutputSupervisor.Status.closed { didSet { updateLock() } }
     var captureRequested: Bool { captureSupervisor.isWanted }
@@ -222,6 +223,9 @@ final class AppModel: ObservableObject {
         if let source = CGImageSourceCreateWithURL(Self.standbyURL as CFURL, nil) {
             standbyImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
             output.standbyImage = standbyImage
+        }
+        output.onProgramState = { [weak self] state in
+            if self?.presentedState != state { self?.presentedState = state }
         }
         output.onEscape = { [weak self] in self?.closeOutput() }
 

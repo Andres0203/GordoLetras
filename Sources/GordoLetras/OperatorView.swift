@@ -296,7 +296,7 @@ struct OperatorView: View {
     }
 
     private var preview: some View {
-        let state = model.snapshot.render
+        let state = model.presentedState ?? model.snapshot.render
         return ProgramPreview(state: state, appearance: model.appearance(for: state.songID),
                               clockAppearance: model.clockAppearance,
                               clockText: model.clockAppearance.visible ? model.clockLabel : "",
