@@ -402,6 +402,10 @@ struct OperatorView: View {
             HStack(spacing: 5) { sync; blanking; clock }.fixedSize(horizontal: true, vertical: false)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 5) { sync }.fixedSize(horizontal: true, vertical: false)
+                HStack(spacing: 5) { blanking; clock }.fixedSize(horizontal: true, vertical: false)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) { sync }.fixedSize(horizontal: true, vertical: false)
                 HStack(spacing: 5) { blanking }.fixedSize(horizontal: true, vertical: false)
                 HStack(spacing: 5) { clock }.fixedSize(horizontal: true, vertical: false)
             }
@@ -485,7 +489,7 @@ private struct TriggerTile: View {
                     CueImagePreview(data: image, dimmed: false).equatable()
                 } else if clip.hasContent {
                     Text(clip.text).font(.caption2.weight(.semibold)).foregroundStyle(.white)
-                        .lineLimit(2).multilineTextAlignment(.center).padding(.horizontal, 3)
+                        .lineLimit(1).padding(.horizontal, 3).padding(.top, 10)
                 } else {
                     Text("Vacío").font(.caption2).foregroundStyle(.secondary)
                 }

@@ -176,8 +176,29 @@ struct LibraryView: View {
         }
     }
 
+    /// One row when the labels fit, two in a narrow column; they never wrap.
     private var editorActions: some View {
-        HStack(spacing: 6) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                draftActions
+                stageActions
+                Spacer(minLength: 0)
+                songMenu
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) { draftActions }
+                HStack(spacing: 6) {
+                    stageActions
+                    Spacer(minLength: 0)
+                    songMenu
+                }
+            }
+        }
+        .buttonStyle(StudioButtonStyle())
+    }
+
+    private var draftActions: some View {
+        Group {
             Button("Guardar") { model.save() }
                 .keyboardShortcut(model.live ? nil : KeyboardShortcut("s")).help("Guardar sin cambiar la salida (⌘S)")
                 .disabled(!model.isDirty || model.live)
@@ -187,19 +208,27 @@ struct LibraryView: View {
                 .help(model.live ? "Guarda y publica en la salida (⌘S)" : "Guarda y publica en la salida (⌘↩)")
                 .disabled(!model.isDirty && !(model.selectionIsOnStage && model.activeIsStale))
             Button("Descartar") { model.select(model.selection) }.disabled(!model.isDirty)
+        }
+        .fixedSize()
+    }
+
+    private var stageActions: some View {
+        Group {
             Button("Activar en Manual") { model.activate() }.disabled(model.isDirty)
             Button { model.deactivate() } label: { Image(systemName: "eject") }
                 .accessibilityLabel("Quitar de escena").help("Quitar de escena")
                 .disabled(model.active == nil)
-            Spacer(minLength: 0)
+        }
+        .fixedSize()
+    }
+
+    private var songMenu: some View {
             Menu {
                 Button("Exportar…") { model.export(all: false) }.disabled(model.isDirty)
                 Button("Borrar…", role: .destructive) { confirmingDelete = true }
                     .disabled(model.live || model.selection == model.active?.id)
             } label: { Image(systemName: "ellipsis.circle") }
             .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Acciones de la canción")
-        }
-        .buttonStyle(StudioButtonStyle())
     }
 
     private var notices: some View {
