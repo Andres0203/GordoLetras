@@ -61,14 +61,28 @@ struct SongEditor: View {
         VStack(alignment: .leading) {
             transport
             VSplitView {
-                VStack(alignment: .leading) {
-                    if showsPreview { preview }
-                    if showsTimeline { timeline }
-                    actions
-                    if showsInspector, let i = first { formatting(i) }
+                VSplitView {
+                    if showsPreview {
+                        preview.background(SplitPersistence(key: "split.\(workspaceKey).preview").id(workspaceKey))
+                    }
+                    VStack(alignment: .leading, spacing: 5) {
+                        if showsTimeline { timeline }
+                        actions
+                    }
                 }
                 .background(SplitPersistence(key: "split.\(workspaceKey).editor").id(workspaceKey))
-                lyrics
+                HSplitView {
+                    lyrics.background(SplitPersistence(key: "split.\(workspaceKey).inspector").id(workspaceKey))
+                    if showsInspector {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Inspector").font(.headline)
+                                if let i = first { formatting(i) }
+                                else { Text("Selecciona una frase.").foregroundStyle(.secondary) }
+                            }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
+                        }.frame(minWidth: 180, idealWidth: 235, maxWidth: 360)
+                    }
+                }
             }
         }
         .controlSize(.small)
@@ -151,7 +165,7 @@ struct SongEditor: View {
         return StagePreview(text: style.uppercase ? (line?.text ?? "").uppercased() : line?.text ?? "",
                             style: style, cueImage: cue?.image, cueText: cue?.text ?? "", runs: line?.localFormat)
             .equatable()
-            .frame(height: 160).frame(maxWidth: .infinity)
+            .frame(minHeight: 80, idealHeight: 160, maxHeight: .infinity).frame(maxWidth: .infinity)
             .overlay(alignment: .bottom) {
                 if let cue, !cue.text.isEmpty {
                     Text(cue.text).foregroundColor(.yellow).lineLimit(1).padding(.bottom, 8)
@@ -247,7 +261,21 @@ struct SongEditor: View {
             HStack {
                 Button("−1 f") { move(selected, -1) }
                 Button("+1 f") { move(selected, 1) }
-                TextField("Frame relativo", text: $target).frame(width: 90)
+                Spacer()
+            }
+            HStack {
+                TextField("Frame relativo", text: $target).frame(maxWidth: 100)
+                Button("Mover a frame") {
+                    guard let n = Int(target), (0..<fps * 43200).contains(n) else { fail(); return }
+                    move(selected, n - song.frame(i))
+                }
+            }
+            HStack {
+                Button("Unir siguiente") {
+                    var value = song
+                    if value.join(i) { commit(value, [i]) }
+                    else { fail("Se necesitan dos frases seguidas con el mismo estilo.") }
+                }
                 Button("Vacío…") {
                     gapEnd = song.lines[i].gapEnd?.description ?? ""
                     editingGap = true
@@ -278,21 +306,14 @@ struct SongEditor: View {
                         }
                     }.padding().frame(width: 270)
                 }
-                Button("Mover a frame") {
-                    guard let n = Int(target), (0..<fps * 43200).contains(n) else { fail(); return }
-                    move(selected, n - song.frame(i))
-                }
+            }
+            HStack {
                 Stepper("Carácter \(cut)", value: $cut, in: 1...max(1, cutText(i).count - 1))
                 Button("Dividir") {
                     var value = song
                     let stop = i + 1 < value.lines.count ? value.frame(i + 1) : end
                     let middle = (value.frame(i) + stop) / 2
                     if value.split(i, at: cut, frame: middle) { commit(value, [i + 1]) } else { fail() }
-                }
-                Button("Unir siguiente") {
-                    var value = song
-                    if value.join(i) { commit(value, [i]) }
-                    else { fail("Se necesitan dos frases seguidas con el mismo estilo.") }
                 }
             }
             if cutText(i).count > 1 {
@@ -304,8 +325,12 @@ struct SongEditor: View {
             HStack {
                 Toggle("Negrita", isOn: field(\.bold, style))
                 Toggle("Cursiva", isOn: field(\.italic, style))
+            }
+            HStack {
                 Toggle("Mayúsculas", isOn: field(\.uppercase, style))
                 Stepper("\(style.size) pt", value: field(\.size, style), in: 8...200)
+            }
+            HStack {
                 ColorPicker("Color", selection: Binding(get: { style.color }, set: { color in
                     guard let c = NSColor(color).usingColorSpace(.sRGB) else { return }
                     let rgb = Int(c.redComponent * 255) * 65536 + Int(c.greenComponent * 255) * 256 + Int(c.blueComponent * 255)

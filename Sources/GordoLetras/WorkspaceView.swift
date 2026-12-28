@@ -132,7 +132,8 @@ struct WorkspaceCommands: Commands {
                 focusSetlist = false
                 hiddenPanels = ""
                 for key in ["split.edit", "split.focus", "split.live.main", "split.live.timeline",
-                            "split.edit.editor", "split.focus.editor"] {
+                            "split.edit.editor", "split.focus.editor", "split.edit.preview", "split.focus.preview",
+                            "split.edit.inspector", "split.focus.inspector"] {
                     UserDefaults.standard.removeObject(forKey: key)
                 }
                 NotificationCenter.default.post(name: SplitPersistence.Probe.reset, object: nil)

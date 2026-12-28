@@ -264,7 +264,7 @@ struct OperatorView: View {
     private var status: some View {
         let render = model.snapshot.render
         return HStack(spacing: 16) {
-            Text(render.syncState.rawValue)
+            Text(render.syncState == .waiting ? "NO LTC" : render.syncState.rawValue.uppercased())
                 .font(.callout.bold())
                 .foregroundColor(color(render.syncState))
             Text(render.timecode).font(.system(.callout, design: .monospaced))
@@ -359,9 +359,9 @@ struct OperatorView: View {
     private func color(_ state: SyncState) -> Color {
         switch state {
         case .waiting: return .secondary
-        case .locked: return .green
-        case .freewheel: return .yellow
-        case .hold: return .red
+        case .locked: return Color(red: 0.282, green: 0.725, blue: 0.506)
+        case .freewheel: return Color(red: 0.894, green: 0.702, blue: 0.306)
+        case .hold: return Color(red: 0.851, green: 0.365, blue: 0.388)
         }
     }
 }

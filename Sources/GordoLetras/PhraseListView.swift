@@ -11,6 +11,7 @@ struct PhraseListView: View, Equatable {
     var revision: Int
     var mode: FollowMode = .automatic
     @State private var browsing: UUID?
+    @State private var latestPhrase: Int?
     var select: (Int) -> Void
 
     static func == (a: PhraseListView, b: PhraseListView) -> Bool {
@@ -26,12 +27,17 @@ struct PhraseListView: View, Equatable {
                         ForEach(phrases) { phrase in row(phrase) }
                     }.background(ManualScrollProbe { browsing = UUID() })
                 }
-                .onAppear { scroll.scrollTo(current ?? phrases.first?.id ?? 0, anchor: .center) }
+                .onAppear {
+                    latestPhrase = current
+                    scroll.scrollTo(current ?? phrases.first?.id ?? 0, anchor: .center)
+                }
                 .onChange(of: revision) { _ in
+                    latestPhrase = current
                     browsing = nil
                     scroll.scrollTo(current ?? phrases.first?.id ?? 0, anchor: .center)
                 }
                 .onChange(of: current) { index in
+                    latestPhrase = index
                     if browsing == nil, let index { scroll.scrollTo(index, anchor: .center) }
                 }
                 .onChange(of: mode) { mode in
@@ -47,7 +53,7 @@ struct PhraseListView: View, Equatable {
                     catch { return }
                     guard !Task.isCancelled, browsing == stamp else { return }
                     browsing = nil
-                    if let current { scroll.scrollTo(current, anchor: .center) }
+                    if let latestPhrase { scroll.scrollTo(latestPhrase, anchor: .center) }
                 }
             }
             if phrases.isEmpty {
