@@ -25,6 +25,23 @@ public struct StageTrigger: Codable, Equatable, Sendable {
     public var opacity = 100
     /// Keyboard key that fires this slot: one lowercase letter or digit.
     public var key: String?
+    public var padRGB: Int?
+    public var textAppearance: TextAppearance?
+
+    public struct TextAppearance: Codable, Equatable, Sendable {
+        public enum Horizontal: String, Codable, CaseIterable, Sendable {
+            case leading = "Izquierda", center = "Centro", trailing = "Derecha"
+        }
+        public enum Vertical: String, Codable, CaseIterable, Sendable {
+            case top = "Arriba", center = "Centro", bottom = "Abajo"
+        }
+        /// Percentage of the full stage height, before fitting inside the clip.
+        public var size = 6
+        public var rgb = 0xffffff
+        public var horizontal = Horizontal.center
+        public var vertical = Vertical.center
+        public init() {}
+    }
 
     public init() {}
 

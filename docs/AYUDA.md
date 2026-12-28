@@ -55,6 +55,10 @@
 - Un clic lo lanza, otro clic lo retira y lanzar otro lo sustituye.
 - **Mantener al cambiar de canción** lo conserva cuando cambia la canción.
 
+- **Formato del texto en HDMI** ajusta tamaño, color, alineación y posición vertical. El tamaño se calcula respecto a la pantalla completa y se reduce para que el contenido quepa en su región.
+- **Color del botón en Live** identifica el clip en la botonera. **Fondo** configura el color de la región en HDMI.
+- En **Tecla (letra o número)** puedes asignar, por ejemplo, `1` al clip 1 y `2` al clip 2. Un clic derecho en el clip de Live abre también su configuración. La tecla aparece en la casilla. Los atajos de clips se ignoran mientras escribes y en Full Black o Standby.
+
 ## Controles de salida
 - **Letras**: vuelve a mostrar las letras.
 - **Standby**: muestra la imagen de espera. Retira el disparador activo y oculta el reloj.
@@ -67,11 +71,14 @@
 
 ## Reloj
 - **Reloj en salida** lo muestra u oculta en la pantalla con un clic. El botón de al lado lo inicia o pausa.
-- El reloj de la barra superior abre los ajustes: **Elapsed** (tiempo transcurrido) o **Remain** (cuenta atrás). Para una cuenta atrás, escribe minutos y segundos y pulsa **Preparar**.
-- Color, tamaño y esquina se cambian en el Editor de pantalla.
+- El reloj de la barra superior abre los ajustes: **Elapsed** (tiempo transcurrido) o **Remain** (cuenta atrás). Para una cuenta atrás, escribe horas, minutos y segundos y pulsa **Preparar**.
+- **Formato** alterna entre HH:MM:SS, MM:SS y Automático. MM:SS muestra los minutos totales si hay horas.
+- **Formato y mensaje…** abre **Editor de pantalla → Reloj**. Allí se ajustan el color, tamaño y esquina del reloj, y el mensaje que se muestra a su lado. El mensaje tiene tipografía, tamaño, negrita, cursiva y color propios.
+- Si el mensaje del reloj y el texto del encabezado o pie comparten la misma franja, se muestra el mensaje sin cambiar el texto guardado del encabezado o pie.
 
 ## Editor de pantalla
-- Define tipografía, tamaño, colores, márgenes, animaciones, encabezado, pie, título, cierre y vacíos instrumentales.
+- **Letras** configura tipografía, tamaño, alineación, colores y frases secundarias. **Composición** reúne el desplazamiento y las animaciones, márgenes, fondo, indicaciones, título, cierre y vacíos instrumentales.
+- En **Composición → Desplazamiento y animación de letras**, elige corte, fundido cruzado, desplazamiento vertical, cilindro 3D, desplazamiento con fundido, desplazamiento con escala o **Solo color · frases fijas**. En Solo color, cada grupo mantiene hasta tres frases en su sitio y solo cambia el color que indica cuál está activa. **Probar siguiente frase** actúa sobre el preview.
 - El **Perfil global** sirve para todas las canciones; una **Excepción** afecta a una sola.
 - Nada cambia en la salida hasta **Aplicar a salida**. Puedes guardar perfiles con nombre.
 

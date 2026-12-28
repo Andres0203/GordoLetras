@@ -58,6 +58,7 @@ public struct RenderState: Equatable, Sendable {
     public var trigger: StageTrigger?
     public var nextText = ""
     public var previousText = ""
+    public var fixedPage: [Phrase] = []
     public var lyricState = StageLyricState.normal
     public var presentationText: String?
     public var localFormat: [LyricRun]?
@@ -643,6 +644,7 @@ public final class ShowController: @unchecked Sendable {
         var next = index.flatMap { timeline.phrases.indices.contains($0 + 1) ? timeline.phrases[$0 + 1] : nil }
         var lyricState = StageLyricState.normal
         var replacement: String?
+        var fixedPage: [Phrase] = []
         if let song = playback.song, let rules = presentationOverrides[song.id] ?? globalPresentation {
             let closing = song.timing?.lyricsEnd.map {
                 SyncEngine.difference(Double($0.frameNumber(at: song.rate)) * song.rate.frameDuration, playback.origin)
@@ -683,6 +685,9 @@ public final class ShowController: @unchecked Sendable {
                     }
                 }
             }
+            if lyricState == .normal, let index {
+                fixedPage = rules.page(for: index, in: timeline.phrases)
+            }
         }
         return RenderState(
             phraseIndex: index,
@@ -698,6 +703,7 @@ public final class ShowController: @unchecked Sendable {
             trigger: clip,
             nextText: next?.text ?? "",
             previousText: lyricState == .normal ? previous?.text ?? "" : "",
+            fixedPage: fixedPage,
             lyricState: lyricState,
             presentationText: replacement,
             localFormat: replacement == nil ? active?.localFormat : nil,

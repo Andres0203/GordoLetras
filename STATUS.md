@@ -224,3 +224,11 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 - Decisión del propietario: los disparadores se quedan bajo el preview, no en la barra inferior de las
   maquetas. En Edit el timeline sigue abajo, según las instrucciones escritas de B08.1.
 - Sin probar en físico.
+
+### Ajustes de operación tras B08.2
+
+- Se conserva el mapeo individual incorporado en B08.2. La ayuda describe los atajos y separa el color
+  de los botones del fondo y el formato de texto de los clips en HDMI.
+- El reloj admite horas, minutos y segundos, formato numérico y mensaje personalizable. Composición
+  enumera todas las animaciones, incluye una prueba en el preview y añade el modo de frases fijas
+  con resaltado por color.

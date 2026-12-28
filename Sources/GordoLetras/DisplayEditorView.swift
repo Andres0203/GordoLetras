@@ -14,6 +14,11 @@ struct DisplayEditorView: View {
     @State private var clock: ClockAppearance
     @State private var sampleMode = StageMode.lyrics
     @State private var black = false
+    @State private var demoIndex = 0
+    @AppStorage("displayEditorSelectedTab") private var selectedTab = 0
+    private var clockMessage: Binding<ClockAppearance.ClockMessage> {
+        Binding(get: { clock.message ?? ClockAppearance.ClockMessage() }, set: { clock.message = $0 })
+    }
     @State private var profileName = ""
     @State private var namingProfile = false
     let profiles: [NamedDisplayProfile]
@@ -64,11 +69,12 @@ struct DisplayEditorView: View {
                 }.pickerStyle(.segmented)
                 Toggle("Full Black", isOn: $black).toggleStyle(.button)
             }
-            TabView {
-                textSettings.tabItem { Text("Letras") }
-                layoutSettings.tabItem { Text("Composición") }
-                if global { clockSettings.tabItem { Text("Reloj") } }
+            TabView(selection: $selectedTab) {
+                textSettings.tabItem { Text("Letras") }.tag(0)
+                layoutSettings.tabItem { Text("Composición") }.tag(1)
+                if global { clockSettings.tabItem { Text("Reloj") }.tag(2) }
             }
+            .onAppear { if !global && selectedTab == 2 { selectedTab = 0 } }
             .frame(height: 265)
             HStack {
                 Button(global ? "Restablecer" : "Usar perfil global") {
@@ -100,8 +106,16 @@ struct DisplayEditorView: View {
         state.fullBlack = black
         state.cueText = "Indicación de prueba"
         state.timecode = "00:00:08:12"
+        let page = [
+            Phrase(id: 0, start: 0, end: 1, text: "Primera frase de prueba"),
+            Phrase(id: 1, start: 1, end: 2, text: "Segunda frase de prueba"),
+            Phrase(id: 2, start: 2, end: 3, text: "Tercera frase de prueba")
+        ]
+        state.phraseIndex = demoIndex
+        state.text = page[demoIndex].text
+        if appearance.type.transition == .highlight { state.fixedPage = page }
         return ProgramPreview(state: state, appearance: appearance,
-                              clockAppearance: clock, clockText: clock.visible ? "00:12:34" : "",
+                              clockAppearance: clock, clockText: clock.visible ? ShowClock.label(754, format: clock.format ?? .hoursMinutesSeconds) : "",
                               standbyImage: standbyImage, showTimecode: false)
             .aspectRatio(16 / 9, contentMode: .fit)
     }
@@ -148,16 +162,32 @@ struct DisplayEditorView: View {
 
     private var layoutSettings: some View {
         Form {
+            GroupBox("Desplazamiento y animación de letras") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Picker("Estilo", selection: animation) {
+                        ForEach(LyricAnimation.allCases) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.radioGroup)
+                    if appearance.type.transition == .highlight {
+                        ColorPicker("Color de la frase activa", selection: color(
+                            get: { appearance.type.highlightRGB ?? 0xffe4a6 },
+                            set: { appearance.type.highlightRGB = $0 }
+                        ), supportsOpacity: false)
+                        Text("Las tres frases permanecen en su posición hasta que entra el siguiente grupo.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else if appearance.type.transition != .cut {
+                        Stepper("Duración: \(animationDuration.wrappedValue) ms",
+                                value: animationDuration, in: 40...1000, step: 20)
+                    }
+                    Button("Probar siguiente frase") { demoIndex = (demoIndex + 1) % 3 }
+                        .help("Cambia solo la frase del preview. No afecta HDMI.")
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
             Stepper("Margen lateral: \(appearance.margin) %", value: $appearance.margin, in: 0...25)
             ColorPicker("Fondo", selection: color(
                 get: { appearance.backgroundRGB }, set: { appearance.backgroundRGB = $0 }
             ), supportsOpacity: false)
             Toggle("Mostrar indicaciones", isOn: $appearance.showsDirections)
             Toggle("Mostrar frase anterior", isOn: previousPhrase)
-            Picker("Animación", selection: animation) {
-                ForEach(LyricAnimation.allCases) { Text($0.rawValue).tag($0) }
-            }
-            Stepper("Duración: \(animationDuration.wrappedValue) ms", value: animationDuration, in: 40...1000, step: 20)
             Picker("Título de entrada", selection: $appearance.rules.title) {
                 ForEach(LyricPresentation.Title.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
@@ -220,6 +250,28 @@ struct DisplayEditorView: View {
             Picker("Posición horizontal", selection: $clock.right) {
                 Text("Derecha").tag(true)
                 Text("Izquierda").tag(false)
+            }
+            Picker("Formato", selection: Binding(
+                get: { clock.format ?? .hoursMinutesSeconds },
+                set: { clock.format = $0 }
+            )) {
+                ForEach(ShowClock.Format.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            GroupBox("Mensaje junto al reloj") {
+                VStack(alignment: .leading, spacing: 6) {
+                    TextField("Mensaje para la pantalla", text: clockMessage.text)
+                    Picker("Tipografía", selection: clockMessage.font) {
+                        ForEach(DisplayFont.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    Stepper("Tamaño: \(clockMessage.wrappedValue.size) %", value: clockMessage.size, in: 1...8)
+                    HStack {
+                        Toggle("Negrita", isOn: clockMessage.bold)
+                        Toggle("Cursiva", isOn: clockMessage.italic)
+                    }
+                    ColorPicker("Color del mensaje", selection: color(
+                        get: { clockMessage.wrappedValue.rgb }, set: { clockMessage.wrappedValue.rgb = $0 }
+                    ), supportsOpacity: false)
+                }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

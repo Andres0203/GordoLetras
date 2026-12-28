@@ -215,3 +215,39 @@ extension B08OperationTests {
         XCTAssertNil(try JSONDecoder().decode(StageTrigger.self, from: old).key)
     }
 }
+
+extension B08OperationTests {
+    func testClockFormatsKeepHoursAndCanShowTotalMinutes() {
+        let duration = ShowClock.duration(hours: 2, minutes: 4, seconds: 5)
+        XCTAssertEqual(ShowClock.label(duration), "02:04:05")
+        XCTAssertEqual(ShowClock.label(duration, format: .minutesSeconds), "124:05")
+        XCTAssertEqual(ShowClock.label(duration, format: .adaptive), "02:04:05")
+        XCTAssertEqual(ShowClock.label(245, format: .adaptive), "04:05")
+    }
+
+    func testFixedColorPageDoesNotMoveWhenTheActivePhraseChanges() {
+        let phrases = (0..<5).map { Phrase(id: $0, start: Double($0), end: Double($0 + 1), text: "Prueba") }
+        var style = LyricPresentation()
+        XCTAssertTrue(style.page(for: 0, in: phrases).isEmpty)
+        style.fixedColorPage = true
+        XCTAssertEqual(style.page(for: 0, in: phrases), style.page(for: 2, in: phrases))
+        XCTAssertEqual(style.page(for: 3, in: phrases).map(\.id), [3, 4])
+    }
+
+    func testOlderTriggerKeepsItsColorsWhenDecoding() throws {
+        var clip = StageTrigger()
+        clip.name = "Prueba"
+        clip.key = "1"
+        let saved = try JSONEncoder().encode(clip)
+        let legacy = try JSONDecoder().decode(StageTrigger.self, from: saved)
+        XCTAssertNil(legacy.textAppearance)
+        XCTAssertNil(legacy.padRGB)
+        XCTAssertEqual(legacy.key, "1")
+        var format = StageTrigger.TextAppearance()
+        format.size = 12
+        format.horizontal = .trailing
+        clip.textAppearance = format
+        clip.padRGB = 0xff5500
+        XCTAssertEqual(try JSONDecoder().decode(StageTrigger.self, from: JSONEncoder().encode(clip)), clip)
+    }
+}

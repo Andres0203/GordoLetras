@@ -31,6 +31,7 @@ enum DisplayFont: String, CaseIterable, Identifiable, Codable {
 
 enum LyricAnimation: String, CaseIterable, Identifiable, Codable {
     case cut = "Corte", fade = "Fundido cruzado", vertical = "Desplazamiento vertical"
+    case highlight = "Solo color · frases fijas"
     case cylinder = "Cilindro 3D", shiftFade = "Desplazamiento con fundido", shiftScale = "Desplazamiento con escala"
     var id: Self { self }
 }
@@ -58,6 +59,8 @@ struct DisplayTypography: Codable, Equatable {
     var animationMilliseconds: Int?
     var previousPhrase: Bool?
 
+    var highlightRGB: Int?
+
     var transition: LyricAnimation { animation ?? (smoothScroll ? .vertical : fade ? .fade : .cut) }
     var duration: Double { Double(min(1000, max(40, animationMilliseconds ?? 180))) / 1000 }
 }
@@ -68,6 +71,17 @@ struct ClockAppearance: Codable, Equatable {
     var size = 4
     var top = true
     var right = true
+    var format: ShowClock.Format?
+    var message: ClockMessage?
+
+    struct ClockMessage: Codable, Equatable {
+        var text = ""
+        var rgb = 0xffffff
+        var size = 3
+        var font = DisplayFont.system
+        var bold = false
+        var italic = false
+    }
 }
 
 struct DisplayAppearance: Codable, Equatable {
@@ -81,6 +95,11 @@ struct DisplayAppearance: Codable, Equatable {
     var rules: LyricPresentation {
         get { presentation ?? LyricPresentation() }
         set { presentation = newValue }
+    }
+    var effectiveRules: LyricPresentation {
+        var configured = rules
+        configured.fixedColorPage = type.transition == .highlight
+        return configured
     }
     var stageHeader: StageRegion {
         get { header ?? StageRegion() }

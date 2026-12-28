@@ -72,10 +72,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var clockLabel = "00:00:00"
     @Published private(set) var clockRunning = false
     @Published var clockMode = ShowClock.Mode.elapsed
+    @Published var clockHours = 0
     @Published var clockMinutes = 10
     @Published var clockSeconds = 0
     private var showClock = ShowClock()
-    private var displayedClockSeconds = 0
+    private var displayedClockSeconds: Int?
+    private var displayedClockFormat: ShowClock.Format?
 
     func appearance(for songID: UUID?) -> DisplayAppearance {
         songID.flatMap { songAppearances[$0] } ?? displayAppearance
@@ -101,7 +103,7 @@ final class AppModel: ObservableObject {
     }
 
     private func updatePresentationRules() {
-        show.setPresentation(displayAppearance.rules, overrides: songAppearances.mapValues(\.rules))
+        show.setPresentation(displayAppearance.effectiveRules, overrides: songAppearances.mapValues(\.effectiveRules))
         updatePlayback(at: HostClock.now())
     }
 
@@ -118,8 +120,14 @@ final class AppModel: ObservableObject {
         saveDisplayAppearance(nil, songID: nil, clock: clock)
     }
 
+    func setClockFormat(_ format: ShowClock.Format) {
+        var clock = clockAppearance
+        clock.format = format
+        saveDisplayAppearance(nil, songID: nil, clock: clock)
+    }
+
     func resetClock() {
-        let duration = min(5999, max(0, clockMinutes)) * 60 + min(59, max(0, clockSeconds))
+        let duration = ShowClock.duration(hours: clockHours, minutes: clockMinutes, seconds: clockSeconds)
         showClock.reset(mode: clockMode, seconds: duration)
         updateClock(at: HostClock.now())
     }
@@ -133,9 +141,11 @@ final class AppModel: ObservableObject {
     private func updateClock(at now: Double) {
         showClock.stopAtEnd(at: now)
         let seconds = showClock.seconds(at: now)
-        if seconds != displayedClockSeconds {
+        let format = clockAppearance.format ?? .hoursMinutesSeconds
+        if seconds != displayedClockSeconds || format != displayedClockFormat {
             displayedClockSeconds = seconds
-            clockLabel = ShowClock.label(seconds)
+            displayedClockFormat = format
+            clockLabel = ShowClock.label(seconds, format: format)
         }
         if clockRunning != showClock.isRunning { clockRunning = showClock.isRunning }
         let visibleLabel = clockAppearance.visible ? clockLabel : ""

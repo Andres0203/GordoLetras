@@ -146,12 +146,16 @@ final class OutputView: NSView {
     private let footerBackground = CALayer()
     private let closingLine = CALayer()
     private let clock = CATextLayer()
+    private let clockMessage = CATextLayer()
+    private let fixedLyrics = (0..<3).map { _ in CATextLayer() }
+    private var lastFixedState: RenderState?
     var clockText = "" {
         didSet {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             clock.string = clockText
-            clock.isHidden = !clockAllowed || clockText.isEmpty
+            if oldValue.count != clockText.count { needsLayout = true }
+            updateClockVisibility()
             CATransaction.commit()
         }
     }
@@ -194,7 +198,7 @@ final class OutputView: NSView {
             background.isHidden = true
             layer?.addSublayer(background)
         }
-        for text in [phrase, timecode, cue, nextPhrase, previousPhrase, header, footer, clock] {
+        for text in [phrase, timecode, cue, nextPhrase, previousPhrase, header, footer, clock, clockMessage] + fixedLyrics {
             text.alignmentMode = .center
             text.isWrapped = true
             text.foregroundColor = NSColor.white.cgColor
@@ -204,6 +208,8 @@ final class OutputView: NSView {
         timecode.isHidden = true
         cue.isHidden = true
         clock.isHidden = true
+        clockMessage.isHidden = true
+        for line in fixedLyrics { line.isHidden = true; line.masksToBounds = true }
         nextPhrase.isHidden = true
         nextPhrase.truncationMode = .end
         nextPhrase.masksToBounds = true
@@ -235,9 +241,37 @@ final class OutputView: NSView {
         if let trigger {
             triggerLayer.frame = trigger.layout(in: triggerSpace).clip
             triggerImage.frame = triggerLayer.bounds
-            let padding = triggerLayer.bounds.width * 0.05
-            triggerText.frame = triggerLayer.bounds.insetBy(dx: padding, dy: triggerLayer.bounds.height * 0.10)
-            triggerText.fontSize = max(1, min(triggerLayer.bounds.width / 18, triggerLayer.bounds.height / 5))
+            let region = triggerLayer.bounds
+            let area = region.insetBy(dx: region.width * 0.05, dy: region.height * 0.07)
+            let style = trigger.textAppearance ?? StageTrigger.TextAppearance()
+            let desired = size.height * CGFloat(min(24, max(2, style.size))) / 100
+            let fontSize = CGFloat(TextFit.size(requested: Double(desired)) { candidate in
+                let font = NSFont.systemFont(ofSize: CGFloat(candidate), weight: .semibold)
+                return NSAttributedString(string: trigger.text, attributes: [.font: font])
+                    .boundingRect(with: CGSize(width: area.width, height: .greatestFiniteMagnitude),
+                                  options: [.usesLineFragmentOrigin, .usesFontLeading]).height <= area.height
+            })
+            let font = NSFont.systemFont(ofSize: fontSize, weight: .semibold)
+            let paragraph = NSMutableParagraphStyle()
+            switch style.horizontal {
+            case .leading: paragraph.alignment = .left
+            case .center: paragraph.alignment = .center
+            case .trailing: paragraph.alignment = .right
+            }
+            let composed = NSAttributedString(string: trigger.text, attributes: [
+                .font: font, .foregroundColor: DisplayAppearance.color(style.rgb), .paragraphStyle: paragraph
+            ])
+            let height = min(area.height, ceil(composed.boundingRect(
+                with: CGSize(width: area.width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading]).height) + 2)
+            let y: CGFloat
+            switch style.vertical {
+            case .top: y = area.maxY - height
+            case .center: y = area.midY - height / 2
+            case .bottom: y = area.minY
+            }
+            triggerText.frame = CGRect(x: area.minX, y: y, width: area.width, height: height)
+            triggerText.string = composed
             triggerText.contentsScale = scale
         }
         phrase.frame = box
@@ -274,6 +308,14 @@ final class OutputView: NSView {
         clock.frame = CGRect(x: clockAppearance.right ? size.width * 0.65 : size.width * 0.05,
                              y: clockY, width: size.width * 0.30, height: clockSize * 1.35)
         clock.alignmentMode = clockAppearance.right ? .right : .left
+        layoutClockMessage(clockSize: clockSize, y: clockY)
+        for (index, line) in fixedLyrics.enumerated() {
+            let height = region.height * 0.19
+            line.frame = CGRect(x: box.minX, y: region.minY + region.height * 0.75 - height * CGFloat(index + 1),
+                                width: box.width, height: height - 3)
+            line.contentsScale = scale
+        }
+        if let state = lastFixedState { updateFixedLyrics(state, visible: true) }
         updatePhrase()
         cue.fontSize = size.height / 32
         cue.isWrapped = false
@@ -283,6 +325,55 @@ final class OutputView: NSView {
         timecode.fontSize = size.height / 24
         timecode.frame = CGRect(x: 0, y: stageContent.minY + stageContent.height * 0.01, width: size.width, height: size.height / 16)
         CATransaction.commit()
+    }
+
+    private func layoutClockMessage(clockSize: CGFloat, y: CGFloat) {
+        guard let style = clockAppearance.message else { return }
+        let size = max(1, min(clockSize, bounds.height * CGFloat(style.size) / 100))
+        var line = LineStyle()
+        line.bold = style.bold
+        line.italic = style.italic
+        var appearance = DisplayAppearance()
+        appearance.type.font = style.font
+        clockMessage.font = StageText.font(line, size: size, appearance: appearance)
+        clockMessage.fontSize = size
+        clockMessage.foregroundColor = DisplayAppearance.color(style.rgb).cgColor
+        clockMessage.alignmentMode = clockAppearance.right ? .right : .left
+        clockMessage.isWrapped = false
+        clockMessage.truncationMode = .end
+        clockMessage.contentsScale = scale
+        clockMessage.string = style.text
+        let clockWidth = CGFloat(max(5, clockText.count)) * clockSize * 0.66
+        let x = clockAppearance.right ? bounds.width * 0.05 : clock.frame.minX + clockWidth + clockSize * 0.3
+        let end = clockAppearance.right ? clock.frame.maxX - clockWidth - clockSize * 0.3 : bounds.width * 0.95
+        clockMessage.frame = CGRect(x: x, y: y + (clockSize - size) / 2, width: max(0, end - x), height: size * 1.35)
+    }
+
+    private func updateClockVisibility() {
+        clock.isHidden = !clockAllowed || clockText.isEmpty
+        header.isHidden = !clockAllowed || !displayAppearance.stageHeader.visible
+        footer.isHidden = !clockAllowed || !displayAppearance.stageFooter.visible
+        let showingMessage = !clock.isHidden && !(clockAppearance.message?.text.isEmpty ?? true)
+        clockMessage.isHidden = !showingMessage
+        if showingMessage {
+            // The dedicated message occupies the adjacent space in that strip.
+            if clockAppearance.top { header.isHidden = true } else { footer.isHidden = true }
+        }
+    }
+
+    private func updateFixedLyrics(_ state: RenderState, visible: Bool) {
+        var appearance = displayAppearance.reservingSecondarySpace(false)
+        for (i, layer) in fixedLyrics.enumerated() {
+            guard visible, state.fixedPage.indices.contains(i) else { layer.isHidden = true; continue }
+            let item = state.fixedPage[i]
+            appearance.type.activeRGB = item.id == state.phraseIndex
+                ? (displayAppearance.type.highlightRGB ?? 0xffe4a6) : (displayAppearance.type.activeRGB ?? item.style.rgb)
+            let stage = CGSize(width: layer.bounds.width / 0.9, height: layer.bounds.height / 0.57)
+            let size = StageText.fittedSize(item.text, style: item.style, stage: stage, appearance: appearance, runs: item.localFormat)
+            layer.string = StageText.attributed(item.text, style: item.style, size: size,
+                                                appearance: appearance, runs: item.localFormat)
+            layer.isHidden = false
+        }
     }
 
     private func layoutRegion(_ layer: CATextLayer, background: CALayer, profile: StageRegion,
@@ -314,7 +405,7 @@ final class OutputView: NSView {
         outgoingPhrase?.removeFromSuperlayer()
         outgoingPhrase = nil
         switch typography.transition {
-        case .cut:
+        case .cut, .highlight:
             return
         case .fade, .vertical:
             let transition = CATransition()
@@ -402,7 +493,8 @@ final class OutputView: NSView {
         standby.isHidden = !state.showsStandby
         layer?.backgroundColor = (state.fullBlack || state.showsStandby ? NSColor.black : displayAppearance.backgroundColor).cgColor
         let canShow = !replaced && state.showsLyrics
-        let hasPhrase = canShow && (!state.visibleText.isEmpty || state.lyricState == .instrumental)
+        let fixed = canShow && displayAppearance.type.transition == .highlight && !state.fixedPage.isEmpty
+        let hasPhrase = !fixed && canShow && (!state.visibleText.isEmpty || state.lyricState == .instrumental)
         let changed = state.phraseIndex != previousPhraseIndex || state.contentRevision != previousRevision
             || state.lyricState != previousLyricState
         if !canShow {
@@ -415,8 +507,10 @@ final class OutputView: NSView {
         previousRevision = state.contentRevision
         previousLyricState = state.lyricState
         phrase.isHidden = !hasPhrase
+        lastFixedState = fixed ? state : nil
+        updateFixedLyrics(state, visible: fixed)
         closingLine.isHidden = !canShow || state.lyricState != .closingLine
-        let adjacent = !replaced && state.showsAdjacentPhrases && displayAppearance.type.secondaryLines > 0
+        let adjacent = !fixed && !replaced && state.showsAdjacentPhrases && displayAppearance.type.secondaryLines > 0
         nextPhrase.isHidden = !adjacent || state.nextText.isEmpty
         nextPhrase.string = state.nextText
         previousPhrase.isHidden = !adjacent || displayAppearance.type.previousPhrase != true || state.previousText.isEmpty
@@ -426,7 +520,7 @@ final class OutputView: NSView {
         headerBackground.isHidden = header.isHidden
         footerBackground.isHidden = footer.isHidden
         clockAllowed = allowsTimecode
-        clock.isHidden = !clockAllowed || clockText.isEmpty
+        updateClockVisibility()
         if state.cueImage != imageData {
             imageData = state.cueImage
             cueImage.contents = CueImage.decode(imageData)

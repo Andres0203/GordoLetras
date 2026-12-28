@@ -47,7 +47,21 @@ public struct ShowClock {
         return mode == .remain ? max(0, duration - seconds) : seconds
     }
 
-    public static func label(_ seconds: Int) -> String {
-        String(format: "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+    public enum Format: String, CaseIterable, Codable, Sendable {
+        case hoursMinutesSeconds = "HH:MM:SS"
+        case minutesSeconds = "MM:SS"
+        case adaptive = "Automático"
+    }
+
+    public static func duration(hours: Int, minutes: Int, seconds: Int) -> Int {
+        min(99, max(0, hours)) * 3600 + min(59, max(0, minutes)) * 60 + min(59, max(0, seconds))
+    }
+
+    public static func label(_ seconds: Int, format: Format = .hoursMinutesSeconds) -> String {
+        let seconds = max(0, seconds)
+        if format == .minutesSeconds || (format == .adaptive && seconds < 3600) {
+            return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+        }
+        return String(format: "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
     }
 }

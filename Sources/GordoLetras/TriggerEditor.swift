@@ -9,6 +9,10 @@ struct TriggerEditor: View {
     @State private var choosingImage = false
     @State private var imageError = false
     let save: (StageTrigger) -> Void
+    private var textStyle: Binding<StageTrigger.TextAppearance> {
+        Binding(get: { clip.textAppearance ?? StageTrigger.TextAppearance() },
+                set: { clip.textAppearance = $0 })
+    }
 
     init(clip: StageTrigger, save: @escaping (StageTrigger) -> Void) {
         _clip = State(initialValue: clip)
@@ -20,6 +24,22 @@ struct TriggerEditor: View {
             Form {
                 TextField("Nombre", text: $clip.name)
                 TextField("Texto", text: $clip.text)
+                DisclosureGroup("Formato del texto en HDMI") {
+                    Stepper("Tamaño: \(textStyle.wrappedValue.size) % de la pantalla", value: textStyle.size, in: 2...24)
+                    ColorPicker("Color del texto", selection: color(get: { textStyle.wrappedValue.rgb },
+                                                               set: { textStyle.wrappedValue.rgb = $0 }),
+                                supportsOpacity: false)
+                    Picker("Alineación", selection: textStyle.horizontal) {
+                        ForEach(StageTrigger.TextAppearance.Horizontal.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    Picker("Posición vertical", selection: textStyle.vertical) {
+                        ForEach(StageTrigger.TextAppearance.Vertical.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                }
+                ColorPicker("Color del botón en Live", selection: color(get: { clip.padRGB ?? 0x438ec6 },
+                                                                    set: { clip.padRGB = $0 }),
+                            supportsOpacity: false)
+                    .help("Identifica este disparador en la botonera. El fondo de HDMI se configura aparte.")
                 TextField("Tecla (letra o número)", text: Binding(
                     get: { clip.key?.uppercased() ?? "" },
                     set: { clip.key = StageTrigger.normalizedKey($0) }
@@ -51,7 +71,7 @@ struct TriggerEditor: View {
                 Button("Guardar") { save(clip); dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
-        .padding().frame(width: 430)
+        .padding().frame(width: 510).frame(minHeight: 515)
         .fileImporter(isPresented: $choosingImage, allowedContentTypes: [.image]) { result in
             guard let url = try? result.get() else { return }
             let scoped = url.startAccessingSecurityScopedResource()
@@ -62,6 +82,13 @@ struct TriggerEditor: View {
             } else { imageError = true }
         }
     }
+    private func color(get: @escaping () -> Int, set: @escaping (Int) -> Void) -> Binding<Color> {
+        Binding(get: { Color(nsColor: DisplayAppearance.color(get())) }, set: { selected in
+            guard let rgb = NSColor(selected).usingColorSpace(.sRGB) else { return }
+            set(Int(rgb.redComponent * 255) << 16 | Int(rgb.greenComponent * 255) << 8 | Int(rgb.blueComponent * 255))
+        })
+    }
+
 }
 
 struct TriggerPreview: View, Equatable {

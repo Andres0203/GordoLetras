@@ -20,6 +20,7 @@ struct OperatorView: View {
     @State private var seek = 0.0
     @State private var editingSetlists = false
     @State private var clockOpen = false
+    @AppStorage("displayEditorSelectedTab") private var displayEditorTab = 0
     @State private var consultedSong: UUID?
     @State private var songSearch = ""
     @State private var searchingSongs = false
@@ -80,7 +81,7 @@ struct OperatorView: View {
                 Label(model.clockLabel, systemImage: "clock").monospacedDigit()
             }
                 .accessibilityLabel("Reloj del show \(model.clockLabel)").help("Reloj del show")
-                .popover(isPresented: $clockOpen) { clockControls.padding().frame(width: 420) }
+                .popover(isPresented: $clockOpen) { clockControls.padding(16).frame(width: 475) }
             Button { openWindow(id: "help") } label: { Image(systemName: "questionmark.circle") }
                 .accessibilityLabel("Ayuda").help("Ayuda de GordoLetras")
             Button(action: openDisplayEditor) { Image(systemName: "display") }
@@ -337,28 +338,52 @@ struct OperatorView: View {
     }
 
     private var clockControls: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Reloj del show · \(model.clockLabel)").font(.headline).monospacedDigit()
-            Toggle("Mostrar en la pantalla de salida", isOn: Binding(
+        VStack(alignment: .leading, spacing: 13) {
+            Text("Reloj del show").font(.headline)
+            Text(model.clockLabel).font(.system(.title, design: .monospaced)).monospacedDigit()
+            Toggle("Mostrar en HDMI", isOn: Binding(
                 get: { model.clockAppearance.visible }, set: { _ in model.toggleClockOnOutput() }
             ))
-            HStack {
-                Picker("Modo", selection: $model.clockMode) {
-                    ForEach(ShowClock.Mode.allCases) { Text($0.rawValue).tag($0) }
-                }.onChange(of: model.clockMode) { _ in model.resetClock() }
-                if model.clockMode == .remain {
-                    TextField("Minutos", value: $model.clockMinutes, format: .number)
-                        .frame(width: 55).accessibilityLabel("Minutos")
-                    Text(":")
-                    TextField("Segundos", value: $model.clockSeconds, format: .number)
-                        .frame(width: 45).accessibilityLabel("Segundos")
+            Picker("Modo", selection: $model.clockMode) {
+                ForEach(ShowClock.Mode.allCases) { Text($0.rawValue).tag($0) }
+            }.onChange(of: model.clockMode) { _ in model.resetClock() }
+            if model.clockMode == .remain {
+                HStack(alignment: .top, spacing: 10) {
+                    clockField("Horas", value: $model.clockHours)
+                    clockField("Minutos", value: $model.clockMinutes)
+                    clockField("Segundos", value: $model.clockSeconds)
                 }
+            }
+            Picker("Formato", selection: Binding(
+                get: { model.clockAppearance.format ?? .hoursMinutesSeconds }, set: model.setClockFormat
+            )) {
+                ForEach(ShowClock.Format.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            HStack(spacing: 8) {
                 Button(model.clockRunning ? "Pausar" : "Iniciar") { model.toggleClock() }
+                    .buttonStyle(StudioButtonStyle(selected: true))
                 Button("Preparar") { model.resetClock() }
+                    .help("Carga la cuenta atrás o pone Elapsed en cero")
+                Spacer()
+                Button("Formato y mensaje…") {
+                    clockOpen = false
+                    displayEditorTab = 2
+                    openDisplayEditor()
+                }
+                    .help("Editor de pantalla → Reloj")
             }
         }
+        .onChange(of: model.clockHours) { _ in if !model.clockRunning { model.resetClock() } }
         .onChange(of: model.clockMinutes) { _ in if !model.clockRunning { model.resetClock() } }
         .onChange(of: model.clockSeconds) { _ in if !model.clockRunning { model.resetClock() } }
+    }
+
+    private func clockField(_ title: String, value: Binding<Int>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            TextField(title, value: value, format: .number)
+                .labelsHidden().font(.body.monospacedDigit()).frame(width: 92)
+        }
     }
 
     private var preview: some View {
@@ -481,6 +506,7 @@ private struct TriggerTile: View {
     var body: some View {
         let palette = StudioPalette(dark: scheme == .dark)
         let activeColor = StudioPalette.rgb(0x48b981)
+        let padColor = clip.padRGB.map(StudioPalette.rgb)
         VStack(spacing: 0) {
             ZStack {
                 // Stage content is shown on black, as on the output.
@@ -508,12 +534,12 @@ private struct TriggerTile: View {
             }
             .padding(.horizontal, 5).frame(height: 20)
             .foregroundStyle(active ? Color.black : palette.text)
-            .background(active ? activeColor : palette.control)
+            .background(active ? activeColor : padColor?.opacity(0.32) ?? palette.control)
         }
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .overlay {
             RoundedRectangle(cornerRadius: 4)
-                .strokeBorder(active ? activeColor : palette.divider, lineWidth: active ? 2 : 1)
+                .strokeBorder(active ? activeColor : padColor ?? palette.divider, lineWidth: active ? 2 : 1)
         }
         .contentShape(Rectangle())
         .opacity(enabled ? 1 : 0.5)
