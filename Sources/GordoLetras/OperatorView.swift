@@ -120,7 +120,8 @@ struct OperatorView: View {
                         .frame(minHeight: 134, idealHeight: 155)
                 } else {
                     Text("Song Timeline · Selecciona una canción")
-                        .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 92)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 92, maxHeight: .infinity)
                 }
             })
         }
