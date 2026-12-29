@@ -88,6 +88,34 @@ public struct SongLibrary {
         songs.removeAll { $0.id == id }
     }
 
+    /// Exact copies only. A shared title never suffices to remove a song.
+    public func duplicates(keeping preferred: [UUID]) -> [UUID: UUID] {
+        var replacements: [UUID: UUID] = [:]
+        for group in Dictionary(grouping: songs, by: \.title).values where group.count > 1 {
+            var keepers: [Song] = []
+            let ordered = preferred.compactMap { id in group.first { $0.id == id } }
+                + group.filter { !preferred.contains($0.id) }
+            for song in ordered {
+                if let match = keepers.first(where: { Self.sameRepertoireEntry($0, song) }) {
+                    replacements[song.id] = match.id
+                } else {
+                    keepers.append(song)
+                }
+            }
+        }
+        return replacements
+    }
+
+    private static func sameRepertoireEntry(_ lhs: Song, _ rhs: Song) -> Bool {
+        guard lhs.title == rhs.title, lhs.rate == rhs.rate, lhs.startTimecode == rhs.startTimecode,
+              lhs.timing == rhs.timing, lhs.lines == rhs.lines, lhs.cues.count == rhs.cues.count else { return false }
+        return zip(lhs.cues, rhs.cues).allSatisfy { original, copy in
+            var compared = copy
+            compared.id = original.id
+            return original == compared
+        }
+    }
+
     public func export(_ ids: [UUID]) throws -> Data {
         try SongArchive.encode(songs.filter { ids.contains($0.id) })
     }
@@ -114,39 +142,44 @@ public struct SongLibrary {
         return added
     }
 
-    /// What an update from another program would do. Songs are matched by
-    /// identifier or, failing that, by a title that only one saved song has.
-    public struct Plan {
-        public var new: [Song] = []
-        /// Carry the identifier of the saved song they replace.
-        public var changed: [Song] = []
-        public var unchanged = 0
+    /// Leaves the library holding exactly `replacement`, keeping identifiers so
+    /// that setlists still match. Songs are written before any is removed.
+    public mutating func replaceAll(_ replacement: [Song]) throws {
+        for song in replacement {
+            if let problem = song.problems().first { throw Failure.invalid(problem) }
+        }
+        let previous = songs.map(\.id)
+        for song in replacement { try save(song) }
+        let kept = Set(replacement.map(\.id))
+        for id in previous where !kept.contains(id) { try delete(id) }
     }
 
-    public func plan(for incoming: [Song]) -> Plan {
-        func key(_ title: String) -> String {
-            title.replacingOccurrences(of: HiWireProject.untimedSuffix, with: "")
-                .split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
-        }
-        let byTitle = Dictionary(grouping: songs) { key($0.title) }
-        let ids = Set(incoming.map(\.id))
-        var taken: Set<UUID> = []
-        var plan = Plan()
+    public struct HiWirePlan {
+        public var new: [Song] = []
+        public var unchanged = 0
+        public var protectedLegacy = 0
+    }
+
+    /// Compare source records, not edited lyrics or titles. New source versions
+    /// become separate songs. Older imports with a matching UUID are protected.
+    public func planHiWire(for incoming: [Song]) -> HiWirePlan {
+        var sources = Set(songs.compactMap(\.hiWireSource))
+        let legacy = Set(songs.filter { $0.hiWireSource == nil }.map(\.id))
+        var occupied = Set(songs.map(\.id))
+        var plan = HiWirePlan()
         for var song in incoming {
-            let titled = byTitle[key(song.title)] ?? []
-            let match = self.song(song.id)
-                ?? (titled.count == 1 && !ids.contains(titled[0].id) ? titled[0] : nil)
-            if let match, !taken.contains(match.id) {
-                taken.insert(match.id)
-                song.id = match.id
-                if song == match { plan.unchanged += 1 } else { plan.changed.append(song) }
-            } else if self.song(song.id) == nil, !taken.contains(song.id) {
-                taken.insert(song.id)
-                plan.new.append(song)
-            } else {
-                song.id = UUID()
-                plan.new.append(song)
+            guard let source = song.hiWireSource else { continue }
+            if !sources.insert(source).inserted {
+                plan.unchanged += 1
+                continue
             }
+            if let id = source.sourceID, legacy.contains(id) {
+                plan.protectedLegacy += 1
+                continue
+            }
+            while occupied.contains(song.id) { song.id = UUID() }
+            occupied.insert(song.id)
+            plan.new.append(song)
         }
         return plan
     }

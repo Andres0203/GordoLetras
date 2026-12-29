@@ -1,6 +1,12 @@
 # Estado
 
-B07 en curso en `feature/b07-stage-controls`. Por indicación del operador, las pruebas físicas de B06, B07 y B08 se harán juntas al terminar B08.
+El PR #6 incorpora la fotografía oficial de B08 en el icono de la app y del volumen del DMG.
+El splash usa la fotografía completa y lee la versión y compilación del paquete. La transición se
+gestiona en la ventana principal y el arranque del motor LTC conserva su ruta independiente.
+Queda pendiente comprobar en un Mac que el icono aparece en Finder, Dock y ⌘Tab y que el splash
+solo se muestra al iniciar.
+
+B07 en `feature/b07-stage-controls` (PR #5). B08 en curso en `feature/b08-workspaces`. Por indicación del operador, las pruebas físicas de B06, B07 y B08 se harán juntas al terminar B08.
 
 B06 en `feature/b06-song-identification`, desde `feature/b05-song-timeline` ([PR #3](https://github.com/Andres0203/GordoLetras/pull/3)). En fase 03 de ADF-Standard.
 
@@ -28,7 +34,7 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
 ## Siguiente acción
 1. El propietario prueba en el Air el DMG vigente: importar `.hwp`, lista de frases y una prueba del largo
    de un concierto con la pantalla externa.
-2. Continúa B07. Reservar la sesión de pruebas físicas de B06–B08 para el cierre de B08.
+2. Continúa B08. Reservar la sesión de pruebas físicas de B06–B08 para el cierre de B08.
 
 ## Pendiente de decisión
 - Merge de los PR.
@@ -180,3 +186,142 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   en simulación y HDMI. Con texto visible, la imagen baja de intensidad para facilitar la lectura.
 - Los setlists se guardan localmente y presentan disparadores de canción en el orden definido por
   el operador. Se pueden accionar durante Live. La edición de los setlists queda protegida durante Live.
+
+### B08 — Espacios de trabajo y pantalla
+- La ventana principal ofrece Live, Edit y Focus. Edit muestra la biblioteca y el editor.
+  Focus permite ocultar la biblioteca para ampliar el timeline. Live conserva los controles de operación.
+- El editor de pantalla tiene preview independiente, escala de texto, margen lateral, fondo y visibilidad
+  de indicaciones. Guarda ajustes globales locales y bloquea cambios mientras la salida o la captura están activas.
+- Añadidos tipografía, alineación, espaciado, colores, frase siguiente, transición y perfiles por canción.
+  El reloj del show ofrece Elapsed y Remain, inicio y pausa manuales y ajustes globales de posición, tamaño y color.
+  Sigue pendiente la aprobación gráfica definitiva de las maquetas y la sesión física conjunta B06–B08.
+
+### B08 — Revisión de la especificación aprobada
+
+- Referencia de implementación: especificación visual en `205dfb7`. El PR #6 incorpora editor
+  continuo, captura y compensación por frames, edición autorizada en Live, clips, perfiles reutilizables,
+  compositor compartido, transiciones y distribuciones persistentes.
+- La aceptación conjunta de B06–B08 queda pendiente en el Mac del operador con HDMI y SoundGrid.
+  Los tiempos de retorno visual y parámetros de clips que siguen en propuesta no se consideran calibrados.
+
+### B08.1 — Corrección visual
+
+- Live integra estado, reloj y conexiones en la barra superior. La botonera queda bajo el preview
+  y el diagnóstico se consulta bajo demanda. Edit prioriza el documento y separa el TC en una regla nativa.
+  Ambos conservan el timeline a todo el ancho inferior.
+- Se distinguen homónimos por ID en Setlist. Las importaciones de archivos pueden conservar copias
+  separadas y HiWire mantiene el espacio interior. Las capturas muestran una canción seleccionada
+  en Edit distinta de la que está activa con el mismo título. No se modifica el repertorio existente.
+- La coherencia visual se revisa con ventanas de macOS renderizadas con contenido de ensayo.
+  La reconexión HDMI y la prueba larga con SoundGrid siguen reservadas al Mac del operador.
+- Segunda pasada de B08.1 sobre las capturas de `ad4a1d7`: la regla de TC pintaba encima del editor
+  (texto, cabecera y formato invisibles desde macOS 14) y la regla del timeline de Live se estiraba hasta
+  descuadrar las pistas. Corregidos ambos, con disparadores con miniatura, controles fijos con texto y
+  acciones de guardado encima del timeline.
+- Sin confirmar: el origen de las canciones repetidas, los espacios anchos y el bloque único en Edit
+  requiere el proyecto del operador. No se modifica el repertorio.
+
+### B08.2 — Comentarios de la primera prueba del DMG B08.1
+- Doble clic activa la canción (Edit y Live); **Aplicar a salida** siempre disponible en Edit; reloj en
+  salida con un clic; más tipografías; edición rápida (•••) y teclas para los disparadores; acceso a la
+  imagen de Standby; ayuda dentro de la app (`docs/AYUDA.md`).
+- La edición de disparadores desde Live cambia lo indicado en la especificación (solo desde Edit), a
+  petición del propietario.
+- Decisión del propietario: los disparadores se quedan bajo el preview, no en la barra inferior de las
+  maquetas. En Edit el timeline sigue abajo, según las instrucciones escritas de B08.1.
+- Sin probar en físico.
+
+### Ajustes de operación tras B08.2
+
+- Se conserva el mapeo individual incorporado en B08.2. La ayuda describe los atajos y separa el color
+  de los botones del fondo y el formato de texto de los clips en HDMI.
+- El reloj admite horas, minutos y segundos, formato numérico y mensaje personalizable. Composición
+  enumera todas las animaciones, incluye una prueba en el preview y añade el modo de frases fijas
+  con resaltado por color.
+
+### Ajuste del movimiento de letras y del Editor de pantalla
+
+- El compositor usa un recorrido ascendente lineal tipo créditos y diferencia fundido, desplazamiento
+  lateral, escala y cilindro. La duración del recorrido vertical se guarda por separado.
+- Los ajustes de cada pestaña del Editor de pantalla se desplazan debajo del preview. Validación visual
+  pendiente en el Mac del operador.
+
+### Ajustes operativos de la prueba B08
+
+- Control de letras adaptable. Composición de reloj con mensaje en el lado opuesto, Remain editable
+  en marcha, resaltado de frase independiente y recorrido continuo sincronizado por SMPTE.
+- Indicaciones personalizables por doble clic y desplazables en Edit y Live autorizado. Se añade
+  importación masiva y limpieza confirmada de duplicados o biblioteca completa.
+- Ventanas con Aplicar y Aplicar y cerrar, ayuda buscable y revisión del acabado nativo. Validación
+  visual, velocidad del recorrido con una señal física y latencia HDMI pendientes en el Mac del operador.
+
+### B08.2 · Studio Liquid Glass
+
+- Identidad de operador con intensidad persistente, cuatro presets, materiales nativos y alternativa
+  sólida para Reducir transparencia. Ver [especificación B08](docs/B08-ESPECIFICACION-VISUAL.md).
+- Borrado individual desde Edit, menú contextual para indicaciones e imágenes, historial del borrador
+  en el menú Edición y splash de un segundo.
+- Sigue pendiente revisar Liquid Glass nativo en macOS 26 y la sesión física conjunta B06–B08.
+
+### B08.3 · Refinamiento Liquid Glass y mensaje rápido
+
+- Materiales independientes para Setlist, barra superior, Control de letras, popovers y Editor de
+  pantalla. Live distingue consulta de canción en escena y reserva espacio para los ocho clips.
+- Mensaje rápido para la sesión sobre el compositor existente. La prueba de arranque comprueba
+  formato, reloj, prioridad de salida y continuidad del desplazamiento.
+- La legibilidad sobre otras aplicaciones y la salida HDMI física quedan para el Mac del operador.
+
+### B08.4 · Setlist e importación
+
+- El Setlist deja de depender de la identidad del borrador en Edit. Las filas conservan su UUID y
+  la selección consultada de Live sigue separada de la canción en escena.
+- HiWire conserva registros vacíos, sin TC y parcialmente sincronizados. El formato v6 distingue
+  un TC de inicio ausente de un TC de frase y protege las ediciones al reimportar. Las canciones
+  incompletas quedan fuera de identificación automática.
+- La gestión futura del repertorio del show queda aplazada. La validación física sigue pendiente.
+
+### B08.4 · Arranque en macOS 26
+
+- El build `5137c57` abortó en macOS 26.0.1 durante el cálculo de restricciones de la
+  ventana principal. Los ajustes del Setlist y de ventanas se aplican después del montaje,
+  y los divisores solo se mueven cuando hay una posición guardada distinta.
+- En macOS 26.0.x los controles flotantes usan el material translúcido de compatibilidad.
+  CI abre el paquete mediante Launch Services en Live y Edit. La reproducción del fallo
+  y la validación del nuevo build en macOS 26.0.1 quedan pendientes.
+- El propietario volvió a observar el mismo cierre con `9b4079e` en macOS 26.0.1.
+  En macOS 26.0.x los divisores de Edit, Live y Focus pasan a una distribución SwiftUI
+  que asigna tamaños explícitos a los paneles, con arrastre y restauración de posiciones.
+  CI fuerza también esta distribución al probar el arranque y el desplazamiento del Setlist.
+
+### Auditoría tras la prueba en macOS 26
+
+El propietario informó de que en el MacBook Air con macOS 26 ya no podía cambiar el tamaño de ventanas y
+paneles. `--check-resizing` abre la app empaquetada en el CI, arrastra los separadores, redimensiona la
+ventana y escribe en un campo, en Live y Edit, con paneles nativos y de compatibilidad.
+
+Corregido:
+- Paneles de compatibilidad (macOS 26.0): al agrandar la ventana el área principal no crecía; la altura y
+  anchura extra iban al último panel. Ahora se guarda el tamaño de cada panel lateral y crece el principal.
+- Separador de compatibilidad: medía 5 puntos, sin cursor de redimensionar. Ahora es un control AppKit de
+  8 puntos, con tirador visible y cursor.
+- Live: las flechas cambiaban de frase en la salida aunque se estuviera escribiendo en un campo.
+- Live: no se podía aplicar el ajuste de la primera frase en canciones sin TC de inicio. Sigue bloqueado si la
+  canción tiene indicaciones o imágenes, que se cuentan desde esa frase y se desplazarían con ella.
+- Editor de pantalla: aplicar un borrador antiguo podía deshacer el mostrar u ocultar reloj hecho en Live.
+- Un mensaje guardado en el Editor de pantalla no se veía si antes se había usado el mensaje rápido.
+
+Pendiente: en Edit, mover la primera frase de una canción sin TC de inicio desplaza sus indicaciones e
+imágenes, y no permite adelantarla.
+
+Límites: el CI prueba macOS 15 y 26.7, no 26.0.x; los paneles de compatibilidad se fuerzan allí. No está
+confirmado qué versión de macOS tiene el equipo ni que el fallo observado fuera este. Pendiente la prueba
+física. Sin revisar a fondo: captura de audio, decodificación LTC y motor de sincronización (sin cambios).
+
+### Sesiones
+
+Petición del propietario: Abrir, Guardar, Guardar como y Abrir reciente. Decisión suya: la sesión incluye
+canciones y setlists además de configuración y disparadores, y al abrirla reemplaza lo cargado, con copia
+automática previa. Formato `.gordosesion` (lista de propiedades binaria; `SessionFile`). La fuente de tiempo
+(LTC o simulación) y «mostrar timecode en la salida» no se guardan: la app arranca siempre en LTC. El
+archivo no se abre con doble clic desde el Finder. Pendiente la prueba física de los menús y paneles.
+

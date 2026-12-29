@@ -73,3 +73,28 @@ Para B07, comprobar también una transición entre dos indicaciones con imágene
 la persistencia al exportar e importar una canción y la prioridad de texto durante la salida.
 Comprobar también que el orden del setlist persiste al reiniciar, que un disparador selecciona
 la canción en Manual y que ⌘R devuelve el control al LTC.
+
+### B08 — Primera comprobación (pendiente)
+- Cambiar entre Edit, Live y Focus con un borrador abierto. Verificar que se conserva y que los atajos
+  de operación actúan en Live.
+- Cambiar escala, márgenes, fondo y visibilidad de indicaciones en el Editor de pantalla.
+  Comparar el preview de Live con HDMI y verificar la persistencia tras reiniciar.
+- Comprobar que Full Black se mantiene negro con un fondo personalizado y que el editor de pantalla
+  queda bloqueado durante la captura o la salida.
+- Preparar Remain con un tiempo corto y comprobar inicio, pausa, reanudación y detención al llegar a cero.
+  Probar Elapsed al cambiar de canción y con LTC desconectado. Comprobar visibilidad, posición y color en HDMI.
+- Cambiar con LTC entre una canción con perfil propio y otra con perfil global. Comparar el preview y HDMI
+  con las transiciones de corte, fundido y desplazamiento fluido. Verificar Full Black durante cada transición.
+
+### B08. Validación física conjunta de B06–B08
+
+- Importar canciones sintéticas o material local de ensayo. Comprobar formato parcial, captura a
+  25/30 fps y compensación sin cambiar el rango de identificación.
+- En plena captura, explorar la lista, saltar a una frase con un clic, usar Inicio y Fin y volver a
+  LTC con ⌘R. Autorizar cambios de tiempos y alternar Aplicar y Descartar vigilando HDMI y el reloj.
+- Probar clips manuales, temporizados y persistentes entre canciones. Verificar las siete composiciones
+  con reloj e información fija, y las prioridades de Letras, Standby, Blank Lyrics Only y Full Black.
+- Validar títulos, cierres, anticipación, vacíos y todas las transiciones con frases largas y saltos
+  LTC. Cambiar de perfil y verificar el preview frente a la salida. Desconectar y reconectar HDMI.
+- Verificar búsqueda, atajos sin conflicto con campos de texto, restauración de la distribución,
+  perfiles y apariencia clara/oscura. Medir fluidez durante un ensayo largo con SoundGrid.

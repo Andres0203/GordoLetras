@@ -7,6 +7,9 @@ public struct Phrase: Equatable, Identifiable, Sendable {
     public var end: Double
     public var text: String
     public var style = LineStyle()
+    public var allowsAutomaticGap = true
+    public var gapEnd: Double?
+    public var localFormat: [LyricRun]?
 
     public init(id: Int, start: Double, end: Double, text: String) {
         self.id = id

@@ -135,3 +135,41 @@ el control al LTC. Auto sigue consultando toda la biblioteca.
 
 Los disparadores globales Standby, Blank Lyrics Only y Full Black están disponibles con cualquier
 setlist. Durante Live puedes usar los disparadores y cambiar de setlist. Su edición queda bloqueada.
+
+## B08. Texto enriquecido y captura
+
+El editor es un documento continuo. Enter abre otra frase y Shift+Enter añade una línea dentro de la
+misma frase. Las frases que todavía no tienen TC se guardan como pendientes y quedan fuera de la
+salida. En modo **Capturar TC**, espacio asigna el TC interno o el LTC válido a la frase y pasa a la
+siguiente frase con texto. En **TC y rango…** puedes separar los límites de identificación, el fin de
+letras y la compensación de eventos.
+
+Los archivos con atributos por fragmento, frases pendientes, rango independiente o excepciones de
+vacío usan v4. Se siguen leyendo v1–v3 y las canciones que solo necesitan v2/v3 se siguen escribiendo
+en esos formatos.
+
+### Operaciones en bloque del Setlist
+
+**Importar todo…** lee respaldos completos, varios archivos o los archivos compatibles del primer nivel
+de una carpeta. El diálogo de HiWire sigue controlando las actualizaciones. **Eliminar duplicados…**
+agrupa únicamente coincidencias completas de nombre, formato, tiempos, letras e indicaciones. Se conserva
+la copia activa o seleccionada cuando pertenece al grupo, y las listas guardadas pasan a usar el ejemplar
+conservado. **Eliminar todo…** vacía la biblioteca completa tras confirmar. Ambos borrados se bloquean
+durante el show o con un borrador pendiente.
+
+El formato SongArchive v5 se usa si alguna indicación tiene tipografía, color o tamaño personalizado.
+Los archivos v1–v4 siguen siendo legibles y conservan su versión de exportación si no usan ese formato.
+
+### Importación incompleta · B08.4
+
+HiWire admite canciones sin letra, sin marcas, con ambos datos ausentes o con TC parcial. Los
+rótulos del Setlist separan el estado de las letras y sus marcas del TC de inicio. Un valor de
+inicio vacío se puede guardar. Las frases sin marca quedan pendientes en el editor y se pueden
+sincronizar con captura o añadiendo sus tiempos. La identificación automática requiere letras
+sin pendientes y los límites válidos del motor.
+
+El formato v6 conserva registros originales de HiWire, incluidas marcas sin frase, y distingue
+un inicio sin asignar de 00:00:00:00. Se siguen leyendo las versiones v1–v5. Al repetir HiWire se
+compara el registro de origen, incluso si se editaron las letras después. Las revisiones del origen
+se importan por separado, y las canciones antiguas con UUID coincidente se protegen. Los títulos
+iguales no se usan para reemplazar canciones.

@@ -7,21 +7,40 @@ enum Main {
     static func main() {
         if CommandLine.arguments.contains("--smoke-test") {
             SmokeTest.run()
+        } else if let index = CommandLine.arguments.firstIndex(of: "--capture-workspaces"),
+                  CommandLine.arguments.indices.contains(index + 1) {
+            WorkspaceCapture.run(to: URL(fileURLWithPath: CommandLine.arguments[index + 1], isDirectory: true))
         } else {
+            if CommandLine.arguments.contains("--check-resizing") { ResizeCheck.schedule() }
             GordoLetrasApp.main()
         }
     }
 }
 
+@MainActor
 struct GordoLetrasApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var launchSplash = LaunchSplash()
 
     var body: some Scene {
-        Window("GordoLetras — Diagnóstico técnico", id: "operator") {
-            OperatorView(model: delegate.model, library: delegate.model.library)
+        Window("GordoLetras", id: "operator") {
+            WorkspaceView(model: delegate.model, library: delegate.model.library)
+                .overlay { LaunchSplashView(splash: launchSplash) }
         }
+        .defaultSize(width: 1040, height: 675)
+        .commands { WorkspaceCommands(model: delegate.model) }
+        Window("GordoLetras — Editor de pantalla", id: "display-editor") {
+            DisplayWindow(model: delegate.model, library: delegate.model.library)
+        }
+        .defaultSize(width: 645, height: 720)
+        Window("Apariencia de GordoLetras", id: "appearance") {
+            StudioAppearanceView()
+        }
+        .defaultSize(width: 510, height: 310)
+        Window("Ayuda de GordoLetras", id: "help") { HelpView() }
+            .defaultSize(width: 760, height: 560)
         // A separate window: typing here can never trigger the show shortcuts.
-        Window("GordoLetras — Biblioteca", id: "library") {
+        Window("GordoLetras — Setlist", id: "library") {
             LibraryView(model: delegate.model.library)
         }
     }

@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: [macos-15, macos-15-intel, macos-26-intel]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -23,29 +23,69 @@ jobs:
       - run: sw_vers && uname -m && swift --version
       - run: swift build
       - run: swift test
-
-  dmg:
-    name: Universal diagnostic DMG
-    # Cross-builds both architectures. Runs on Intel and tests itself so that a
-    # shortage of hosted arm64 runners cannot block the artifact.
-    runs-on: macos-15-intel
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: swift test
-      - name: Build DMG
+      # Build on the existing Intel runner and exercise native AppKit on macOS 26.
+      - name: Build universal DMG with Xcode 26
+        if: matrix.runner != 'macos-15'
         env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
           BUILD_NUMBER: ${{ github.run_number }}
           GIT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: GIT_COMMIT="${GIT_COMMIT:0:7}" scripts/build-dmg.sh
-      - name: Launch the packaged app (smoke test)
         run: |
-          dist/GordoLetras.app/Contents/MacOS/GordoLetras --smoke-test &
-          pid=$!
-          ( sleep 60; kill "$pid" 2>/dev/null ) &
-          wait "$pid"
+          xcrun --show-sdk-version
+          GIT_COMMIT="${GIT_COMMIT:0:7}" scripts/build-dmg.sh
+      - name: Launch the packaged app (smoke test)
+        if: matrix.runner == 'macos-15-intel'
+        run: |
+          for compatible in NO YES; do
+            dist/GordoLetras.app/Contents/MacOS/GordoLetras --smoke-test -workspaceCompatibleLayout "$compatible" &
+            pid=$!
+            ( sleep 60; kill "$pid" 2>/dev/null ) &
+            wait "$pid"
+          done
+      - name: Open Live and Edit through Launch Services
+        if: matrix.runner != 'macos-15'
+        run: |
+          swiftc -parse-as-library scripts/check-app-launch.swift -o "$RUNNER_TEMP/check-app-launch"
+          "$RUNNER_TEMP/check-app-launch" "$PWD/dist/GordoLetras.app"
+      - name: Resize panes and window, and type, in the packaged app
+        if: matrix.runner != 'macos-15'
+        run: |
+          status=0
+          for mode in Live Edit; do
+            for compatible in NO YES; do
+              log="$RUNNER_TEMP/resize-$mode-$compatible.log"
+              open -n -W --stdout "$log" --stderr "$log" dist/GordoLetras.app --args \
+                -workspaceMode "$mode" -workspaceCompatibleLayout "$compatible" \
+                -ApplePersistenceIgnoreState YES --check-resizing || status=1
+              cat "$log"
+              grep -q "resize check passed" "$log" || status=1
+            done
+          done
+          exit $status
+      - name: Collect startup crash reports
+        if: failure() && matrix.runner != 'macos-15'
+        uses: actions/upload-artifact@v4
+        with:
+          name: GordoLetras-startup-crashes-${{ matrix.runner }}
+          path: ~/Library/Logs/DiagnosticReports/GordoLetras*.ips
       - uses: actions/upload-artifact@v4
+        if: matrix.runner == 'macos-15-intel'
         with:
           name: GordoLetras-diagnostic-dmg
           path: dist/*.dmg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: matrix.runner == 'macos-26-intel'
+        with:
+          name: GordoLetras-diagnostic-dmg-macos-26
+          path: dist/*.dmg
+          if-no-files-found: error
+      - name: Capture the packaged interface on macOS 15
+        if: matrix.runner == 'macos-15-intel'
+        run: dist/GordoLetras.app/Contents/MacOS/GordoLetras --capture-workspaces "$RUNNER_TEMP/studio-compatibility"
+      - uses: actions/upload-artifact@v4
+        if: matrix.runner == 'macos-15-intel' && success()
+        with:
+          name: GordoLetras-studio-glass-compatibility
+          path: ${{ runner.temp }}/studio-compatibility/*.png
           if-no-files-found: error

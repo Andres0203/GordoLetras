@@ -9,21 +9,43 @@ struct SongDraft: Equatable {
     var rate = FrameRate.fps25
     var lines: [SongLine] = []
     var cues: [SongCue] = []
+    var timing: SongTiming?
 
     init() {}
 
     init(_ song: Song) {
         title = song.title
-        start = song.start.description
+        start = song.isLegacyHiWirePlaceholder ? "" : song.startTimecode?.description ?? ""
         rate = song.rate
-        lines = song.lines
+        lines = song.isLegacyHiWirePlaceholder ? song.lines.map { line in
+            var unstamped = line
+            unstamped.time = Timecode()
+            unstamped.pendingTiming = true
+            return unstamped
+        } : song.lines
         cues = song.cues
+        timing = song.timing
     }
 }
 
 extension SongDraft {
+    mutating func replaceTimedLines(with updated: [SongLine]) {
+        var index = 0
+        var result: [SongLine] = []
+        for line in lines {
+            if !line.isTimed {
+                result.append(line)
+            } else if index < updated.count {
+                result.append(updated[index])
+                index += 1
+            }
+        }
+        result.append(contentsOf: updated.dropFirst(index))
+        lines = result
+    }
+
     func editKey(from old: SongDraft) -> String? {
-        if rate != old.rate || cues != old.cues { return nil }
+        if rate != old.rate || cues != old.cues || timing != old.timing { return nil }
         if lines == old.lines {
             if start == old.start { return "title" }
             return title == old.title ? "start" : nil
@@ -37,8 +59,12 @@ extension SongDraft {
 @MainActor
 final class LibraryModel: ObservableObject {
     @Published private(set) var songs: [Song] = [] {
-        didSet { onSongsChanged(songs) }
+        didSet {
+            songVersions = SetlistSongRow.versions(in: songs)
+            if !publishingToStage { onSongsChanged(songs) }
+        }
     }
+    private(set) var songVersions: [UUID: String] = [:]
     @Published private(set) var setlists: [ShowSetlist] = []
     @Published private(set) var selectedSetlist: UUID?
 
@@ -79,7 +105,7 @@ final class LibraryModel: ObservableObject {
     }
 
     func restore(redo: Bool) {
-        guard !live, let value = redo ? history.redo(from: draft) : history.undo(from: draft) else { return }
+        guard let value = redo ? history.redo(from: draft) : history.undo(from: draft) else { return }
         replaceDraft(value)
         errors = []
         message = ""
@@ -97,26 +123,37 @@ final class LibraryModel: ObservableObject {
 
     /// A HiWire project that has been read and awaits the operator's decision.
     struct HiWireImport {
-        var plan: SongLibrary.Plan
+        var plan: SongLibrary.HiWirePlan
         var synced: Int
+        var partial: Int
         var untimed: Int
         var notes: [String]
     }
     @Published var pendingHiWire: HiWireImport?
 
+    private var publishingToStage = false
+    var onApplyToStage: ([Song], UUID) -> Void = { _, _ in }
     var onSongsChanged: ([Song]) -> Void = { _ in }
+    var captureTimecode: (FrameRate) -> Timecode? = { _ in nil }
     var onSelectSong: (UUID?) -> Void = { _ in }
 
     private var library: SongLibrary
     private let defaults: UserDefaults
     private static let activeKey = "activeSong"
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults, songsDirectory: URL? = nil) {
         self.defaults = defaults
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        library = SongLibrary(directory: support.appendingPathComponent("GordoLetras/Songs", isDirectory: true))
+        library = SongLibrary(directory: songsDirectory ?? support.appendingPathComponent("GordoLetras/Songs", isDirectory: true))
         songs = library.songs
+        songVersions = SetlistSongRow.versions(in: songs)
         warnings = library.warnings
+        reloadSetlists()
+    }
+
+    func reloadSetlists() {
+        setlists = []
+        selectedSetlist = nil
         if let data = defaults.data(forKey: "showSetlists") {
             do { setlists = try JSONDecoder().decode([ShowSetlist].self, from: data) }
             catch { warnings.append("No se pudieron cargar los setlists guardados.") }
@@ -125,6 +162,15 @@ final class LibraryModel: ObservableObject {
            setlists.contains(where: { $0.id == id }) {
             selectedSetlist = id
         }
+    }
+
+    /// Opening a session. Takes the song off stage and discards the editor.
+    func replaceSongs(with replacement: [Song]) throws {
+        guard !live else { return }
+        deactivate()
+        select(nil)
+        defer { songs = library.songs }
+        try library.replaceAll(replacement)
     }
 
     var isDirty: Bool { draft != savedDraft }
@@ -146,7 +192,6 @@ final class LibraryModel: ObservableObject {
 
     /// Discards the draft: the view asks first when it is dirty.
     func select(_ id: UUID?) {
-        guard !live || !isDirty else { return }
         selection = id
         savedDraft = id.flatMap { library.song($0) }.map(SongDraft.init) ?? SongDraft()
         draft = savedDraft
@@ -167,33 +212,78 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    func save() {
-        guard !live else { return }
-        guard let id = selection, library.song(id) != nil else { return }
-        guard let start = SongText.timecode(draft.start.trimmingCharacters(in: .whitespaces), rate: draft.rate)
-        else {
+    func save(applyToStage: Bool = false) {
+        guard !live || applyToStage else { return }
+        guard let id = selection, let existing = library.song(id) else { return }
+        let startInput = draft.start.trimmingCharacters(in: .whitespaces)
+        let start = SongText.timecode(startInput, rate: draft.rate)
+        guard startInput.isEmpty || start != nil else {
             errors = ["TC de inicio no válido: se espera HH:MM:SS:FF."]
             return
         }
-        let song = Song(id: id, title: draft.title, rate: draft.rate, start: start, lines: draft.lines, cues: draft.cues).normalized()
+        let song = Song(id: id, title: draft.title, rate: draft.rate, start: start, lines: draft.lines,
+                        cues: draft.cues, timing: draft.timing, hiWireSource: existing.hiWireSource).normalized()
         do {
             errors = song.problemDescriptions()
             guard errors.isEmpty else { return }
             try library.save(song)
-            songs = library.songs
+            if applyToStage { publishSongs(for: song.id) }
+            else { songs = library.songs }
             // Show exactly what was stored.
             var stored = draft
             stored.title = song.title
+            stored.start = song.startTimecode?.description ?? ""
             stored.lines = song.lines
             replaceDraft(stored)
             savedDraft = stored
             history.breakGroup()
-            message = activeIsStale && active?.id == id
+            message = applyToStage ? "Cambios aplicados a salida." : activeIsStale && active?.id == id
                 ? "Guardada. La salida sigue con la versión anterior hasta que la vuelvas a activar."
                 : "Guardada."
         } catch {
             errors = [error.localizedDescription]
         }
+    }
+
+    var selectionIsOnStage: Bool { selection != nil && active?.id == selection }
+
+    /// One action to make the edited lyrics effective on stage, saving first if needed.
+    func applyToStage() {
+        guard let id = selection, library.song(id) != nil else { return }
+        if isDirty {
+            save(applyToStage: true)
+            guard !isDirty else { return }
+        } else {
+            // Publishing without saving keeps the previous version as backup.
+            publishSongs(for: id)
+        }
+        message = selectionIsOnStage ? "Cambios aplicados a salida."
+            : "Guardada. Actívala para verla en la salida."
+    }
+
+    func applyTimeline(_ updated: Song, replacing original: Song) -> Bool {
+        guard active?.id == original.id, library.song(original.id) == original,
+              // Without an explicit origin, `start` is the first phrase. Cues count from it,
+              // so it may only move when there are none to drag along.
+              updated.start == original.start || updated.cues.isEmpty,
+              updated.id == original.id, updated.startTimecode == original.startTimecode, updated.rate == original.rate,
+              SongRange(updated) == SongRange(original), updated.problems().isEmpty,
+              selection != original.id || !isDirty else { return false }
+        do {
+            try library.save(updated)
+            publishSongs(for: updated.id)
+            if selection == updated.id { select(updated.id) }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func publishSongs(for id: UUID) {
+        publishingToStage = true
+        songs = library.songs
+        publishingToStage = false
+        onApplyToStage(songs, id)
     }
 
     func activate() {
@@ -213,16 +303,60 @@ final class LibraryModel: ObservableObject {
         defaults.set(id?.uuidString, forKey: Self.activeKey)
     }
 
-    func deleteSelected() {
-        guard !live else { return }
-        guard let id = selection, id != active?.id else { return }
+    func deleteSong(_ id: UUID) {
+        guard !live, let song = library.song(id) else { return }
         do {
             try library.delete(id)
+            if active?.id == id { deactivate() }
+            if selection == id { select(nil) }
+            updateSetlists(removed: [id], replacements: [:])
             songs = library.songs
-            select(nil)
+            message = "Eliminada: «\(song.title)»."
         } catch {
             message = error.localizedDescription
         }
+    }
+
+    var duplicateSongs: [UUID: UUID] {
+        library.duplicates(keeping: [active?.id, selection].compactMap { $0 }.reduce(into: [UUID]()) {
+            if !$0.contains($1) { $0.append($1) }
+        })
+    }
+
+    func cleanSetlist(all: Bool) {
+        guard !live, !isDirty else { return }
+        let replacements = all ? [:] : duplicateSongs
+        let ids = all ? songs.map(\.id) : Array(replacements.keys)
+        guard !ids.isEmpty else { return }
+        var removed = Set<UUID>()
+        var failures: [String] = []
+        for id in ids {
+            let title = library.song(id)?.title ?? id.uuidString
+            do {
+                try library.delete(id)
+                removed.insert(id)
+            } catch {
+                failures.append("«\(title)»: \(error.localizedDescription)")
+            }
+        }
+        if let active, removed.contains(active.id) { deactivate() }
+        if let selection, removed.contains(selection) { select(replacements[selection]) }
+        updateSetlists(removed: removed, replacements: replacements)
+        songs = library.songs
+        errors = failures
+        message = "Canciones eliminadas: \(removed.count)."
+    }
+
+    private func updateSetlists(removed: Set<UUID>, replacements: [UUID: UUID]) {
+        saveSetlists(setlists.map { list in
+            var updated = list
+            var seen = Set<UUID>()
+            updated.songs = list.songs.compactMap { id in
+                guard removed.contains(id) else { return id }
+                return replacements[id]
+            }.filter { seen.insert($0).inserted }
+            return updated
+        })
     }
 
     // MARK: Files. Panels are not modal so the show keeps running behind them.
@@ -247,11 +381,13 @@ final class LibraryModel: ObservableObject {
         }
     }
 
-    func importFile() {
+    func importFile(includingFolders: Bool = false) {
         guard !live else { return }
         let panel = NSOpenPanel()
         // No type filter: it greyed out valid files. The content is validated instead.
         panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = includingFolders
+        if includingFolders { panel.prompt = "Importar todo" }
         panel.begin { response in
             MainActor.assumeIsolated {
                 guard response == .OK else { return }
@@ -265,12 +401,25 @@ final class LibraryModel: ObservableObject {
         guard !live else { return }
         var added = 0
         var failures: [String] = []
-        for url in urls {
+        var projects: [HiWireProject] = []
+        let input = urls.flatMap { url -> [URL] in
+            guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return [url] }
+            do {
+                return try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isRegularFileKey],
+                                                                   options: [.skipsHiddenFiles])
+                    .filter { file in
+                        ["hwp", "gordoletras", "json"].contains(file.pathExtension.lowercased())
+                            && (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+                    }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            } catch {
+                failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                return []
+            }
+        }
+        for url in input {
             do {
                 if HiWireProject.isProject(url) {
-                    let project = try HiWireProject(contentsOf: url)
-                    pendingHiWire = HiWireImport(plan: library.plan(for: project.songs), synced: project.synced,
-                                                 untimed: project.untimed, notes: project.notes)
+                    projects.append(try HiWireProject(contentsOf: url))
                     continue
                 }
                 let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
@@ -280,32 +429,35 @@ final class LibraryModel: ObservableObject {
                 failures.append("\(url.lastPathComponent) no se ha importado: \(error.localizedDescription)")
             }
         }
+        if !projects.isEmpty {
+            pendingHiWire = HiWireImport(plan: library.planHiWire(for: projects.flatMap(\.songs)),
+                                         synced: projects.reduce(0) { $0 + $1.synced },
+                                         partial: projects.reduce(0) { $0 + $1.partial },
+                                         untimed: projects.reduce(0) { $0 + $1.untimed },
+                                         notes: failures + projects.flatMap(\.notes))
+        }
         songs = library.songs
         errors = failures
         message = "Importadas: \(added). Las canciones guardadas están disponibles en el operador."
     }
 
-    /// Saving keeps the previous version of each replaced song as its backup.
-    func applyHiWire(updatingExisting: Bool) {
-        guard !live else { return }
-        guard let pending = pendingHiWire else { return }
+    func applyHiWire() {
+        guard !live, let pending = pendingHiWire else { return }
         pendingHiWire = nil
-        var added = 0, updated = 0
+        var added = 0
         var failures = pending.notes
-        for (song, isNew) in pending.plan.new.map({ ($0, true) })
-            + (updatingExisting ? pending.plan.changed.map { ($0, false) } : []) {
+        // Other imports or saves may have occurred while the confirmation was open.
+        for song in library.planHiWire(for: pending.plan.new).new {
             do {
                 try library.save(song)
-                if isNew { added += 1 } else { updated += 1 }
+                added += 1
             } catch {
                 failures.append("«\(song.title)»: \(error.localizedDescription)")
             }
         }
         songs = library.songs
-        // Never under an unsaved draft.
-        if !isDirty { select(selection) }
         errors = failures
-        message = "HiWire: \(added) nuevas, \(updated) actualizadas. Una selección Manual conserva su versión hasta volver a seleccionarla."
+        message = "HiWire: \(added) importadas, \(pending.plan.unchanged) ya importadas, \(pending.plan.protectedLegacy) conservadas."
     }
 
     private static var contentTypes: [UTType] {

@@ -191,3 +191,27 @@ final class ShowControllerTests: XCTestCase {
         XCTAssertEqual(output.screensChanged(available: ["a", "hdmi"]), .none)
     }
 }
+
+final class ShowClockTests: XCTestCase {
+    func testCountdownUsesMonotonicTimeAndStopsAtZero() {
+        var clock = ShowClock()
+        clock.reset(mode: .remain, seconds: 65)
+        XCTAssertEqual(ShowClock.label(clock.seconds(at: 0)), "00:01:05")
+        clock.toggle(at: 10)
+        clock.toggle(at: 20.5)
+        XCTAssertEqual(clock.seconds(at: 100), 55)
+        clock.toggle(at: 100)
+        clock.stopAtEnd(at: 155)
+        XCTAssertEqual(clock.seconds(at: 155), 0)
+        XCTAssertFalse(clock.isRunning)
+    }
+
+    func testElapsedCanRestartAfterReset() {
+        var clock = ShowClock()
+        clock.toggle(at: 10)
+        XCTAssertEqual(clock.seconds(at: 12.5), 2)
+        clock.reset(mode: .elapsed, seconds: 50)
+        XCTAssertFalse(clock.isRunning)
+        XCTAssertEqual(clock.seconds(at: 40), 0)
+    }
+}

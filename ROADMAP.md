@@ -9,7 +9,7 @@
 | B05 | Song Timeline y Lyrics Editor | PR #3 abierto. Validación física pendiente |
 | B06 | Identificación automática y Lyrics Control | Implementado en `feature/b06-song-identification`. Validación física pendiente |
 | B07 | Cues, imágenes, Blank, Triggers y Standby | Implementado. Validación física pendiente al cerrar B08 |
-| B08 | Workspace y Display Editor | Pendiente. Identidad conceptual aprobada; [maquetas pendientes](#b08--identidad-gráfica-y-maquetas-de-diseño) |
+| B08 | Workspace y Display Editor | Implementación funcional en PR #6. Studio Liquid Glass, refinamiento B08.3, mensaje rápido y correcciones B08.4 de Setlist e importación en [especificación B08](docs/B08-ESPECIFICACION-VISUAL.md). Validación física conjunta y aprobación gráfica pendientes; [maquetas pendientes](#b08--identidad-gráfica-y-maquetas-de-diseño) |
 | B09 | Estabilidad y recuperación | Pendiente |
 | B10 | DMG y validación en concierto | Pendiente |
 
@@ -22,6 +22,9 @@ La identidad conceptual está aprobada. Las maquetas de alta fidelidad y su refi
 pendientes. Los detalles gráficos menores no deben bloquear el desarrollo funcional de B03–B07.
 
 ### 1. Identidad gráfica aprobada
+
+La fotografía oficial se usa en el icono de macOS, el volumen del DMG y el splash de inicio.
+Studio Precision sigue siendo la identidad visual de Edit, Live y Focus.
 
 Nombre provisional: GordoLetras. Posible nombre futuro: Versa.
 
