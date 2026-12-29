@@ -54,8 +54,9 @@ jobs:
           for mode in Live Edit; do
             for compatible in NO YES; do
               log="$RUNNER_TEMP/resize-$mode-$compatible.log"
-              open -n -W --stdout "$log" --stderr "$log" dist/GordoLetras.app --args --check-resizing \
-                -workspaceMode "$mode" -workspaceCompatibleLayout "$compatible" || status=1
+              open -n -W --stdout "$log" --stderr "$log" dist/GordoLetras.app --args \
+                -workspaceMode "$mode" -workspaceCompatibleLayout "$compatible" \
+                -ApplePersistenceIgnoreState YES --check-resizing || status=1
               cat "$log"
               grep -q "resize check passed" "$log" || status=1
             done
