@@ -47,6 +47,17 @@ jobs:
         run: |
           swiftc -parse-as-library scripts/check-app-launch.swift -o "$RUNNER_TEMP/check-app-launch"
           "$RUNNER_TEMP/check-app-launch" "$PWD/dist/GordoLetras.app"
+      - name: Resize panes and window, and type, in the packaged app
+        if: matrix.runner != 'macos-15'
+        run: |
+          status=0
+          for mode in Live Edit; do
+            for compatible in NO YES; do
+              dist/GordoLetras.app/Contents/MacOS/GordoLetras --check-resizing \
+                -workspaceMode "$mode" -workspaceCompatibleLayout "$compatible" || status=1
+            done
+          done
+          exit $status
       - name: Collect startup crash reports
         if: failure() && matrix.runner != 'macos-15'
         uses: actions/upload-artifact@v4

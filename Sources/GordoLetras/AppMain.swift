@@ -11,6 +11,7 @@ enum Main {
                   CommandLine.arguments.indices.contains(index + 1) {
             WorkspaceCapture.run(to: URL(fileURLWithPath: CommandLine.arguments[index + 1], isDirectory: true))
         } else {
+            if CommandLine.arguments.contains("--check-resizing") { ResizeCheck.schedule() }
             GordoLetrasApp.main()
         }
     }
