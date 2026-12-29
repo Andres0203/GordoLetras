@@ -1,4 +1,5 @@
 import AppKit
+import GordoAudio
 import GordoCore
 import SwiftUI
 import UniformTypeIdentifiers
