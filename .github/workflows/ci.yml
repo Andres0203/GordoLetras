@@ -53,8 +53,11 @@ jobs:
           status=0
           for mode in Live Edit; do
             for compatible in NO YES; do
-              dist/GordoLetras.app/Contents/MacOS/GordoLetras --check-resizing \
+              log="$RUNNER_TEMP/resize-$mode-$compatible.log"
+              open -n -W --stdout "$log" --stderr "$log" dist/GordoLetras.app --args --check-resizing \
                 -workspaceMode "$mode" -workspaceCompatibleLayout "$compatible" || status=1
+              cat "$log"
+              grep -q "resize check passed" "$log" || status=1
             done
           done
           exit $status

@@ -21,7 +21,12 @@ enum ResizeCheck {
         let live = UserDefaults.standard.string(forKey: "workspaceMode") != "Edit"
         let label = "\(live ? "Live" : "Edit"), compatible \(WorkspaceSplit.usesCompatibilityLayout)"
         NSApp.activate(ignoringOtherApps: true)
-        guard let window = NSApp.windows.first(where: { $0.title == "GordoLetras" }) else {
+        var found: NSWindow?
+        for _ in 0..<50 where found == nil {
+            found = NSApp.windows.first { $0.title == "GordoLetras" && $0.isVisible }
+            if found == nil { await pause(0.2) }
+        }
+        guard let window = found else {
             print("FAIL: no operator window in \(label): \(NSApp.windows.map(\.title))")
             exit(1)
         }
