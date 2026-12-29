@@ -27,6 +27,8 @@ struct DisplayEditorView: View {
     let discard: () -> Void
     let title: String
     let global: Bool
+    /// Live can show or hide the clock while this draft is open.
+    let clockOnOutput: Bool
     let standbyImage: CGImage?
     let save: (DisplayAppearance?, ClockAppearance?, Bool) -> Void
 
@@ -36,6 +38,7 @@ struct DisplayEditorView: View {
          save: @escaping (DisplayAppearance?, ClockAppearance?, Bool) -> Void) {
         _appearance = State(initialValue: appearance)
         _clock = State(initialValue: clock)
+        clockOnOutput = clock.visible
         self.title = title
         self.global = global
         self.standbyImage = standbyImage
@@ -98,6 +101,7 @@ struct DisplayEditorView: View {
         }
         .padding()
         .frame(minWidth: 525, idealWidth: 625)
+        .onChange(of: clockOnOutput) { clock.visible = $0 }
         .alert("Guardar perfil", isPresented: $namingProfile) {
             TextField("Nombre", text: $profileName)
             Button("Cancelar", role: .cancel) { }

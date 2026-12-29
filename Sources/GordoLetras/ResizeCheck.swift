@@ -50,6 +50,26 @@ enum ResizeCheck {
             else { return .zero }
             return scroll.convert(scroll.bounds, to: nil)
         }
+        /// Where the operator would grab: native split views and our own handles.
+        func dividers() -> [(vertical: Bool, point: CGPoint)] {
+            func find(_ view: NSView) -> [(Bool, CGPoint)] {
+                var found: [(Bool, CGPoint)] = []
+                if let split = view as? NSSplitView {
+                    for pane in split.subviews.dropLast() {
+                        let half = split.dividerThickness / 2
+                        let point = split.isVertical
+                            ? CGPoint(x: pane.frame.maxX + half, y: split.bounds.midY)
+                            : CGPoint(x: split.bounds.midX, y: pane.frame.maxY + half)
+                        found.append((split.isVertical, split.convert(point, to: nil)))
+                    }
+                } else if let handle = view as? PaneDivider.Handle {
+                    found.append((handle.axis == .horizontal,
+                                  handle.convert(CGPoint(x: handle.bounds.midX, y: handle.bounds.midY), to: nil)))
+                }
+                return found + view.subviews.flatMap(find)
+            }
+            return window.contentView.map(find) ?? []
+        }
         func drag(from start: CGPoint, by delta: CGSize) async {
             func event(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
                 NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
@@ -78,20 +98,27 @@ enum ResizeCheck {
         expect(setlist().width > 0, "the setlist table is there")
 
         let columns = setlist()
-        let columnWidth: CGFloat = live ? 230 : 215
-        await drag(from: CGPoint(x: columnWidth + 3, y: columns.midY), by: CGSize(width: 60, height: 0))
+        print("dividers \(dividers().map { "\($0.vertical ? "column" : "row") \(Int($0.point.x)),\(Int($0.point.y))" })")
+        // The leftmost column divider bounds the setlist; the lowest row divider, the timeline.
+        if let column = dividers().filter(\.vertical).min(by: { $0.point.x < $1.point.x }) {
+            await drag(from: column.point, by: CGSize(width: 60, height: 0))
+        }
         expect(setlist().width > columns.width + 40, "setlist divider drag \(columns.width) -> \(setlist().width)")
 
         let rows = setlist()
-        let timelineHeight: CGFloat = live ? 155 : 195
-        await drag(from: CGPoint(x: 600, y: timelineHeight + 3), by: CGSize(width: 0, height: 60))
+        if let row = dividers().filter({ !$0.vertical }).min(by: { $0.point.y < $1.point.y }) {
+            await drag(from: row.point, by: CGSize(width: 0, height: 60))
+        }
         expect(setlist().height < rows.height - 40, "timeline divider drag \(rows.height) -> \(setlist().height)")
 
         let chosen = setlist()
         await resize(1300, 760)
         let grown = setlist()
         expect(window.contentView.map { $0.frame.width > 1200 } == true, "the window grows: \(window.frame.size)")
-        expect(abs(grown.width - chosen.width) < 3, "the setlist keeps its width \(chosen.width) -> \(grown.width)")
+        // Native split views share the space their own way; ours keeps the chosen sizes.
+        if WorkspaceSplit.usesCompatibilityLayout {
+            expect(abs(grown.width - chosen.width) < 3, "the setlist keeps its width \(chosen.width) -> \(grown.width)")
+        }
         expect(grown.height > chosen.height + 60, "the main area takes the height \(chosen.height) -> \(grown.height)")
         await resize(900, 620)
         expect(window.contentView.map { $0.frame.width < 960 } == true, "the window shrinks: \(window.frame.size)")

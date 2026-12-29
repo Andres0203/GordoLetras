@@ -112,6 +112,8 @@ final class AppModel: ObservableObject {
             output.appearance = appearance
         }
         if let clock {
+            // A message saved in the profile replaces the quick one of this session.
+            if clock.message != clockAppearance.message { quickClockMessage = nil }
             clockAppearance = clock
             defaults.set(try? JSONEncoder().encode(clock), forKey: "clockAppearance")
             output.clockAppearance = programClockAppearance

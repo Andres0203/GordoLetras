@@ -1,3 +1,5 @@
+import AppKit
+import GordoCore
 import SwiftUI
 
 /// macOS 26.0 can abort when nested SwiftUI split views invalidate their AppKit
@@ -57,21 +59,17 @@ private struct CompatibleSplit: View {
     let key: String
     let flexible: String
     let panes: [WorkspaceSplit.Pane]
-    @State private var dividerPositions: [Double]?
-    @GestureState private var drag: DividerDrag?
-    @Namespace private var coordinates
+    /// Sizes chosen by dragging, by pane, so hiding a panel does not lose the rest.
+    @State private var chosen: [String: Double] = [:]
+    @State private var drag: (divider: Int, distance: CGFloat)?
 
-    private struct DividerDrag {
-        let index: Int
-        let distance: CGFloat
-    }
-
-    private let dividerSize: CGFloat = 5
+    private let dividerSize: CGFloat = 8
+    private var storageKey: String { key + ".sizes" }
 
     var body: some View {
         GeometryReader { geometry in
             let extent = axis == .horizontal ? geometry.size.width : geometry.size.height
-            let widths = paneSizes(in: extent)
+            let sizes = paneSizes(in: extent)
             let layout = axis == .horizontal
                 ? AnyLayout(HStackLayout(spacing: 0))
                 : AnyLayout(VStackLayout(spacing: 0))
@@ -79,84 +77,101 @@ private struct CompatibleSplit: View {
                 ForEach(panes) { pane in
                     if let index = panes.firstIndex(where: { $0.id == pane.id }) {
                         pane.content
-                            .frame(width: axis == .horizontal ? widths[index] : geometry.size.width,
-                                   height: axis == .vertical ? widths[index] : geometry.size.height)
+                            .frame(width: axis == .horizontal ? CGFloat(sizes[index]) : geometry.size.width,
+                                   height: axis == .vertical ? CGFloat(sizes[index]) : geometry.size.height)
+                            .contentShape(Rectangle())
                             .clipped()
                         if index < panes.count - 1 { divider(at: index, extent: extent) }
                     }
                 }
             }
-            .coordinateSpace(name: coordinates)
         }
-        .onAppear { dividerPositions = UserDefaults.standard.array(forKey: key) as? [Double] }
+        .onAppear { chosen = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: Double] ?? [:] }
         .onReceive(NotificationCenter.default.publisher(for: SplitPersistence.Probe.reset)) { _ in
-            dividerPositions = nil
+            chosen = [:]
+            UserDefaults.standard.removeObject(forKey: storageKey)
         }
     }
 
-    private func paneSizes(in extent: CGFloat, moving: DividerDrag? = nil) -> [CGFloat] {
-        let available = max(0, extent - CGFloat(max(0, panes.count - 1)) * dividerSize)
-        let totalMinimum = panes.reduce(0) { $0 + $1.minimum }
-        if available < totalMinimum { return panes.map { $0.minimum * available / totalMinimum } }
+    private var limits: [PaneLayout.Pane] {
+        panes.map { PaneLayout.Pane(minimum: Double($0.minimum), ideal: Double($0.ideal),
+                                    maximum: Double($0.maximum), chosen: chosen[$0.id]) }
+    }
 
-        var sizes = panes.map(\.ideal)
-        if let positions = dividerPositions, positions.count == panes.count - 1, positions.allSatisfy(\.isFinite) {
-            var previous: CGFloat = 0
-            for (index, position) in positions.enumerated() {
-                let offset = CGFloat(position)
-                sizes[index] = offset - previous
-                previous = offset + dividerSize
-            }
-            sizes[sizes.count - 1] = extent - previous
-        }
-        for (index, pane) in panes.enumerated() {
-            sizes[index] = min(pane.maximum, max(pane.minimum, sizes[index]))
-        }
-
-        // Give spare space to the main pane before resizing side panels.
-        let fillOrder = panes.indices.filter { panes[$0].id == flexible }
-            + panes.indices.filter { panes[$0].id != flexible }
-        var remaining = available - sizes.reduce(0, +)
-        for index in fillOrder {
-            let change = min(panes[index].maximum - sizes[index], max(panes[index].minimum - sizes[index], remaining))
-            sizes[index] += change
-            remaining -= change
-        }
-        if let movement = moving ?? drag {
-            let left = movement.index
-            let right = left + 1
-            let smallest = max(panes[left].minimum - sizes[left], sizes[right] - panes[right].maximum)
-            let largest = min(panes[left].maximum - sizes[left], sizes[right] - panes[right].minimum)
-            let change = min(largest, max(smallest, movement.distance))
-            sizes[left] += change
-            sizes[right] -= change
-        }
-        return sizes
+    private func paneSizes(in extent: CGFloat) -> [Double] {
+        let limits = limits
+        let sizes = PaneLayout.sizes(limits, flexible: panes.firstIndex { $0.id == flexible } ?? 0,
+                                     available: Double(extent - CGFloat(max(0, panes.count - 1)) * dividerSize))
+        guard let drag else { return sizes }
+        return PaneLayout.moving(sizes, of: limits, divider: drag.divider, by: Double(drag.distance))
     }
 
     private func divider(at index: Int, extent: CGFloat) -> some View {
-        Rectangle().fill(.quaternary)
-            .frame(width: axis == .horizontal ? 1 : nil, height: axis == .vertical ? 1 : nil)
-            .frame(width: axis == .horizontal ? dividerSize : nil, height: axis == .vertical ? dividerSize : nil)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(coordinates))
-                .updating($drag) { value, state, _ in
-                    state = DividerDrag(index: index, distance: translation(value))
-                }
-                .onEnded { value in
-                    let widths = paneSizes(in: extent, moving: DividerDrag(index: index, distance: translation(value)))
-                    var offset: CGFloat = 0
-                    let positions = widths.dropLast().map { width in
-                        offset += width + dividerSize
-                        return Double(offset - dividerSize)
-                    }
-                    dividerPositions = positions
-                    UserDefaults.standard.set(positions, forKey: key)
-                })
-            .accessibilityLabel("Ajustar tamaño de paneles")
+        PaneDivider(axis: axis) { distance, ended in
+            drag = (index, distance)
+            guard ended else { return }
+            let sizes = paneSizes(in: extent)
+            for (pane, size) in zip(panes, sizes) where pane.id != flexible { chosen[pane.id] = size }
+            drag = nil
+            UserDefaults.standard.set(chosen, forKey: storageKey)
+        }
+        .frame(width: axis == .horizontal ? dividerSize : nil, height: axis == .vertical ? dividerSize : nil)
+        .zIndex(1)
+    }
+}
+
+/// An AppKit handle: it shows the resize cursor and receives the drag even next to
+/// native lists and text views. `drag` gets the distance from where it started.
+struct PaneDivider: NSViewRepresentable {
+    let axis: Axis
+    let drag: (CGFloat, _ ended: Bool) -> Void
+
+    func makeNSView(context: Context) -> Handle { Handle() }
+
+    func updateNSView(_ view: Handle, context: Context) {
+        view.axis = axis
+        view.drag = drag
     }
 
-    private func translation(_ value: DragGesture.Value) -> CGFloat {
-        axis == .horizontal ? value.translation.width : value.translation.height
+    final class Handle: NSView {
+        var axis = Axis.horizontal { didSet { needsDisplay = true } }
+        var drag: (CGFloat, Bool) -> Void = { _, _ in }
+        private var origin: NSPoint?
+
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func resetCursorRects() {
+            addCursorRect(bounds, cursor: axis == .horizontal ? .resizeLeftRight : .resizeUpDown)
+        }
+
+        override func draw(_ dirtyRect: NSRect) {
+            let horizontal = axis == .horizontal
+            NSColor.separatorColor.setFill()
+            NSRect(x: horizontal ? bounds.midX - 0.5 : 0, y: horizontal ? 0 : bounds.midY - 0.5,
+                   width: horizontal ? 1 : bounds.width, height: horizontal ? bounds.height : 1).fill()
+            NSColor.tertiaryLabelColor.setFill()
+            let grip = NSRect(x: bounds.midX - (horizontal ? 2 : 18), y: bounds.midY - (horizontal ? 18 : 2),
+                              width: horizontal ? 4 : 36, height: horizontal ? 36 : 4)
+            NSBezierPath(roundedRect: grip, xRadius: 2, yRadius: 2).fill()
+        }
+
+        override func mouseDown(with event: NSEvent) { origin = event.locationInWindow }
+        override func mouseDragged(with event: NSEvent) { report(event, ended: false) }
+        override func mouseUp(with event: NSEvent) {
+            report(event, ended: true)
+            origin = nil
+        }
+
+        private func report(_ event: NSEvent, ended: Bool) {
+            guard let origin else { return }
+            let point = event.locationInWindow
+            // Window coordinates grow upwards; panes are laid out downwards.
+            drag(axis == .horizontal ? point.x - origin.x : origin.y - point.y, ended)
+        }
+
+        override func isAccessibilityElement() -> Bool { true }
+        override func accessibilityRole() -> NSAccessibility.Role? { .splitter }
+        override func accessibilityLabel() -> String? { "Ajustar tamaño de paneles" }
     }
 }

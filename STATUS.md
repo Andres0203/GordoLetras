@@ -292,3 +292,23 @@ Sin probar en ningún Mac: importación `.hwp`, lista de frases, pantalla extern
   En macOS 26.0.x los divisores de Edit, Live y Focus pasan a una distribución SwiftUI
   que asigna tamaños explícitos a los paneles, con arrastre y restauración de posiciones.
   CI fuerza también esta distribución al probar el arranque y el desplazamiento del Setlist.
+
+### Auditoría tras la prueba en macOS 26
+
+El propietario informó de que en el MacBook Air con macOS 26 ya no podía cambiar el tamaño de ventanas y
+paneles. `--check-resizing` abre la app empaquetada en el CI, arrastra los separadores, redimensiona la
+ventana y escribe en un campo, en Live y Edit, con paneles nativos y de compatibilidad.
+
+Corregido:
+- Paneles de compatibilidad (macOS 26.0): al agrandar la ventana el área principal no crecía; la altura y
+  anchura extra iban al último panel. Ahora se guarda el tamaño de cada panel lateral y crece el principal.
+- Separador de compatibilidad: medía 5 puntos, sin cursor de redimensionar. Ahora es un control AppKit de
+  8 puntos, con tirador visible y cursor.
+- Live: las flechas cambiaban de frase en la salida aunque se estuviera escribiendo en un campo.
+- Live: no se podía aplicar el ajuste de la primera frase en canciones sin TC de inicio.
+- Editor de pantalla: aplicar un borrador antiguo podía deshacer el mostrar u ocultar reloj hecho en Live.
+- Un mensaje guardado en el Editor de pantalla no se veía si antes se había usado el mensaje rápido.
+
+Límites: el CI prueba macOS 15 y 26.7, no 26.0.x; los paneles de compatibilidad se fuerzan allí. No está
+confirmado qué versión de macOS tiene el equipo ni que el fallo observado fuera este. Pendiente la prueba
+física. Sin revisar a fondo: captura de audio, decodificación LTC y motor de sincronización (sin cambios).

@@ -54,7 +54,8 @@ Arrastra un bloque por la pista para moverlo sin cambiar su duración. Haz doble
 - **→ ↓ Espacio**: frase siguiente.
 - **Inicio**: título. **Fin**: cierre.
 - **⌘R**: volver al LTC. **⌘B**: Full Black. **⌘E**: exportar el registro.
-- Las teclas de los disparadores las eliges tú. No actúan mientras escribes en un campo.
+- Las teclas de los disparadores las eliges tú.
+- Mientras escribes en un campo, las flechas, Espacio y esas teclas solo escriben.
 
 ## Disparadores
 - Son ocho clips de texto o imagen, comunes a todo el show.
@@ -92,7 +93,8 @@ Arrastra un bloque por la pista para moverlo sin cambiar su duración. Haz doble
 - Nada cambia en la salida hasta **Aplicar a salida**. Puedes guardar perfiles con nombre.
 
 ## Ventana y distribución
-- Arrastra los divisores para cambiar tamaños.
+- Arrastra los divisores para cambiar tamaños; el cursor cambia al pasar por encima. En macOS 26.0 se ven
+  como una línea con un tirador.
 - El menú **Ventana** muestra u oculta paneles, abre **Focus** y tiene **Restaurar distribución**.
 - **Configuración** permite elegir apariencia clara, oscura o automática y la densidad.
 

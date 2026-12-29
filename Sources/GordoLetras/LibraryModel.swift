@@ -248,7 +248,8 @@ final class LibraryModel: ObservableObject {
 
     func applyTimeline(_ updated: Song, replacing original: Song) -> Bool {
         guard active?.id == original.id, library.song(original.id) == original,
-              updated.id == original.id, updated.start == original.start, updated.rate == original.rate,
+              // Without an explicit origin, `start` is the first phrase and moving it is allowed.
+              updated.id == original.id, updated.startTimecode == original.startTimecode, updated.rate == original.rate,
               SongRange(updated) == SongRange(original), updated.problems().isEmpty,
               selection != original.id || !isDirty else { return false }
         do {

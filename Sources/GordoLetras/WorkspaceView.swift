@@ -181,6 +181,7 @@ struct WorkspaceCommands: Commands {
                             "split.edit.editor", "split.focus.editor", "split.edit.preview", "split.focus.preview",
                             "split.edit.inspector", "split.focus.inspector"] {
                     UserDefaults.standard.removeObject(forKey: key)
+                    UserDefaults.standard.removeObject(forKey: key + ".sizes")
                 }
                 NotificationCenter.default.post(name: SplitPersistence.Probe.reset, object: nil)
             }

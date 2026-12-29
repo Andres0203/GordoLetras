@@ -40,7 +40,7 @@ struct OperatorView: View {
         }
         .frame(minWidth: 780, minHeight: 510)
         .background(StudioBackdrop(palette: palette))
-        .background(TriggerKeyMonitor(keys: model.triggers.map(\.key), fire: fireFromKeyboard))
+        .background(StageKeyMonitor(keys: model.triggers.map(\.key), fire: fireFromKeyboard, step: stepFromKeyboard))
         .sheet(item: $editedTrigger) { slot in
             TriggerEditor(clip: model.triggers[slot.id]) { model.saveTrigger($0, at: slot.id) }
         }
@@ -189,6 +189,15 @@ struct OperatorView: View {
 
     private func fireFromKeyboard(_ slot: Int) {
         if !triggersBlocked { model.fireTrigger(slot) }
+    }
+
+    private func stepFromKeyboard(_ key: StageKeyMonitor.Step) {
+        switch key {
+        case .previous: model.previous()
+        case .next: model.next()
+        case .opening: model.showSongBoundary(closing: false)
+        case .closing: model.showSongBoundary(closing: true)
+        }
     }
 
     private var triggerGrid: some View {
@@ -493,20 +502,11 @@ struct OperatorView: View {
         .padding(5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .studioGlass(.floating)
-        // Invisible: they only carry the arrow key shortcuts.
+        // Invisible: it only carries the export shortcut.
         .background {
-            Group {
-                Button("") { model.exportDiagnostics() }.keyboardShortcut("e", modifiers: .command)
-                Button("") { if stageKeysAvailable { model.previous() } }.keyboardShortcut(.leftArrow, modifiers: [])
-                Button("") { if stageKeysAvailable { model.next() } }.keyboardShortcut(.rightArrow, modifiers: [])
-                Button("") { if stageKeysAvailable { model.previous() } }.keyboardShortcut(.upArrow, modifiers: [])
-                Button("") { if stageKeysAvailable { model.next() } }.keyboardShortcut(.downArrow, modifiers: [])
-                Button("") { if stageKeysAvailable { model.next() } }.keyboardShortcut(.space, modifiers: [])
-                Button("") { if stageKeysAvailable { model.showSongBoundary(closing: false) } }.keyboardShortcut(.home, modifiers: [])
-                Button("") { if stageKeysAvailable { model.showSongBoundary(closing: true) } }.keyboardShortcut(.end, modifiers: [])
-            }
-            .opacity(0)
-            .accessibilityHidden(true)
+            Button("") { model.exportDiagnostics() }.keyboardShortcut("e", modifiers: .command)
+                .opacity(0)
+                .accessibilityHidden(true)
         }
     }
 
@@ -515,8 +515,6 @@ struct OperatorView: View {
         Button(action: action) { Label(title, systemImage: icon).fixedSize() }
             .buttonStyle(StudioButtonStyle(selected: active, destructive: destructive)).help("\(title) · \(help)")
     }
-
-    private var stageKeysAvailable: Bool { !(NSApp.keyWindow?.firstResponder is NSTextView) }
 
     private var diagnostics: some View {
         let s = model.snapshot
@@ -638,20 +636,38 @@ private struct TriggerTile: View {
     }
 }
 
-/// Fires clips from the keys chosen by the operator, never while typing.
-private struct TriggerKeyMonitor: NSViewRepresentable {
+/// Stage keys: lyric stepping and the clips chosen by the operator, never while typing.
+/// A monitor rather than button shortcuts, which take Space and the arrows from text fields.
+private struct StageKeyMonitor: NSViewRepresentable {
+    enum Step {
+        case previous, next, opening, closing
+
+        init?(keyCode: UInt16) {
+            switch keyCode {
+            case 123, 126: self = .previous
+            case 49, 124, 125: self = .next
+            case 115: self = .opening
+            case 119: self = .closing
+            default: return nil
+            }
+        }
+    }
+
     let keys: [String?]
     let fire: (Int) -> Void
+    let step: (Step) -> Void
 
     func makeNSView(context: Context) -> Probe { Probe() }
     func updateNSView(_ view: Probe, context: Context) {
         view.keys = keys
         view.fire = fire
+        view.step = step
     }
 
     final class Probe: NSView {
         var keys: [String?] = []
         var fire: (Int) -> Void = { _ in }
+        var step: (Step) -> Void = { _ in }
         private var monitor: Any?
 
         override func viewDidMoveToWindow() {
@@ -662,9 +678,14 @@ private struct TriggerKeyMonitor: NSViewRepresentable {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 let handled = MainActor.assumeIsolated { () -> Bool in
                     guard let self, let window = self.window, event.window === window,
-                          window.attachedSheet == nil, !(window.firstResponder is NSTextView), !event.isARepeat,
-                          event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
-                          let typed = event.charactersIgnoringModifiers?.lowercased(),
+                          window.attachedSheet == nil, !(window.firstResponder is NSTextView),
+                          event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+                    else { return false }
+                    if let step = Step(keyCode: event.keyCode) {
+                        self.step(step)
+                        return true
+                    }
+                    guard !event.isARepeat, let typed = event.charactersIgnoringModifiers?.lowercased(),
                           let slot = self.keys.firstIndex(of: typed) else { return false }
                     self.fire(slot)
                     return true
