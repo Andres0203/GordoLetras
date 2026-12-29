@@ -27,7 +27,11 @@ final class AppModel: ObservableObject {
     private var refreshTimer: Timer?
     private var interfaces: [NetworkInterface] = []
     private var lastNetworkCheck = -Double.infinity
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
+    /// Standby image and the backups made before opening a session.
+    let dataFolder: URL
+    /// Grows when a session is opened, so that open drafts are dropped.
+    @Published var sessionRevision = 0
 
     @Published var devices: [InputDeviceInfo] = []
     @Published var screens: [ScreenInfo] = []
@@ -89,10 +93,10 @@ final class AppModel: ObservableObject {
     }
     @Published private(set) var clockLabel = "00:00:00"
     @Published private(set) var clockRunning = false
-    @Published var clockMode = ShowClock.Mode.elapsed
-    @Published var clockHours = 0
-    @Published var clockMinutes = 10
-    @Published var clockSeconds = 0
+    @Published var clockMode = ShowClock.Mode.elapsed { didSet { defaults.set(clockMode.rawValue, forKey: "clockMode") } }
+    @Published var clockHours = 0 { didSet { defaults.set(clockHours, forKey: "clockHours") } }
+    @Published var clockMinutes = 10 { didSet { defaults.set(clockMinutes, forKey: "clockMinutes") } }
+    @Published var clockSeconds = 0 { didSet { defaults.set(clockSeconds, forKey: "clockSeconds") } }
     private var showClock = ShowClock()
     private var displayedClockSeconds: Int?
     private var displayedClockFormat: ShowClock.Format?
@@ -206,6 +210,8 @@ final class AppModel: ObservableObject {
 
     init(defaults: UserDefaults = .standard, songsDirectory: URL? = nil) {
         self.defaults = defaults
+        dataFolder = songsDirectory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("GordoLetras", isDirectory: true)
         output = OutputController(show: show)
         library = LibraryModel(defaults: defaults, songsDirectory: songsDirectory)
         snapshot = show.snapshot(at: HostClock.now())
@@ -238,37 +244,7 @@ final class AppModel: ObservableObject {
         library.onSelectSong = { [weak self] id in self?.selectSong(id) }
         show.setRepertoire(library.songs)
         library.restoreSelection()
-        applyLatency()
-        output.offset = outputOffsetMs / 1000
-        if let data = defaults.data(forKey: "showTriggers"),
-           let values = try? JSONDecoder().decode([StageTrigger].self, from: data), values.count == 8 {
-            triggers = values
-        }
-        if let data = defaults.data(forKey: "namedDisplayProfiles"),
-           let profiles = try? JSONDecoder().decode([NamedDisplayProfile].self, from: data) {
-            displayProfiles = profiles
-        }
-        if let data = defaults.data(forKey: "displayAppearance"),
-           let appearance = try? JSONDecoder().decode(DisplayAppearance.self, from: data) {
-            displayAppearance = appearance
-            output.appearance = appearance
-        }
-        if let data = defaults.data(forKey: "songAppearances"),
-           let values = try? JSONDecoder().decode([UUID: DisplayAppearance].self, from: data) {
-            songAppearances = values
-            output.songAppearances = values
-        }
-        if let data = defaults.data(forKey: "clockAppearance"),
-           let value = try? JSONDecoder().decode(ClockAppearance.self, from: data) {
-            clockAppearance = value
-            output.clockAppearance = value
-        }
-        updatePresentationRules()
-        updateClock(at: HostClock.now())
-        if let source = CGImageSourceCreateWithURL(Self.standbyURL as CFURL, nil) {
-            standbyImage = CGImageSourceCreateImageAtIndex(source, 0, nil)
-            output.standbyImage = standbyImage
-        }
+        loadSettings()
         output.onProgramState = { [weak self] state in
             guard let self, self.presentedState != state else { return }
             let now = HostClock.now()
@@ -295,6 +271,47 @@ final class AppModel: ObservableObject {
         }
         RunLoop.main.add(timer, forMode: .common)
         refreshTimer = timer
+    }
+
+    /// Everything kept in the preferences, at launch and after opening a session.
+    /// A missing value means the default one.
+    func loadSettings() {
+        func stored<Value: Decodable>(_ type: Value.Type, _ key: String) -> Value? {
+            defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
+        }
+        let device = defaults.string(forKey: "device") ?? ""
+        if deviceUID != device { deviceUID = device }
+        let input = defaults.integer(forKey: "channel")
+        if channel != input { channel = input }
+        screenID = defaults.string(forKey: "screen") ?? ""
+        rate = FrameRate(rawValue: defaults.integer(forKey: "rate")) ?? .fps25
+        freewheelMs = defaults.object(forKey: "freewheel") as? Double ?? 200
+        damagedSeconds = defaults.object(forKey: "damagedSignal") as? Double ?? 12
+        inputTrimMs = defaults.double(forKey: "inputTrim")
+        outputOffsetMs = defaults.double(forKey: "outputOffset")
+        applyLatency()
+        output.offset = outputOffsetMs / 1000
+
+        let clips = stored([StageTrigger].self, "showTriggers")
+        triggers = clips?.count == 8 ? clips! : Array(repeating: StageTrigger(), count: 8)
+        displayProfiles = stored([NamedDisplayProfile].self, "namedDisplayProfiles") ?? []
+        displayAppearance = stored(DisplayAppearance.self, "displayAppearance") ?? DisplayAppearance()
+        output.appearance = displayAppearance
+        songAppearances = stored([UUID: DisplayAppearance].self, "songAppearances") ?? [:]
+        output.songAppearances = songAppearances
+        quickClockMessage = nil
+        clockAppearance = stored(ClockAppearance.self, "clockAppearance") ?? ClockAppearance()
+        output.clockAppearance = clockAppearance
+        clockMode = defaults.string(forKey: "clockMode").flatMap(ShowClock.Mode.init(rawValue:)) ?? .elapsed
+        clockHours = defaults.integer(forKey: "clockHours")
+        clockMinutes = defaults.object(forKey: "clockMinutes") as? Int ?? 10
+        clockSeconds = defaults.integer(forKey: "clockSeconds")
+        resetClock()
+        updatePresentationRules()
+
+        standbyImage = CGImageSourceCreateWithURL(standbyURL as CFURL, nil)
+            .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+        output.standbyImage = standbyImage
     }
 
     private func refresh() {
@@ -511,9 +528,7 @@ final class AppModel: ObservableObject {
         updatePlayback(at: now)
     }
 
-    private static var standbyURL: URL {
-        capturesFolder.deletingLastPathComponent().appendingPathComponent("Standby.png")
-    }
+    var standbyURL: URL { dataFolder.appendingPathComponent("Standby.png") }
 
     func chooseStandbyImage() {
         guard !library.live else {
@@ -538,7 +553,7 @@ final class AppModel: ObservableObject {
                     return
                 }
                 do {
-                    let destination = Self.standbyURL
+                    let destination = self.standbyURL
                     try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(),
                                                             withIntermediateDirectories: true)
                     try data.write(to: destination, options: .atomic)

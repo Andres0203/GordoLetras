@@ -148,6 +148,12 @@ final class LibraryModel: ObservableObject {
         songs = library.songs
         songVersions = SetlistSongRow.versions(in: songs)
         warnings = library.warnings
+        reloadSetlists()
+    }
+
+    func reloadSetlists() {
+        setlists = []
+        selectedSetlist = nil
         if let data = defaults.data(forKey: "showSetlists") {
             do { setlists = try JSONDecoder().decode([ShowSetlist].self, from: data) }
             catch { warnings.append("No se pudieron cargar los setlists guardados.") }
@@ -156,6 +162,15 @@ final class LibraryModel: ObservableObject {
            setlists.contains(where: { $0.id == id }) {
             selectedSetlist = id
         }
+    }
+
+    /// Opening a session. Takes the song off stage and discards the editor.
+    func replaceSongs(with replacement: [Song]) throws {
+        guard !live else { return }
+        deactivate()
+        select(nil)
+        defer { songs = library.songs }
+        try library.replaceAll(replacement)
     }
 
     var isDirty: Bool { draft != savedDraft }

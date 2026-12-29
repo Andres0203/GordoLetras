@@ -94,6 +94,7 @@ struct WorkspaceView: View {
 
     private var workspaceControls: some View {
         HStack(spacing: 4) {
+            SessionMenu(model: model)
             Picker("Espacio de trabajo", selection: Binding(
                 get: { mode == .live ? WorkspaceMode.live : .edit },
                 set: { value in
@@ -186,6 +187,7 @@ struct WorkspaceCommands: Commands {
                 NotificationCenter.default.post(name: SplitPersistence.Probe.reset, object: nil)
             }
         }
+        CommandGroup(replacing: .newItem) { SessionMenuItems(model: model) }
         CommandGroup(after: .importExport) {
             Button("Importar HiWire o canciones…") { model.library.importFile() }
             Button("Importar todo…") { model.library.importFile(includingFolders: true) }

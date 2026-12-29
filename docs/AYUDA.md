@@ -98,6 +98,14 @@ Arrastra un bloque por la pista para moverlo sin cambiar su duración. Haz doble
 - El menú **Ventana** muestra u oculta paneles, abre **Focus** y tiene **Restaurar distribución**.
 - **Configuración** permite elegir apariencia clara, oscura o automática y la densidad.
 
+## Sesiones
+- El menú **Archivo**, o el botón de carpeta arriba a la izquierda, tiene **Abrir sesión…** (⌘O), **Abrir reciente**, **Guardar sesión** (⌥⌘S) y **Guardar sesión como…** (⇧⌘S).
+- Una sesión (archivo `.gordosesion`) guarda canciones, setlists, los ocho disparadores, la imagen de Standby, los perfiles de pantalla, el reloj, la entrada, la salida y la distribución de la ventana.
+- **Abrir reemplaza** todo eso. Antes se guarda una copia de lo que había en `Library/Application Support/GordoLetras/Backups`.
+- No se puede abrir con la captura o la salida activas. Guardar sí se puede durante el show.
+- La app sigue guardando sola tu trabajo. El archivo de sesión solo cambia cuando lo guardas.
+- **⌘S** en Edit sigue guardando la canción, no la sesión.
+
 ## Copias y problemas
 - En Edit, **Acciones del Setlist › Exportar todo…** crea una copia de la biblioteca.
 - Importar nunca sobrescribe un archivo `.gordoletras`: las repetidas entran como copia (V1, V2).

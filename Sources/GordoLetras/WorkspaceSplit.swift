@@ -28,6 +28,13 @@ struct WorkspaceSplit: View {
     let flexible: String
     let panes: [Pane]
 
+    /// Where the pane sizes are kept, native and compatible.
+    nonisolated static let storageKeys = ["studio.edit.columns", "studio.edit.timeline", "studio.focus.columns",
+                              "studio.focus.timeline", "studio.live.columns", "studio.live.timeline"]
+        .flatMap { [$0, $0 + ".sizes"] }
+    /// Sent after opening a session: take the stored sizes again.
+    static let reload = Notification.Name("GordoLetras.reloadWorkspaceLayout")
+
     static var usesCompatibilityLayout: Bool {
         let version = ProcessInfo.processInfo.operatingSystemVersion
         return (version.majorVersion == 26 && version.minorVersion == 0)
@@ -86,11 +93,16 @@ private struct CompatibleSplit: View {
                 }
             }
         }
-        .onAppear { chosen = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: Double] ?? [:] }
+        .onAppear(perform: load)
+        .onReceive(NotificationCenter.default.publisher(for: WorkspaceSplit.reload)) { _ in load() }
         .onReceive(NotificationCenter.default.publisher(for: SplitPersistence.Probe.reset)) { _ in
             chosen = [:]
             UserDefaults.standard.removeObject(forKey: storageKey)
         }
+    }
+
+    private func load() {
+        chosen = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: Double] ?? [:]
     }
 
     private var limits: [PaneLayout.Pane] {

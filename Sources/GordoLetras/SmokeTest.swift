@@ -24,6 +24,7 @@ enum SmokeTest {
         checkLocalDisplayInheritance()
         checkLyricAnimations()
         checkScrollingAndClockLayout()
+        checkSessions()
         print("input devices: \(HAL.inputDevices().map(\.name))")
         print("screens: \(NSScreen.screens.map(\.localizedName))")
 
@@ -157,6 +158,63 @@ enum SmokeTest {
         }
         print("Setlist scroll position and native table identity checked in Edit and Live")
         if WorkspaceSplit.usesCompatibilityLayout { print("Compatibility workspaces avoid native split views") }
+    }
+
+    /// Save a show, change everything, open it again.
+    @MainActor
+    private static func checkSessions() {
+        let name = UUID().uuidString
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        let defaults = UserDefaults(suiteName: name)!
+        defer {
+            defaults.removePersistentDomain(forName: name)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let model = AppModel(defaults: defaults, songsDirectory: directory)
+        model.library.create(Song(title: "Ensayo de sesión"))
+        let song = model.library.songs[0]
+        model.library.saveSetlists([ShowSetlist(title: "Lista", songs: [song.id])])
+        var clip = StageTrigger()
+        clip.name = "Saludo"
+        clip.text = "Buenas noches"
+        clip.key = "q"
+        model.saveTrigger(clip, at: 2)
+        model.freewheelMs = 450
+        model.clockMode = .remain
+        model.clockMinutes = 7
+        var appearance = DisplayAppearance()
+        appearance.scale = 135
+        model.saveDisplayAppearance(appearance, songID: nil, clock: nil)
+        do {
+            try Data([1, 2, 3]).write(to: model.standbyURL)
+            let file = try model.sessionFile().encoded()
+
+            model.saveTrigger(StageTrigger(), at: 2)
+            model.freewheelMs = 100
+            model.clockMinutes = 30
+            model.saveDisplayAppearance(DisplayAppearance(), songID: nil, clock: nil)
+            model.library.deleteSong(song.id)
+            model.library.create(Song(title: "Otra"))
+            model.library.saveSetlists([])
+            try FileManager.default.removeItem(at: model.standbyURL)
+
+            try model.apply(SessionFile(data: file))
+            precondition(model.library.songs.map(\.id) == [song.id], "Songs were not restored")
+            precondition(model.library.setlists.map(\.songs) == [[song.id]], "Setlists were not restored")
+            precondition(model.triggers[2] == clip, "Triggers were not restored")
+            precondition(model.freewheelMs == 450 && model.clockMode == .remain && model.clockMinutes == 7,
+                         "Settings were not restored")
+            precondition(model.displayAppearance.scale == 135, "Display profile was not restored")
+            precondition((try? Data(contentsOf: model.standbyURL)) == Data([1, 2, 3]), "Standby image was not restored")
+            let backups = try FileManager.default.contentsOfDirectory(
+                at: directory.appendingPathComponent("Backups"), includingPropertiesForKeys: nil)
+            let before = try SessionFile(data: Data(contentsOf: backups[0]))
+            precondition(backups.count == 1 && before.songs.map(\.title) == ["Otra"], "Backup is missing")
+        } catch {
+            print("FAIL: session round trip: \(error)")
+            exit(1)
+        }
+        print("session save and open checked")
     }
 
     @MainActor

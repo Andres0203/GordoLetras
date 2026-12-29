@@ -380,6 +380,10 @@ struct DisplayWindow: View {
         .padding(.top, 8)
         .studioGlass(.window)
         .onChange(of: songID) { _ in revision = UUID() }
+        .onChange(of: model.sessionRevision) { _ in
+            songID = nil
+            revision = UUID()
+        }
         .preferredColorScheme(theme.scheme)
         .background(WindowFramePersistence(name: "GordoLetrasDisplayEditor") { window in closeWindow = { [weak window] in window?.performClose(nil) } })
     }

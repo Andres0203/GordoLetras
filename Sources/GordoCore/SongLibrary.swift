@@ -142,6 +142,18 @@ public struct SongLibrary {
         return added
     }
 
+    /// Leaves the library holding exactly `replacement`, keeping identifiers so
+    /// that setlists still match. Songs are written before any is removed.
+    public mutating func replaceAll(_ replacement: [Song]) throws {
+        for song in replacement {
+            if let problem = song.problems().first { throw Failure.invalid(problem) }
+        }
+        let previous = songs.map(\.id)
+        for song in replacement { try save(song) }
+        let kept = Set(replacement.map(\.id))
+        for id in previous where !kept.contains(id) { try delete(id) }
+    }
+
     public struct HiWirePlan {
         public var new: [Song] = []
         public var unchanged = 0

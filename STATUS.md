@@ -316,3 +316,12 @@ imágenes, y no permite adelantarla.
 Límites: el CI prueba macOS 15 y 26.7, no 26.0.x; los paneles de compatibilidad se fuerzan allí. No está
 confirmado qué versión de macOS tiene el equipo ni que el fallo observado fuera este. Pendiente la prueba
 física. Sin revisar a fondo: captura de audio, decodificación LTC y motor de sincronización (sin cambios).
+
+### Sesiones
+
+Petición del propietario: Abrir, Guardar, Guardar como y Abrir reciente. Decisión suya: la sesión incluye
+canciones y setlists además de configuración y disparadores, y al abrirla reemplaza lo cargado, con copia
+automática previa. Formato `.gordosesion` (lista de propiedades binaria; `SessionFile`). La fuente de tiempo
+(LTC o simulación) y «mostrar timecode en la salida» no se guardan: la app arranca siempre en LTC. El
+archivo no se abre con doble clic desde el Finder. Pendiente la prueba física de los menús y paneles.
+

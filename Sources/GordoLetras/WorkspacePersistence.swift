@@ -14,6 +14,7 @@ struct SplitPersistence: NSViewRepresentable {
         private weak var split: NSSplitView?
         private var listener: NSObjectProtocol?
         private var resetListener: NSObjectProtocol?
+        private var reloadListener: NSObjectProtocol?
         private var restoring = false
         private var initial: [Double] = []
 
@@ -53,6 +54,13 @@ struct SplitPersistence: NSViewRepresentable {
                     self.restore(self.initial)
                 }
             }
+            reloadListener = NotificationCenter.default.addObserver(forName: WorkspaceSplit.reload, object: nil,
+                                                                    queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.restore(UserDefaults.standard.array(forKey: self.key) as? [Double] ?? self.initial)
+                }
+            }
         }
 
         private func offsets(_ split: NSSplitView) -> [Double] {
@@ -82,14 +90,17 @@ struct SplitPersistence: NSViewRepresentable {
         private func detach() {
             if let listener { NotificationCenter.default.removeObserver(listener) }
             if let resetListener { NotificationCenter.default.removeObserver(resetListener) }
+            if let reloadListener { NotificationCenter.default.removeObserver(reloadListener) }
             listener = nil
             resetListener = nil
+            reloadListener = nil
             split = nil
         }
 
         deinit {
             if let listener { NotificationCenter.default.removeObserver(listener) }
             if let resetListener { NotificationCenter.default.removeObserver(resetListener) }
+            if let reloadListener { NotificationCenter.default.removeObserver(reloadListener) }
         }
     }
 }
