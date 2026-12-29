@@ -248,7 +248,9 @@ final class LibraryModel: ObservableObject {
 
     func applyTimeline(_ updated: Song, replacing original: Song) -> Bool {
         guard active?.id == original.id, library.song(original.id) == original,
-              // Without an explicit origin, `start` is the first phrase and moving it is allowed.
+              // Without an explicit origin, `start` is the first phrase. Cues count from it,
+              // so it may only move when there are none to drag along.
+              updated.start == original.start || updated.cues.isEmpty,
               updated.id == original.id, updated.startTimecode == original.startTimecode, updated.rate == original.rate,
               SongRange(updated) == SongRange(original), updated.problems().isEmpty,
               selection != original.id || !isDirty else { return false }

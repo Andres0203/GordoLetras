@@ -305,9 +305,13 @@ Corregido:
 - Separador de compatibilidad: medía 5 puntos, sin cursor de redimensionar. Ahora es un control AppKit de
   8 puntos, con tirador visible y cursor.
 - Live: las flechas cambiaban de frase en la salida aunque se estuviera escribiendo en un campo.
-- Live: no se podía aplicar el ajuste de la primera frase en canciones sin TC de inicio.
+- Live: no se podía aplicar el ajuste de la primera frase en canciones sin TC de inicio. Sigue bloqueado si la
+  canción tiene indicaciones o imágenes, que se cuentan desde esa frase y se desplazarían con ella.
 - Editor de pantalla: aplicar un borrador antiguo podía deshacer el mostrar u ocultar reloj hecho en Live.
 - Un mensaje guardado en el Editor de pantalla no se veía si antes se había usado el mensaje rápido.
+
+Pendiente: en Edit, mover la primera frase de una canción sin TC de inicio desplaza sus indicaciones e
+imágenes, y no permite adelantarla.
 
 Límites: el CI prueba macOS 15 y 26.7, no 26.0.x; los paneles de compatibilidad se fuerzan allí. No está
 confirmado qué versión de macOS tiene el equipo ni que el fallo observado fuera este. Pendiente la prueba
