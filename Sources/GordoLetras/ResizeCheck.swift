@@ -68,7 +68,9 @@ enum ResizeCheck {
                 }
                 return found + view.subviews.flatMap(find)
             }
-            return window.contentView.map(find) ?? []
+            // Collapsed splits inside AppKit report dividers on the very edge.
+            guard let content = window.contentView else { return [] }
+            return find(content).filter { content.frame.insetBy(dx: 10, dy: 10).contains($0.1) }
         }
         func drag(from start: CGPoint, by delta: CGSize) async {
             func event(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
@@ -101,9 +103,10 @@ enum ResizeCheck {
         print("dividers \(dividers().map { "\($0.vertical ? "column" : "row") \(Int($0.point.x)),\(Int($0.point.y))" })")
         // The leftmost column divider bounds the setlist; the lowest row divider, the timeline.
         if let column = dividers().filter(\.vertical).min(by: { $0.point.x < $1.point.x }) {
-            await drag(from: column.point, by: CGSize(width: 60, height: 0))
+            // Narrower: a native setlist may already be at its widest.
+            await drag(from: column.point, by: CGSize(width: -50, height: 0))
         }
-        expect(setlist().width > columns.width + 40, "setlist divider drag \(columns.width) -> \(setlist().width)")
+        expect(setlist().width < columns.width - 30, "setlist divider drag \(columns.width) -> \(setlist().width)")
 
         let rows = setlist()
         if let row = dividers().filter({ !$0.vertical }).min(by: { $0.point.y < $1.point.y }) {
